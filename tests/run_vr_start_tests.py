@@ -1,6 +1,6 @@
 """What a newcomer meets first on the headset page: the opening graph, the eight steps, the first presses, and a route in view.
 
-    .venv/bin/python tests/run_vr_start_tests.py [group ...]        groups: opening, lessons, lessons_hand, presses, trigger, routes, room
+    .venv/bin/python tests/run_vr_start_tests.py [group ...]        groups: opening, lessons, lessons_hand, presses, trigger, trigger_hand, routes, room
 
 Emulated Quest 2 (IWER) in headless Chromium, on a server of its own and the fixture snapshot. See run_vr2_tests.py.
 """
@@ -448,6 +448,24 @@ def routes(b, url):
     for n in (1, 2, 4, 6):
         framed(n)
 
+    def steps():
+        said = []
+        for n in ("4", "6"):
+            a, c = found[n]
+            run(pg, "path.find", **{"from": a, "to": c})
+            settle(pg)
+            for k in range(2 * int(n) + 1):
+                if k:
+                    run(pg, "path.step", by=1)
+                    settle(pg)
+                out = [x for x in js(pg, SEEN)["at"] if not x["in"]]
+                expect(not out, (n, "step", k, out))
+            said.append(f"{2 * int(n) + 1} steps on {n}")
+        run(pg, "path.end")
+        settle(pg)
+        return ", ".join(said) + ", every node of the route in view"
+    check("route: stepping along it never loses a node", steps, pg)
+
     def grows():
         a, c = found["2"]
         run(pg, "path.find", **{"from": a, "to": c})
@@ -539,11 +557,14 @@ def room(b, url):
     pg.context.close()
 
 
-def trigger(b, url):
+def trigger(b, url, hand=False):
     """The main trigger on a node opens its menu beside it, with Expand open, as a right click and Expand do on the 2D page."""
     pg = new_page(b, url + "?scene=aws")
     ready(pg)
+    if hand:
+        js(pg, "dev.primaryInputMode = 'hand'")
     enter(pg)
+    tag = " by hand" if hand else ""
     is_open = lambda: js(pg, "__vr.ui.menuOpen()")  # noqa: E731
     more = "n.kind === 'node' && __vr.S.G.badge[i] > 0"
 
@@ -563,7 +584,7 @@ def trigger(b, url):
             js(pg, "__vr.setSel(null)")
             settle(pg)
         return "4 nodes, Expand open, nothing under the ray"
-    check("the main trigger opens the menu of a node with Expand showing", beside, pg)
+    check("the main trigger opens the menu of a node with Expand showing" + tag, beside, pg)
 
     def branch():
         i = free_node(pg, more)
@@ -578,7 +599,7 @@ def trigger(b, url):
         run(pg, "undo")
         settle(pg)
         return f"{c}: {got} more nodes"
-    check("one press in it loads one kind of neighbor", branch, pg)
+    check("one press in it loads one kind of neighbor" + tag, branch, pg)
 
     def double():
         i = free_node(pg, more)
@@ -592,7 +613,7 @@ def trigger(b, url):
         run(pg, "undo")
         settle(pg)
         return "still expands"
-    check("a double tap still expands", double, pg)
+    check("a double tap still expands" + tag, double, pg)
 
     def light():
         js(pg, "__vr.setSel(null)")
@@ -621,7 +642,7 @@ def trigger(b, url):
         js(pg, "__vr.setSel(null)")
         settle(pg)
         return "other node, same node, empty space, a button: one press each"
-    check("the menu never costs an extra press", light, pg)
+    check("the menu never costs an extra press" + tag, light, pg)
 
     def left():
         run(pg, "close")
@@ -630,8 +651,12 @@ def trigger(b, url):
         i = free_nodes(pg, 1, side="left")[0]
         tap_node(pg, i, "left")
         expect(sel(pg)["nodes"] == [nid(pg, i)] and not is_open(), "the other trigger opened a menu")
-        return "selects, no menu"
-    check("the other trigger only selects", left, pg)
+        spot = js(pg, "i => nodeWorld(i)", i)
+        pg.wait_for_timeout(2600)  # the details are open beside the graph, and the ray still rests on the node
+        gone = math.dist(js(pg, "i => nodeWorld(i)", i), spot)
+        expect(gone < 0.002, f"the graph moved {gone * 100:.0f} cm under the ray")
+        return "selects, no menu, and the graph stands still under it"
+    check("the other trigger only selects" + tag, left, pg)
 
     def follows():
         a, c = free_nodes(pg, 2)
@@ -643,7 +668,7 @@ def trigger(b, url):
         js(pg, "__vr.setSel(null)")
         settle(pg)
         return "gone when another node is selected"
-    check("the menu goes with its selection", follows, pg)
+    check("the menu goes with its selection" + tag, follows, pg)
 
     def resting():
         hidden = "() => [...__vr.S.G.hidden].filter(Boolean).length + ':' + JSON.stringify(__vr.S.mode.filters ?? null) + ':' + __vr.S.nodes.length"
@@ -657,11 +682,15 @@ def trigger(b, url):
         ran = js(pg, "n => (__vr.ran || []).slice(n).map(r => r.cmd || r)", n)
         expect(not any("filter" in str(r) for r in ran) and js(pg, hidden) == was, (ran, open_))
         return f"nothing filtered; {ran}"
-    check("a press on a chip that has just unfolded filters nothing", resting, pg)
+    check("a press on a chip that has just unfolded filters nothing" + tag, resting, pg)
     expect(not pg.errors, pg.errors)
     pg.context.close()
 
 
-T.GROUPS = (opening, lessons, lessons_hand, presses, trigger, routes, room)
+def trigger_hand(b, url):
+    trigger(b, url, True)
+
+
+T.GROUPS = (opening, lessons, lessons_hand, presses, trigger, trigger_hand, routes, room)
 if __name__ == "__main__":
     sys.exit(T.main())

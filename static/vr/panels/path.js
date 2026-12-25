@@ -88,7 +88,7 @@ async function look({ q }, app) {
 /** Selects a row of the route and brings it near. The path stays. */
 async function go(app, p, k, toggle = false) {
   const rows = rowsOf(app.S.G, p.routes[p.at]), r = rows[Math.max(0, Math.min(rows.length - 1, k))]; if (!r) return false; p.on = rows.indexOf(r); p.open = toggle && p.open === r.id ? null : toggle || p.open ? r.id : null;
-  const id = r.kind === 'node' ? r.id : r.list[0]?.id; if (id) await app.run(cmd('goto', { id, kind: r.kind })); if (pathOf(app) !== p) return false; const around = r.kind === 'edge' ? [r.a, r.b] : p.routes[p.at].slice(Math.max(0, r.k - 1), r.k + 2); view(app, around); /* the item and what it links to: nearer, and other nodes would stand before the panel */ app.ui.reveal('path', `row/${p.on}`); app.touch(); return true;
+  const id = r.kind === 'node' ? r.id : r.list[0]?.id; if (id) await app.run(cmd('goto', { id, kind: r.kind })); if (pathOf(app) !== p) return false; view(app, p.routes[p.at]); /* the whole route, at every step: the item is marked on it, and nothing of it leaves the view */ app.ui.reveal('path', `row/${p.on}`); app.touch(); return true;
 }
 const withPath = f => (a, app, ctx) => { const p = pathOf(app); return p ? f(p, a || {}, app, ctx) : app.refuse('No path is open'); };
 

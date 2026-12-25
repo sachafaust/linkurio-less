@@ -371,7 +371,7 @@ function tap(i) {
   const t = h.on === 'badge' ? { ...h, on: 'node' } : h;
   if (m.near) return void run({ cmd: 'select.grow', args: { target: t } }, { src: i.src }); if (m.add) return void run({ cmd: 'select.toggle', args: { target: t } }, { src: i.src }); again = h.on === 'link' ? null : { hit: { ...h, on: t.on, key: `${t.on}/${h.id}` }, d: i.kind === 'hand' && i.via === 'near' ? [0, 0, 0] : rayOf(i.src), until: i.t + STILL };
   setSel(Sel.toggle(S.G, Sel.EMPTY, t)); cue('select', i); if (t.on === 'node') learn({ cmd: 'select.only', args: {}, ok: true }); $('#say').textContent = h.on === 'link' ? S.G.curves[S.G.curveIndex.get(h.id)]?.type || '' : nameOf(h.id);
-  if (i.kind === 'controller' && i.role === 'tool' && t.on !== 'link' && t.id !== was) menuAt(t, i, true); // the main trigger. A second tap on the same node puts the menu away
+  if (i.kind !== 'mouse' && i.role === 'tool' && t.on !== 'link' && t.id !== was) menuAt(t, i, true); // the main trigger, or a pinch of the main hand. A second tap on the same node puts the menu away
 }
 const rayOf = src => (src === MOUSE ? mouseRay.d : hands.slot(src)?.ray?.d) || [0, 0, 0], mouseRay = { o: [0, 0, 0], d: [0, 0, -1] };
 function pastBy(i) {
@@ -472,10 +472,10 @@ function watchRoom(now) { // a panel opened or closed, or the window changed: th
 /** Where the panels at the sides begin as the eyes see it, for the captions. */
 function edgeAt(f) { v1.set(0, 0, -1).applyQuaternion(head.q); const turn = Math.atan2(-v1.x, -v1.z) - rig.rotation.y, at = a => { const x = Math.atan2(Math.sin(a * DEG + turn), Math.cos(a * DEG + turn)); return Math.abs(x) > 1.4 ? Math.sign(x) * 9 : Math.tan(x); }; headOf.edges = [f.left > -40 ? at(f.left) : -9, f.right < 40 ? at(f.right) : 9]; }
 let keyHeld = false; for (const type of ['keydown', 'keyup', 'blur']) addEventListener(type, e => { keyHeld = !!(e.ctrlKey || e.metaKey || e.shiftKey); });
-/** True while the next press may follow at once: right after one, with a modifier or a tool, or while a ray already rests on another node. */
+/** True while the next press may follow at once: right after one, with a modifier or a tool, or while a ray rests on a node, also the one just pressed. */
 function busyAiming(now) {
   if (seenRoom && (keyHeld || S.mode.mods.add || S.mode.mods.near || S.mode.tool !== 'point' || S.chip?.kind === 'loop')) return true; const since = now - lastTap; if (since < STILL) return true; if (since > WAITS) return false;
-  if (since > RESTS) return [...hovers].some(([src, h]) => (pointing == null || src === pointing) && ['node', 'badge', 'link'].includes(h.on) && h.id !== S.sel.last?.id); // it rests on another one: that is where the next press goes
+  if (since > RESTS) return [...hovers].some(([src, h]) => (pointing == null || src === pointing) && ['node', 'badge', 'link'].includes(h.on)); // it still rests on one: that is where the next press goes
   for (const h of hovers.values()) if (['node', 'badge', 'link'].includes(h.on)) return true; return false; // on the node just pressed too: a second press may still come
 }
 const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null }, frameIn = { t: 0, dt: 0, head: { p: [0, 0, 0], q: [0, 0, 0, 1] }, ctx, sources: [] }, caster = new THREE.Raycaster(), xy = new THREE.Vector2();
