@@ -178,7 +178,8 @@ class GateTest(unittest.TestCase):
 
     def test_reads_pass(self):
         for m, p in (("GET", "/vr.html?quest=1"), ("GET", "/"), ("GET", "/vendor/three.core.js"), ("GET", "/api/styles"),
-                     ("GET", "/api/search?q=a%20b"), ("POST", "/api/cypher"), ("POST", "/api/expand")):
+                     ("GET", "/api/search?q=a%20b"), ("POST", "/api/cypher"), ("POST", "/api/expand"),
+                     ("GET", "/api/status?on=wiz"), ("POST", "/api/graphql?on=wiz"), ("POST", "/api/expand?on=wiz")):
             self.assertEqual(self.send(m, p, "{}" if m == "POST" else None), 200, p)
         self.assertEqual(Upstream.hits[-1][2], "localhost:8744")
 
@@ -187,7 +188,7 @@ class GateTest(unittest.TestCase):
         for m, p in (("POST", "/api/connection"), ("GET", "/api/connection"), ("POST", "/api/connection/test"), ("POST", "/api/source"),
                      ("POST", "/api/budget"), ("POST", "/api/budget/refine"), ("POST", "/api/cache/clear"), ("POST", "/api/cache/refresh"),
                      ("POST", "/api/queries"), ("PUT", "/api/queries/x"), ("DELETE", "/api/queries/x"), ("GET", "/api/diagnostics"),
-                     ("GET", "/api/schema?refresh=1"), ("GET", "/../.env"), ("GET", "/%2e%2e/.env"), ("GET", "/api/connection/x.js"),
+                     ("GET", "/api/schema?refresh=1"), ("GET", "/api/schema?on=wiz&refresh=1"), ("POST", "/api/source?on=wiz"), ("GET", "/../.env"), ("GET", "/%2e%2e/.env"), ("GET", "/api/connection/x.js"),
                      ("GET", "//api/connection.js"), ("PATCH", "/api/cypher")):
             self.assertEqual(self.send(m, p, "{}" if m != "GET" else None), 403, (m, p))
         self.assertEqual(self.send("GET", "/api/styles", Host="evil.example"), 403)
@@ -196,7 +197,7 @@ class GateTest(unittest.TestCase):
 
     def test_changes_need_the_flag_and_never_reach_the_connection(self):
         opened = [("POST", "/api/source"), ("POST", "/api/budget"), ("POST", "/api/budget/refine"), ("POST", "/api/budget/suggest"),
-                  ("POST", "/api/cache/clear"), ("POST", "/api/cache/refresh"), ("GET", "/api/diagnostics"), ("POST", "/api/graphql"),
+                  ("POST", "/api/cache/clear"), ("POST", "/api/cache/refresh"), ("GET", "/api/diagnostics"),
                   ("POST", "/api/queries"), ("PUT", "/api/queries/x"), ("DELETE", "/api/queries/x"), ("POST", "/api/queries/validate"),
                   ("POST", "/api/queries/import"), ("POST", "/api/queries/restore-builtins")]
         shut = [("GET", "/api/connection"), ("POST", "/api/connection"), ("POST", "/api/connection/test"), ("PUT", "/api/connection"),
@@ -307,6 +308,65 @@ class Fetching(unittest.TestCase):
         with self.assertRaises(SystemExit) as e, mock.patch.object(quest, "say"):
             quest.emulator_files(self.dir / "none", offline)
         self.assertIn("npm pack iwer@2.10.0", str(e.exception))
+
+
+class WizSource(unittest.TestCase):
+    """A connection of this machine wins. Without one the page gets the sample, and nothing of a tenant goes with it."""
+
+    def settle(self, folder, saved=None, **env):
+        with mock.patch.dict(os.environ, {"GX_ENV": str(Path(folder) / "none.env"), "GX_CONFIG": str(Path(folder) / "gx.json"), **env}):
+            for k in [k for k in os.environ if k.startswith("GRAPHQL_") and k not in env]:
+                del os.environ[k]
+            if saved:
+                (Path(folder) / "gx.json").write_text(json.dumps(saved))
+            return quest.wiz_env(), quest.wiz_env(changes=True)
+
+    def test_which_connection(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.settle(d), (None, None))
+            self.assertEqual(self.settle(d, GRAPHQL_ENDPOINT="https://api.example-region.app.wiz.io/graphql"), ({}, {}))
+            mine = {"graphql": [{"id": "wiz", "label": "Mine", "endpoint": "https://api.example-region.app.wiz.io/graphql", "adapter": "wiz"}]}
+            own, shared = self.settle(d, mine)
+            other = {"id": "other", "label": "Other", "endpoint": "https://api.example.test/graphql", "adapter": "generic"}
+            self.assertEqual(self.settle(d, {"graphql": [other, *mine["graphql"]]})[0]["GRAPHQL_LABEL"], "Mine")
+            self.assertEqual(self.settle(d, {"graphql": [other]}), (None, None))
+            self.assertEqual((own["GRAPHQL_LABEL"], own["GRAPHQL_ADAPTER"], shared), ("Mine", "wiz", {}))
+
+    def test_no_wiz_means_none(self):
+        sys.path.insert(0, str(ROOT))
+        from graphql_source import resolve_graphql_sources
+        e = quest.Explorer(False)
+        e.wiz = False
+        with mock.patch.dict(os.environ, {"GRAPHQL_ENDPOINT": "https://api.example-region.app.wiz.io/graphql", "GRAPHQL_ADAPTER": "wiz"}):
+            self.assertEqual(len(resolve_graphql_sources({})), 1)
+            os.environ.update(e.wiz_source())
+            self.assertEqual(resolve_graphql_sources({}), [])
+
+    def test_the_sample_answers_and_holds_together(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import wiz_sample as w
+        links = w.model_links()
+        self.assertEqual({x for a, _, b in links for x in (a, b)}, set(w.TYPES))
+        self.assertEqual(len({(a, link) for a, link, _ in links}), len(links), "a GraphQL field has one type")
+        seen, todo = set(), [next(iter(w.ESTATE.by_id))]
+        while todo:
+            if (x := todo.pop()) not in seen:
+                seen.add(x)
+                todo += [b for b, _ in w.ESTATE.near[x]]
+        self.assertEqual(seen, set(w.ESTATE.by_id), "an entity stands alone")
+        for q in json.loads((ROOT / "data" / "wiz-queries.json").read_text()):
+            code, r = w.answer(q["graphql"], q["variables"])
+            found = r["data"]["graphSearch"]
+            self.assertTrue(code == 200 and 3 < found["totalCount"] < 20, q["id"])
+        self.assertEqual(w.answer("query A { graphSearch(query: { type: [FIREWALL], select: true, relationships: [{ negate: true, with: { type: [VIRTUAL_NETWORK] } }] }) { totalCount } }", {})[1]["data"]["graphSearch"]["totalCount"], 0)
+        for where, n in (({"cvssScore": {"GREATER_THAN": 9}}, 1), ({"severity": {"NOT_EQUALS": ["HIGH"]}}, 1)):
+            self.assertEqual(len([p for p in w.paths({"type": ["CVE"], "select": True, "where": where}, list(w.ESTATE.by_id))]), n, where)
+        self.assertEqual(len(list(w.paths({"type": ["VIRTUAL_MACHINE"], "select": True, "where": {"accessibleFrom_internet": {"EQUALS": True}}}, list(w.ESTATE.by_id)))), 4)
+        with self.assertRaises(ValueError):
+            list(w.paths({"type": ["CVE"], "where": {"name": {"SOUNDS_LIKE": "x"}}}, list(w.ESTATE.by_id)))
+        styles = json.loads((ROOT / "data" / "cartography_styles.json").read_text())["categories"]
+        self.assertFalse([t for t in w.TYPES if t not in styles])
+        self.assertEqual((w.env(1)["GRAPHQL_TOKEN"], w.env(1)["GRAPHQL_ADAPTER"]), ("", "wiz"))
 
 
 class Launching(unittest.TestCase):

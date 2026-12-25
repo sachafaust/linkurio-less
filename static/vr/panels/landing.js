@@ -24,7 +24,7 @@ export default {
     ].map(({ sub, icon, ...t }) => ({ ...t, tip: sub })), { across: neo ? 4 : 3, h: 3.2 });
     foot(6.4);
     l.scroll('land', b => {
-      if (neo && m.data.scenes) { b.caption('Starter scenes'); const s = m.data.scenes; for (let i = 0; i < s.length; i += 2) b.columns([1, 1], s.slice(i, i + 2).map(x => q => (q || b).row({ id: 'scene/' + x.id, label: x.label, icon: 'GraphOutline', do: cmd('scene.open', { id: x.id }) }))); }
+      if (m.data.scenes?.length) { b.caption('Starter scenes'); const s = m.data.scenes; for (let i = 0; i < s.length; i += 2) b.columns([1, 1], s.slice(i, i + 2).map(x => q => (q || b).row({ id: 'scene/' + x.id, label: x.label, icon: 'GraphOutline', do: cmd('scene.open', { id: x.id }) }))); }
       const views = m.data.views || []; if (views.length) b.caption('Recent views'); for (const v of views.slice(0, 6)) b.row({ id: 'view/' + v.id, label: v.title, icon: 'FolderOpenOutline', right: `${num(v.nodes)} nodes`, do: cmd('view.open', { id: v.id }) });
       b.gap(0.3); b.row({ id: 'coach', label: 'Learn in 8 steps', icon: 'HelpCircleOutline', do: cmd('help.coach', { do: 'start' }) });
       if (sources.length > 1) b.select('source', { label: 'Data source', value: m.S.source?.id, options: sources, off: gate(m, 'source'), pick: id => cmd('source.switch', { id }) });

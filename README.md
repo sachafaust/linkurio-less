@@ -110,12 +110,13 @@ Set the headset up once. These steps were tried with a Quest 2 and a Mac.
 4. Switch the headset on, connect it with a USB cable that carries data, and start `tools/quest.py`. "No headset on adb" means the cable or Developer Mode.
 5. In the headset, at "Allow USB debugging", choose "Always allow from this computer". The Quest Link question can cover it, so dismiss that first. If there is no question, plug the cable in again while you wear the headset, or restart the headset.
 
-The Mac must stay on, open, and connected. The launcher prevents idle sleep. WebXR needs a secure page: `http://localhost` through the cable counts as one, and a plain http address on your network does not. The launcher listens on 127.0.0.1, and the headset reaches only the page files and the read endpoints. `--allow-changes` also lets it save, edit and delete queries, switch the source, refresh the cache, save the budget and read diagnostics, in the same files as the 2D explorer. The connection settings stay out of reach either way. It shows the sample graph; `--any-data` opens another Neo4j. It starts a stopped `gx-neo4j` container and never creates, wipes, or seeds one. Ctrl+C removes the port mapping and stops what the launcher started. The emulator (IWER, MIT) is fetched once from the npm registry into `.cache/test-deps/` and checked against a pinned hash.
+The Mac must stay on, open, and connected. The launcher prevents idle sleep. WebXR needs a secure page: `http://localhost` through the cable counts as one, and a plain http address on your network does not. The launcher listens on 127.0.0.1, and the headset reaches only the page files and the read endpoints. `--allow-changes` also lets it save, edit and delete queries, refresh the cache, save the budget and read diagnostics, in the same files as the 2D explorer. The connection settings stay out of reach either way. It shows the sample graph; `--any-data` opens another Neo4j. It starts a stopped `gx-neo4j` container and never creates, wipes, or seeds one. Ctrl+C removes the port mapping and stops what the launcher started. The emulator (IWER, MIT) is fetched once from the npm registry into `.cache/test-deps/` and checked against a pinned hash.
 
 What the 3D and VR page does differently from the 2D page:
 
 - It opens the last graph you had there, or the AWS starter scene. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`, `none`) picks one, and `?viz=<id>` opens a saved view.
 - **Data model** is a mode of its own, not a window: **Explore the data model** on the start screen, or **Data model** in the bar. Every category stands on a wall around you, grouped by product. Press one for its links and properties, press twice to open what it links to, and use **Back to your graph** to leave. Your graph waits unchanged.
+- **Two sources.** The start screen and the bar have a switch, for example **Cartography** and **Wiz**. It works on the graph and in the data model, and each source keeps its graph, its undo steps and your place in it. The first time, Wiz opens with its internet-exposed machines and what they link to. `tools/quest.py` uses the Wiz connection saved on this machine and reads the setting when it starts. Without one it serves **Wiz sample**, a made-up estate (`tools/wiz_sample.py`): the names are invented and the model is a simplified picture, not the schema of a tenant. `--no-wiz` leaves Wiz out.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
@@ -303,6 +304,7 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `run_local.py` | venv, Docker Neo4j, GraphQL fixture, sample load, server |
 | `docker-compose.yml` | the same two containers, without seeding or starting the explorer |
 | `tools/graphql_fixture.py` | Wiz-shaped fixture served by container `gx-graphql` |
+| `tools/wiz_sample.py` | larger made-up Wiz estate that `tools/quest.py` shows without a Wiz connection |
 | `data/cartography_styles.json` | families, category color, icon, caption, and Wiz entity types |
 | `data/cartography-queries.json` | Neo4j Cypher library |
 | `data/wiz-queries.json` | Wiz graph-search library |

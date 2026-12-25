@@ -1279,9 +1279,9 @@ def cable(b, url):
 
 
 GATED = [  # what stays shut while the headset may only read: (row, command, arguments)
-    ("P-97", "query.run", {"id": "wiz"}), ("P-98", "query.save", {"key": "x", "query": {"name": "n", "kind": "cypher", "cypher": "MATCH (n) RETURN n"}}),
+    ("P-98", "query.save", {"key": "x", "query": {"name": "n", "kind": "cypher", "cypher": "MATCH (n) RETURN n"}}),
     ("P-98", "query.validate", {"key": "x", "query": {"kind": "cypher", "cypher": "MATCH (n) RETURN n"}}), ("P-99", "query.delete", {"id": "BUILTIN"}), ("P-99", "query.restore", {}),
-    ("P-100", "query.import", {"entries": []}), ("P-102", "cache.refresh", {}), ("P-102", "cache.clear", {}), ("P-108", "source.switch", {"id": "wiz"}),
+    ("P-100", "query.import", {"entries": []}), ("P-102", "cache.refresh", {}), ("P-102", "cache.clear", {}),
     ("P-110", "budget.save", {"nodes": 100}), ("P-110", "budget.suggest", {}), ("P-110", "budget.refine", {}), ("P-122", "query.duplicate", {"id": "BUILTIN"}), ("P-123", "query.keep", {"name": "a", "text": "MATCH (n) RETURN n"}),
 ]
 
@@ -1289,7 +1289,6 @@ GATED = [  # what stays shut while the headset may only read: (row, command, arg
 def shut(b, url):
     pg = page(b, url, "homer")
     first = js(pg, "__vr.S.queries.find(q => q.builtin)?.id")
-    js(pg, "() => { __vr.S.queries = [...__vr.S.queries, { id: 'wiz', name: 'Wiz one', kind: 'graphql', graphql: 'query A { a }', variables: {}, tags: [], builtin: true }]; __vr.app.touch(); }")
 
     def closed():
         out = {}
@@ -1303,7 +1302,7 @@ def shut(b, url):
             expect(out[row], (row, cmd, "no reason given"))
         expect(pg.locator("#import").is_hidden(), "Import is offered outside VR")
         return out
-    check("P-97 P-98 P-99 P-100 P-102 P-108 P-110 P-122 P-123 shut, each with its reason", closed, pg)
+    check("P-98 P-99 P-100 P-102 P-110 P-122 P-123 shut, each with its reason", closed, pg)
 
     def greyed():
         found = {}

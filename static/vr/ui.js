@@ -340,7 +340,7 @@ export function createUi(opts) {
     // Beside a panel at the side and beside wide rows, under the dock, and over everything else: never on the row above or below.
     const bar = p.base.level, wide = !bar && b[2] > p.pw * 0.45, side = p.base.side || p.slot === 'menu' || wide, way = p.where.az > 8 ? -1 : 1, low = bar && (p.base.row != null || !!p.base.flank), half = px(tip.tw / 2 + 0.6), high = px(tip.th / 2 + 0.35);
     p.at(side && !bar ? (way > 0 ? p.pw + half : -half) : clamp(b[0] + b[2] / 2, bar ? -1e4 : half, bar ? 1e4 : p.pw - half), side && !bar ? b[1] + b[3] / 2 : low ? p.ph + high : (bar ? 0 : b[1]) - high, 0.02, v1).applyMatrix4(p.mesh.matrix);
-    tip.mesh.scale.setScalar(v1.length() * p.where.fit); tip.mesh.position.copy(v1); tip.mesh.rotation.set(Math.asin(v1.y / v1.length()), Math.atan2(-v1.x, -v1.z) * p.where.turn, 0, 'YXZ'); tip.mesh.visible = true; tip.panel = p; tip.zone = z.id; tip.left = 6;
+    tip.mesh.scale.setScalar(v1.length() * p.where.fit); tip.mesh.position.copy(v1); tip.mesh.rotation.set(Math.asin(v1.y / v1.length()), Math.atan2(-v1.x, -v1.z) * p.where.turn, 0, 'YXZ'); tip.mesh.visible = true; tip.panel = p; tip.zone = z.id; tip.why = text === z.off ? text : null; tip.left = 6;
   }
   function hideTip() { if (tip.mesh) tip.mesh.visible = false; tip.panel = null; }
 
@@ -481,7 +481,7 @@ export function createUi(opts) {
   function update(dt) {
     breathe(performance.now());
     for (const [k, w] of waits) { w.left -= dt; if (w.left <= 0) { flushWait(w.p, w.id); waits.delete(k); relay(w.p); } }
-    if (note && (note.left -= dt) <= 0) { note = null; sync(); } if (tip.panel && (tip.left -= dt) <= 0) hideTip();
+    if (note && (note.left -= dt) <= 0) { note = null; sync(); } if (tip.panel && ((tip.left -= dt) <= 0 || tip.why && tip.panel.zone(tip.zone)?.off !== tip.why)) hideTip(); // a reason goes with what it explained
     let next = null; for (const p of list) { if (p.wait > 0) p.wait -= dt; if (p.visible && p.stale && p.surface && p.wait <= 0 && (!next || p.order > next.order)) next = p; } if (next) next.paint(); // one panel a frame, so opening several never costs one long frame
     for (const p of list) {
       if (p.age < 1 && p.mesh.visible) { p.age = ui.still ? 1 : Math.min(1, p.age + dt * 7); p.mesh.scale.setScalar(p.where.fit * (0.95 + 0.05 * (1 - (1 - p.age) ** 3))); }

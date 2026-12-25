@@ -1078,6 +1078,8 @@ def resolve_graphql_sources(config):
     They do not contain the token. A fresh process ignores the file and
     ``gx.local.json`` and keeps only a source set in this process.
     """
+    if os.environ.get("GX_NO_GRAPHQL") == "1":    # tools/quest.py --no-wiz
+        return []
     fresh = os.environ.get("GX_FRESH") == "1"
     if fresh:
         entries = []

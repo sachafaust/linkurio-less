@@ -758,6 +758,502 @@
     "name"
    ],
    "family": null
+  },
+  "VIRTUAL_MACHINE_IMAGE": {
+   "color": "#ea580c",
+   "icon": "ImageOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "COMPUTE_INSTANCE_GROUP": {
+   "color": "#f97316",
+   "icon": "ServerNetwork",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "SERVERLESS_PACKAGE": {
+   "color": "#fb923c",
+   "icon": "Lambda",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "CONTAINER_IMAGE": {
+   "color": "#c2410c",
+   "icon": "Cube",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "CONTAINER_REGISTRY": {
+   "color": "#fdba74",
+   "icon": "FolderOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "CONTAINER_SERVICE": {
+   "color": "#326ce5",
+   "icon": "Cube",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "VIRTUAL_DESKTOP": {
+   "color": "#29b6f6",
+   "icon": "ApplicationOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "HOSTED_APPLICATION": {
+   "color": "#ea580c",
+   "icon": "ApplicationOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "KUBERNETES_NODE": {
+   "color": "#f97316",
+   "icon": "Server",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "KUBERNETES_SERVICE": {
+   "color": "#fb923c",
+   "icon": "HexagonMultipleOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "KUBERNETES_INGRESS": {
+   "color": "#c2410c",
+   "icon": "HexagonMultipleOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "KUBERNETES_JOB": {
+   "color": "#fdba74",
+   "icon": "PlayOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "KUBERNETES_CRON_JOB": {
+   "color": "#326ce5",
+   "icon": "ClockOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "KUBERNETES_NETWORK_POLICY": {
+   "color": "#29b6f6",
+   "icon": "ShieldOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "NAMESPACE": {
+   "color": "#ea580c",
+   "icon": "SelectGroup",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "POD": {
+   "color": "#f97316",
+   "icon": "Cube",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "DEPLOYMENT": {
+   "color": "#fb923c",
+   "icon": "Rocket",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "DAEMON_SET": {
+   "color": "#c2410c",
+   "icon": "HexagonMultipleOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "STATEFUL_SET": {
+   "color": "#fdba74",
+   "icon": "DatabaseOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "REPLICA_SET": {
+   "color": "#326ce5",
+   "icon": "CircleMultipleOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "WEB_SERVICE": {
+   "color": "#29b6f6",
+   "icon": "Web",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "RESOURCE_GROUP": {
+   "color": "#ea580c",
+   "icon": "FolderOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "REGION": {
+   "color": "#f97316",
+   "icon": "MapOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "PROJECT": {
+   "color": "#fb923c",
+   "icon": "BriefcaseOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "CICD_SERVICE": {
+   "color": "#c2410c",
+   "icon": "PlayOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "HOSTED_TECHNOLOGY": {
+   "color": "#fdba74",
+   "icon": "CodeTags",
+   "caption": [
+    "name"
+   ],
+   "family": "compute"
+  },
+  "NETWORK_ADDRESS": {
+   "color": "#8b5cf6",
+   "icon": "IpOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "NETWORK_ROUTING_RULE": {
+   "color": "#a78bfa",
+   "icon": "SwapHorizontal",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "NETWORK_APPLIANCE": {
+   "color": "#7c3aed",
+   "icon": "ServerNetwork",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "ROUTE_TABLE": {
+   "color": "#6d28d9",
+   "icon": "Table",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "GATEWAY": {
+   "color": "#b39ddb",
+   "icon": "Lan",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "PEERING": {
+   "color": "#26a69a",
+   "icon": "VectorLink",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "PRIVATE_ENDPOINT": {
+   "color": "#8b5cf6",
+   "icon": "IpNetworkOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "CDN": {
+   "color": "#a78bfa",
+   "icon": "Earth",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "API_GATEWAY": {
+   "color": "#7c3aed",
+   "icon": "Lan",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "DNS_ZONE": {
+   "color": "#6d28d9",
+   "icon": "Web",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "DOMAIN": {
+   "color": "#b39ddb",
+   "icon": "Domain",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "ENDPOINT": {
+   "color": "#26a69a",
+   "icon": "Link",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "CERTIFICATE": {
+   "color": "#8b5cf6",
+   "icon": "FileDocumentOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "network"
+  },
+  "STORAGE_ACCOUNT": {
+   "color": "#15803d",
+   "icon": "PailOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "FILE_SYSTEM_SERVICE": {
+   "color": "#22c55e",
+   "icon": "FolderOpenOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "DB_SERVER": {
+   "color": "#16a34a",
+   "icon": "Database",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "DATA_STORE": {
+   "color": "#86efac",
+   "icon": "DatabaseOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "DATA_WORKFLOW": {
+   "color": "#78909c",
+   "icon": "ChartTimelineVariant",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "SEARCH_INDEX": {
+   "color": "#90a4ae",
+   "icon": "Magnify",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "MESSAGING_SERVICE": {
+   "color": "#15803d",
+   "icon": "EmailOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "BACKUP_SERVICE": {
+   "color": "#22c55e",
+   "icon": "ContentSave",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "CLOUD_LOG_CONFIGURATION": {
+   "color": "#16a34a",
+   "icon": "FormatListBulleted",
+   "caption": [
+    "name"
+   ],
+   "family": "storage"
+  },
+  "ACCESS_ROLE_BINDING": {
+   "color": "#be185d",
+   "icon": "AccountMultiple",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "ACCESS_ROLE_PERMISSION": {
+   "color": "#f43f5e",
+   "icon": "FormatListBulleted",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "IDENTITY_PROVIDER": {
+   "color": "#db2777",
+   "icon": "CardAccountDetailsOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "AUTHENTICATION_CONFIGURATION": {
+   "color": "#e11d48",
+   "icon": "ShieldKeyOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "SECRET_CONTAINER": {
+   "color": "#fb7185",
+   "icon": "LockOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "SECRET": {
+   "color": "#ffa000",
+   "icon": "LockOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "SECRET_DATA": {
+   "color": "#be185d",
+   "icon": "KeyVariant",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "GOVERNANCE_POLICY": {
+   "color": "#f43f5e",
+   "icon": "Bank",
+   "caption": [
+    "name"
+   ],
+   "family": "identity"
+  },
+  "EXCESSIVE_ACCESS_FINDING": {
+   "color": "#e53935",
+   "icon": "Alert",
+   "caption": [
+    "name"
+   ],
+   "family": "findings"
+  },
+  "LATERAL_MOVEMENT_FINDING": {
+   "color": "#ea580c",
+   "icon": "Alert",
+   "caption": [
+    "name"
+   ],
+   "family": "findings"
+  },
+  "DATA_FINDING": {
+   "color": "#d97706",
+   "icon": "Alert",
+   "caption": [
+    "name"
+   ],
+   "family": "findings"
+  },
+  "MALWARE_INSTANCE": {
+   "color": "#f59e0b",
+   "icon": "AlertCircleOutline",
+   "caption": [
+    "name"
+   ],
+   "family": "findings"
+  },
+  "SECURITY_TOOL_FINDING": {
+   "color": "#e53935",
+   "icon": "Alert",
+   "caption": [
+    "name"
+   ],
+   "family": "findings"
+  },
+  "CONFIGURATION_RULE": {
+   "color": "#ea580c",
+   "icon": "CheckCircle",
+   "caption": [
+    "name"
+   ],
+   "family": "findings"
   }
  },
  "fallback_palette": [

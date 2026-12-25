@@ -3,11 +3,13 @@
 // Everything here reads /api/schema only. The graph on the canvas waits, as it was, in its own history.
 import { mark } from '../text.js';
 import { around, docOf, idOf, isWhole, linksOf, readModel, wallOf } from '../schema.js';
+import { sourceKeys } from './_frame.js';
 import { BAR, T, gate, measure, num, plural } from './_kit.js';
 import { cacheItem, cacheText, failed, readCache, wholeGraph } from './_server.js';
 
 const cmd = (name, args) => (args ? { cmd: name, args } : { cmd: name }), ROOM = 'model', sleep = ms => new Promise(r => setTimeout(r, ms));
-let app = null, asked = 0;
+let app = null, asked = 0, reading = null;
+const WAIT = 'Still loading. Try again in a moment.';
 const M = () => app.data.datamodel || {}, here = () => app.S.room === ROOM, nodeAt = id => M().model?.nodes.get(id) || null;
 const keyOf = s => JSON.stringify([Object.entries(s.categories || {}).map(([c, v]) => [c, v.count, Object.keys(v.props || {}).length]), (s.links || []).length, app.style.version]);
 
@@ -19,7 +21,7 @@ async function build(schema, first, mine) {
 }
 /** Reads the model of the source. Gives false when it cannot be had, and says why. */
 async function load(first = []) {
-  const mine = ++asked, d = M(), src = app.S.source?.id; let busy = null; if (!d.model) { app.setBusy('Reading the data model…'); busy = app.S.busy; } const slow = setTimeout(() => { if (mine === asked && !d.model) app.say({ text: 'A large database can take a minute. Your Mac keeps the result.', ms: 8000 }); }, 3000);
+  const mine = ++asked, d = M(), src = app.S.source?.id; let busy = null; if (!d.model) { app.setBusy('Reading the data model…'); reading = busy = app.S.busy; } const slow = setTimeout(() => { if (mine === asked && !d.model) app.say({ text: 'A large database can take a minute. Your Mac keeps the result.', ms: 8000 }); }, 3000);
   try {
     const schema = await app.api(app.S.source?.kind === 'graphql' ? '/api/schema?full=1' : '/api/schema', null, { ms: 120000 }); if (mine !== asked || src !== app.S.source?.id) return false; if (app.S.source?.kind !== 'graphql') app.S.schema = schema; void readCache(app); const key = keyOf(schema);
     if (!d.model || d.key !== key || first.length) { const got = await build(schema, first, mine); if (!got || src !== app.S.source?.id) return false; await app.warm?.(got.districts); if (mine !== asked || src !== app.S.source?.id) return false; app.data.datamodel = { ...got, schema, key }; } return true;
@@ -28,31 +30,39 @@ async function load(first = []) {
 const wall = () => docOf(M().model, null, M().pos, { name: 'wall' });
 const nameOf = id => nodeAt(id)?.category || 'a category';
 
+/** What to say when a model shows. All of it, or what the limit left out. */
+function told(name = '') {
+  const { model } = M(), hidden = model.links.length - app.S.doc.raw.size, who = name ? `${name}: ` : '';
+  app.say({ ms: 7000, text: model.left ? `${who}${name ? 'the' : 'The'} ${num(model.nodes.size)} categories with the most links, of ${num(model.total)}. Find lists them all.` : name ? `${who}${plural(model.total, 'category', 'categories')}, all around you`
+    : hidden > 0 ? `Your data model, all around you. ${num(hidden)} links are not drawn; the card of a category names them all.` : 'Your data model, all around you. Press a category, or press twice to open what it links to.' });
+}
 const commands = {
   async 'model.open'({ at } = {}) {
-    if (here()) return at ? commands['model.go']({ name: at }) : true; if (app.S.busy || app.ops.running) return app.refuse('Still loading. Try again in a moment.'); app.ui.close('search'); app.ui.close('commands');
-    if (!await load(at ? [at] : [])) return false; if (!M().model.nodes.size) return app.refuse('This source has no categories yet'); for (const src = app.S.source?.id, t = performance.now(); app.S.busy || app.ops.running;) { await sleep(120); if (src !== app.S.source?.id || !M().model) return false; if (performance.now() - t > 60000) return app.refuse('The data model is ready. Open it when the graph has loaded.'); } if (here()) return false; app.enter(ROOM, wall()); // never into the middle of other work if (at) return commands['model.go']({ name: at });
-    app.say(M().model.left ? { text: `The ${num(M().model.nodes.size)} categories with the most links, of ${num(M().model.total)}. Find lists them all.`, ms: 7000 } : app.S.doc.raw.size < M().model.links.length ? { text: `Your data model, all around you. ${num(M().model.links.length - app.S.doc.raw.size)} links are not drawn; the card of a category names them all.`, ms: 7000 } : { text: 'Your data model, all around you. Press a category, or press twice to open what it links to.', ms: 7000 }); return true;
+    if (here()) return at ? commands['model.go']({ name: at }) : true; if (app.S.busy || app.ops.running) return app.refuse(WAIT); app.ui.close('search'); app.ui.close('commands');
+    if (!await load(at ? [at] : [])) return false; if (!M().model.nodes.size) return app.refuse('This source has no categories yet'); for (const src = app.S.source?.id, t = performance.now(); app.S.busy || app.ops.running;) { await sleep(120); if (src !== app.S.source?.id || !M().model) return false; if (performance.now() - t > 60000) return app.refuse('The data model is ready. Open it when the graph has loaded.'); } if (here()) return false; app.enter(ROOM, wall()); if (at) return commands['model.go']({ name: at }); // never into the middle of other work
+    told(); return true;
   },
-  'model.close'() { app.ui.close('model-find'); return app.enter('graph'); },
+  'model.close'() { app.ui.close('model-find'); asked++; if (reading && app.S.busy === reading) app.setBusy(null); return app.enter('graph'); },
   /** After a refresh the room shows the new model, on the wall. */
   async 'model.reload'() { if (!here()) return true; const was = [...app.S.sel.nodes]; if (!await load() || !here()) return false; app.enter(ROOM, wall()); app.setSel({ nodes: new Set(was), edges: new Set(), last: null }); return true; },
+  /** Another source: its model takes the place of this one. Without one, the graph of that source shows. */
+  async 'model.swap'() { app.ui.close('model-find'); app.ui.close('model-about'); const src = app.S.source.id, ok = await load(); if (!here() || src !== app.S.source.id) return false; if (!ok) { app.enter('graph'); return false; } if (!M().model.nodes.size) { app.enter('graph'); return app.refuse(`${app.S.source.label} has no categories yet`); } app.enter(ROOM, wall()); told(app.S.source.label); return true; },
   'model.find'() { app.ui.closeMenu(); app.ui.open('model-find'); app.ui.focus('model-find', 'q'); app.touch(); return true; },
   /** Goes to a category by name. One that the limit left out comes in with what it links to. */
   async 'model.go'({ name }) {
-    app.ui.close('model-find'); const id = idOf(name); if (!nodeAt(id)) { if (!M().schema?.categories?.[name] || !await load([name]) || !here()) return app.refuse(`There is no ${name} in this model`); app.enter(ROOM, wall()); }
+    if (!M().model) return app.refuse(WAIT);    app.ui.close('model-find'); const id = idOf(name); if (!nodeAt(id)) { if (!M().schema?.categories?.[name] || !await load([name]) || !here()) return app.refuse(`There is no ${name} in this model`); app.enter(ROOM, wall()); }
     if (!app.S.doc.nodes.has(id)) { const doc = app.S.doc, spots = new Map(doc.pos), token = app.history.commit(isWhole(doc, M().model) ? doc : docOf(M().model, new Set([...doc.nodes.keys(), id]), spots, doc.layout), `adding ${name}`, app.S.sel); await place([id], token); }
     app.setSel({ nodes: new Set([id]), edges: new Set(), last: { kind: 'node', id } }); app.space.centre(app.indexes([id])); app.view.pulse(app.indexes([id])); return true;
   },
   /** Opens what categories link to. From the wall only that part steps forward; there, it adds to what is shown. */
   async 'model.expand'({ ids }) {
-    const model = M().model, list = (ids || [...app.S.sel.nodes]).filter(id => model.nodes.has(id)); if (!list.length) return app.refuse('Select a category first'); const doc = app.S.doc, onWall = doc.layout.name === 'wall', near = around(model, list), who = list.length === 1 ? nameOf(list[0]) : plural(list.length, 'category', 'categories');
+    const model = M().model; if (!model) return app.refuse(WAIT); const list = (ids || [...app.S.sel.nodes]).filter(id => model.nodes.has(id)); if (!list.length) return app.refuse('Select a category first'); const doc = app.S.doc, onWall = doc.layout.name === 'wall', near = around(model, list), who = list.length === 1 ? nameOf(list[0]) : plural(list.length, 'category', 'categories');
     if (near.size === list.length) return app.refuse(`${who} ${list.length === 1 ? 'links' : 'link'} to no other category`); const want = onWall ? near : new Set([...doc.nodes.keys(), ...near]), fresh = [...want].filter(id => onWall || !doc.nodes.has(id)); if (!fresh.length) return app.refuse(`Everything ${who} links to is here`);
     const from = new Map(doc.pos); for (const id of fresh) if (!onWall) from.set(id, doc.pos.get(list.find(x => model.near.get(x).has(id))) || [0, 0, 0]); const token = app.history.commit(docOf(model, want, from, onWall ? { name: 'radial', root: list[0] } : { ...doc.layout }), `opening ${who}`, app.S.sel);
     app.setSel({ nodes: new Set(list), edges: new Set(), last: { kind: 'node', id: list[0] } }); await place(doc.layout.name === 'force' ? fresh : null, token); if (here()) app.say({ text: onWall ? `${who} and the ${num(near.size - list.length)} it links to` : `Added ${plural(fresh.length, 'category', 'categories')}`, ms: 2500 }); return true;
   },
-  'model.whole'() { if (app.S.doc.layout.name === 'wall') { app.space.fit(); return true; } app.history.commit(wall(), 'showing the whole model', app.S.sel); const at = app.indexes(app.S.sel.nodes); if (at.length) app.space.centre(at); return true; },
-  async 'model.layout'({ name }) { const doc = app.S.doc, root = [...app.S.sel.nodes][0] ?? doc.layout.root ?? null, token = app.history.commit({ ...doc, layout: { ...doc.layout, name, root } }, 'changing the layout', app.S.sel); await place(null, token); return true; },
+  'model.whole'() { if (!M().model) return app.refuse(WAIT); if (app.S.doc.layout.name === 'wall') { app.space.fit(); return true; } app.history.commit(wall(), 'showing the whole model', app.S.sel); const at = app.indexes(app.S.sel.nodes); if (at.length) app.space.centre(at); return true; },
+  async 'model.layout'({ name }) { if (!M().model) return app.refuse(WAIT); const doc = app.S.doc, root = [...app.S.sel.nodes][0] ?? doc.layout.root ?? null, token = app.history.commit({ ...doc, layout: { ...doc.layout, name, root } }, 'changing the layout', app.S.sel); await place(null, token); return true; },
   'model.remove'({ ids }) { const doc = app.S.doc, gone = new Set(ids), left = new Set([...doc.nodes.keys()].filter(id => !gone.has(id))); if (doc.layout.name === 'wall') return app.refuse('The wall always shows the whole model'); if (!left.size) return commands['model.whole'](); app.history.commit(docOf(M().model, left, doc.pos, doc.layout), `putting ${ids.length === 1 ? nameOf(ids[0]) : plural(ids.length, 'category', 'categories')} away`, app.S.sel); return true; },
 };
 /** Finds places: for the new ones only, or for all of them. */
@@ -60,12 +70,12 @@ async function place(only, token = null) { const doc = app.S.doc; if (doc.layout
 
 // ---------- the bar and the keys ------------------------------------------------------------
 const top = {
-  name: 'model-top', slot: 'top', room: ROOM, look: 'bar', size: [59, 4.8],
+  name: 'model-top', slot: 'top', room: ROOM, look: 'bar', size: m => [(m.S.sources || []).length > 1 ? 67 : 59, 4.8],
   layout(l, m) {
     const y = 0.7, s = 3.4, h = m.history, d = m.data.datamodel || {}, n = m.G.doc.nodes.size, all = d.model?.nodes.size || n; l.box(0.7, 0.75, 14.6, 3.3, { r: 0.35, fill: l.C.tealFill }); l.glyph('ArrowLeft', 2.2, 2.4, 1.8, '#ffffff'); l.put('Back to your graph', 3.6, 2.4, { color: '#ffffff', weight: 500, size: T.label, w: 11.4 }); l.zone('back', 0.7, 0.4, 14.6, 4, { do: cmd('model.close') });
     l.iconKey({ bar: true, id: 'undo', icon: 'ArrowLeft', tip: 'Undo', off: h?.canUndo ? null : 'Nothing to undo', do: cmd('undo') }, 15.8, y, s); l.iconKey({ bar: true, id: 'redo', icon: 'ArrowRight', tip: 'Redo', off: h?.canRedo ? null : 'Nothing to redo', do: cmd('redo') }, 15.8 + s, y, s);
     l.put('Data model', 23.4, 1.65, { color: BAR.text, weight: 600, w: 15 }); l.put(n === all ? `${num(all)} categories · ${num(d.model?.types || 0)} types` : `${num(n)} of ${num(all)} categories`, 23.4, 3.35, { color: BAR.muted, size: T.small, w: 18 });
-    l.box(41.6, 0.65, 16.7, 3.5, { r: 0.35, fill: '#ffffff' }); l.put('Find a category', 42.5, 2.4, { color: '#757575', w: 13 }); l.glyph('Magnify', 56.6, 2.4, 1.9, '#757575'); l.zone('search', 41.6, 0.65, 16.7, 3.5, { do: cmd('model.find'), tip: 'Find a category' });
+    const fx = (m.S.sources || []).length > 1 ? sourceKeys(l, m, 38.4) + 0.6 : 41.6, fw = l.pw - 0.7 - fx; l.box(fx, 0.65, fw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put(fw < 13 ? 'Find' : 'Find a category', fx + 0.9, 2.4, { color: '#757575', w: fw - 3.7 }); l.glyph('Magnify', fx + fw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', fx, 0.65, fw, 3.5, { do: cmd('model.find'), tip: 'Find a category' });
   },
 };
 const KEYS = [['wall', 'Around you', 'Earth', cmd('model.whole')], ['force', 'Web', 'GraphOutline'], ['radial', 'Star', 'Star'], ['hierarchical', 'Tree', 'SitemapOutline'], null, ['open', 'Open links', 'ArrowExpandAll', cmd('model.expand')], ['add', 'Add', 'PlusBoxMultipleOutline', cmd('tool', { name: 'add' })], ['fit', 'Fit', 'CrosshairsGps', cmd('fit')], null, ['close', 'Close', 'Close', cmd('close')], ['exit', 'Exit VR', 'Home', cmd('exit')]];
@@ -95,7 +105,11 @@ function category(l, m, n) {
 function relation(l, m, e) {
   l.hint('Relationship'); l.text(e.type, { size: 1.5, weight: 600, lines: 3 }); l.gap(0.5); const model = m.data.datamodel.model; for (const [w, id] of [['From', e.source], ['To', e.target]]) { const n = model.nodes.get(id); l.caption(w); l.row({ id: `end/${w}`, label: n.category, sub: n.count == null ? undefined : `${num(n.count)} in your data`, medal: m.style.node(n), do: go(n) }); }
 }
-const subject = m => { if (!m.data.datamodel?.model) return null; const { nodes, edges } = m.sel; if (nodes.size > 1) return { many: [...nodes].map(id => m.G.doc.nodes.get(id)).filter(Boolean) }; if (nodes.size) return { node: m.G.doc.nodes.get([...nodes][0]) }; const e = edges.size && m.G.doc.raw.get([...edges][0]); return e ? { edge: e } : null; };
+/** What the card is about. Only what the model holds: a selection of the graph or of the source before this one is not for it. */
+const subject = m => {
+  const model = m.data.datamodel?.model, doc = m.G.doc; if (!model) return null; const held = [...m.sel.nodes].filter(id => model.nodes.has(id) && doc.nodes.has(id)).map(id => doc.nodes.get(id));
+  if (held.length) return held.length > 1 ? { many: held } : { node: held[0] }; const e = m.sel.edges.size && doc.raw.get([...m.sel.edges][0]); return e && model.nodes.has(e.source) && model.nodes.has(e.target) ? { edge: e } : null;
+};
 const card = {
   name: 'model-card', slot: 'left', room: ROOM, size: [27, 40], show: m => !!subject(m), closeWith: cmd('select.clear'), state: () => ({ tab: 'links' }),
   layout(l, m) {
