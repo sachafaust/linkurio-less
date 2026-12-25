@@ -2166,6 +2166,8 @@ function sourceMenuItem() {
   if (!S.sources || S.sources.length < 2) return null;
   return { label: 'Data source', icon: 'DatabaseOutline', sub: S.sources.map(s => ({ label: `${s.id === S.source?.id ? '✓ ' : ''}${s.label}`, act: () => switchSource(s.id) })) };
 }
+// VR is optional. Nothing of it loads here: the guide is a page of its own.
+function openVrGuide() { window.open('/vr-guide.html', '_blank', 'noopener'); }
 function mainMenuItems() {
   const source = sourceMenuItem();
   return [
@@ -2183,6 +2185,7 @@ function mainMenuItems() {
     { label: 'Diagnostics…', icon: 'FileDocumentOutline', act: openDiagnostics },
     { label: 'Canvas budget…', icon: 'Cog', act: openBudgetSettings },
     { label: document.body.classList.contains('dark') ? 'Light theme' : 'Dark theme', icon: 'ThemeLightDark', act: toggleTheme },
+    { label: 'View in VR', icon: 'Cube', act: openVrGuide },
     { label: 'Keyboard shortcuts & help', icon: 'KeyboardOutline', act: openHelp },
   ];
 }
@@ -2360,6 +2363,7 @@ function commandList() {
     { label: 'Refresh data model', run: refreshSchema },
     { label: 'Toggle focus', run: () => setFocus(!S.focus.on) },
     { label: 'Toggle theme', run: toggleTheme },
+    { label: 'View in VR', run: openVrGuide },
     ...(S.queries || []).map(q => ({ label: q.name, hint: 'Query', run: () => runSavedQuery(q) })),
   ];
 }

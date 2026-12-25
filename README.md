@@ -77,7 +77,55 @@ When `GRAPHQL_ENDPOINT` is unset, the same command starts container `gx-graphql`
 | `--live-scale` | Stream exactly 15,000,000 nodes and 60,000,000 edges. Needs about 16 GB of RAM for Docker and 30 GB of disk. `--nodes` and `--edges` override the totals. |
 | `--max-nodes N --max-edges M` | Fixed safety ceiling. Omit both and the ceiling follows this machine's RAM. |
 | `--port 8755` `--no-browser` `--detach` `--status` | Explorer port, skip the browser, run in the background, or print what is running. |
-| `--test` | Budget tests, GraphQL tests (mocked API and the `gx-graphql` fixture), and the 40 UI checks in `tests/run_ui_tests.py`, then keep serving. `--no-serve` exits after the tests. |
+| `--test` | Budget tests, GraphQL tests (mocked API and the `gx-graphql` fixture), and the UI checks in `tests/run_ui_tests.py`, then keep serving. `--no-serve` exits after the tests. |
+
+## In 3D and VR, if you want it
+
+The 2D page is the explorer. 3D and VR are optional, and nothing of them loads until you ask. **View in VR** on the start page, in the main menu, and in the command palette opens the guide, `static/vr-guide.html`, in a new tab: http://127.0.0.1:8744/vr-guide.html while the explorer runs. It has the set-up with a check for each step, the controls, and what to do when something does not work.
+
+- **Only a browser.** Open `/vr-next.html`. It is the graph in 3D, with a mouse or a finger. It does not take over the 2D canvas.
+- **No headset.** An emulated Quest 2 in Chrome. H lists the keys.
+
+  ```bash
+  .venv/bin/python tools/quest.py --emulate
+  ```
+
+- **A Meta Quest.** Set it up once, then leave this running. The page opens when the headset wakes, and one trigger press or pinch enters VR.
+
+  ```bash
+  .venv/bin/python tools/quest.py
+  ```
+
+Run the launcher, `tools/quest.py`, in a second terminal, beside the explorer. It was tried on a Mac. Linux is untested, and it does not run on Windows. It reads the Neo4j password from `.env`, which `run_local.py` does not write. For the sample database, run this once in this folder. It does nothing if you already have a `.env`:
+
+```bash
+[ -e .env ] || (umask 077; echo 'NEO4J_PASSWORD=tinkerlab-test' > .env)
+```
+
+Set the headset up once. These steps were tried with a Quest 2 and a Mac.
+
+1. Get a Meta developer account that is verified and belongs to an organization. Meta asks that you are at least 18.
+2. In the Meta Horizon phone app, open your headset, Headset Settings, Developer Mode, and turn it on. Restart the headset.
+3. Install adb with [Homebrew](https://brew.sh/): `brew install --cask android-platform-tools`.
+4. Switch the headset on, connect it with a USB cable that carries data, and start `tools/quest.py`. "No headset on adb" means the cable or Developer Mode.
+5. In the headset, at "Allow USB debugging", choose "Always allow from this computer". The Quest Link question can cover it, so dismiss that first. If there is no question, plug the cable in again while you wear the headset, or restart the headset.
+
+The Mac must stay on, open, and connected. The launcher prevents idle sleep. WebXR needs a secure page: `http://localhost` through the cable counts as one, and a plain http address on your network does not. The launcher listens on 127.0.0.1, and the headset reaches only the page files and the read endpoints. `--allow-changes` also lets it save, edit and delete queries, switch the source, refresh the cache, save the budget and read diagnostics, in the same files as the 2D explorer. The connection settings stay out of reach either way. It shows the sample graph; `--any-data` opens another Neo4j. It starts a stopped `gx-neo4j` container and never creates, wipes, or seeds one. Ctrl+C removes the port mapping and stops what the launcher started. The emulator (IWER, MIT) is fetched once from the npm registry into `.cache/test-deps/` and checked against a pinned hash.
+
+What the 3D and VR page does differently from the 2D page:
+
+- It opens the last graph you had there, or the AWS starter scene. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`, `none`) picks one, and `?viz=<id>` opens a saved view.
+- **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
+- With groups closed, Select counts what is drawn. Open the groups to select their members.
+- Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
+- New also ends grouping by a rule and grouped relationships.
+- An icon marked automatic is a guess from the category name. The 2D page shows a letter there.
+- Downloads and links wait on the page until you take the headset off.
+- Saved queries can run there but not change. Through `tools/quest.py` only the built-in ones are listed, not your own.
+
+### VR tests
+
+`tests/test_quest.py` checks the launcher with a fake adb, and `tests/run_vr_tests.py` the first version. For the next version `node --test tests/vr/*.test.mjs` covers the parts without a page. These drive the page in an emulated Quest 2 and start a server of their own: `run_vr_start_tests.py` (the opening graph, the eight steps, the first presses, routes in view), `run_vr2_tests.py` (graph and input), `run_vr_read_tests.py` (selection, path, table), `run_vr_shape_tests.py` (filters, design, layouts), `run_vr_desk_tests.py` (queries, export, settings), `run_vr_panel_tests.py`, `run_vr_view_tests.py`, and `run_vr_parity_tests.py`, which compares the headset with the 2D page row by row. The top of `run_vr2_tests.py` says how to fetch the emulator.
 
 ## Your own Neo4j
 
@@ -145,7 +193,7 @@ The legend under the canvas lists the style families that have a node on screen.
 
 Focus dims every node that was not in the last result and draws the result edges in coral (`#e07a5f`). The button is on the top toolbar and the switch is in Queries. A Cypher run fills that set and turns focus on. A Wiz graph-search run does not. TODO: decide whether a Wiz result should turn focus on. The switch is visible for Wiz today, and turning it on with an empty set says to run a query.
 
-Ctrl+K opens the command palette. It lists commands (search, fit, expand, pin, help, queries, Cypher, data model, refresh data model, focus, theme) and the saved query names. Two or more characters also search nodes and group them by category. `/` focuses search, `F` fits, `E` expands the selection, `P` pins or unpins, `?` opens help.
+Ctrl+K opens the command palette. It lists commands (search, fit, expand, pin, help, queries, Cypher, data model, refresh data model, focus, theme, View in VR) and the saved query names. Two or more characters also search nodes and group them by category. `/` focuses search, `F` fits, `E` expands the selection, `P` pins or unpins, `?` opens help.
 
 Selecting a node opens the left panel. Closing it leaves a tab. Properties are grouped into Identity, Exposure, Relationships, Timestamps, and Properties. Cartography `_module_*` fields sit under Module fields. Copy id works on every source. Open in Neo4j is shown only for a Neo4j source and uses the Bolt URI from `/api/status` to build a Browser URL. A Wiz node that arrived with a short property list shows "Reading properties…" and then loads the rest. An edge whose type is still the default grey is drawn coral when the type matches `TRUST`, `POLICY`, `IP_RULE`, `ALLOWED_BY`, `ASSUMED_ROLE`, `ASSUME_ROLE`, or `STS_ASSUMEROLE`, unless Design has set another color.
 
@@ -241,6 +289,15 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `schema_cache.py` | the saved data models in `.cache/` |
 | `static/app.js` | UI |
 | `static/render.js` | Canvas2D renderer |
+| `static/vr-guide.html` | the guide to 3D and VR: what you need, set-up, controls, and fixes |
+| `static/vr-next.html`, `static/vr/main.js` | the 3D and VR page: state, frame loop, and `run()`, the one place where a command is carried out |
+| `static/vr/input.js`, `hands.js`, `flat.js`, `emulate.js` | one table of gestures; controllers and hands; mouse and keyboard; the emulated headset |
+| `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |
+| `static/vr/view.js`, `sim.js`, `space.js`, `tools.js`, `fan.js`, `style.js` | drawing, layouts and physics, fitting the graph between the panels, lasso and strands, colors and icons |
+| `static/vr/ui.js`, `menus.js`, `panels.js`, `panels/`, `text.js` | the curved panels, the menus, one file for each panel, text and keyboard |
+| `static/vr/help.js`, `feedback.js` | labels, the eight steps, the Help panel; sound and haptics |
+| `static/vr.html`, `vr.js`, `vr-layout.js`, `vr-panel.js` | the first version of the VR page |
+| `tools/quest.py` | opens the VR page on a connected Meta Quest, or with `--emulate` in Chrome |
 | `run_local.py` | venv, Docker Neo4j, GraphQL fixture, sample load, server |
 | `docker-compose.yml` | the same two containers, without seeding or starting the explorer |
 | `tools/graphql_fixture.py` | Wiz-shaped fixture served by container `gx-graphql` |
