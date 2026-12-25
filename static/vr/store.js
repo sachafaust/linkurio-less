@@ -205,8 +205,8 @@ export function createStore({
     if (view.id === id) view = { ...NEW_VIEW, title: view.title };
     return drop('view:' + id);
   }
-  function draft() {
-    const rec = parse(peek('draft')); if (!isObject(rec) || rec.v !== 1) return null;
+  function draft(key = 'draft') {
+    const rec = parse(peek(key)); if (!isObject(rec) || rec.v !== 1) return null;
     let doc = null; try { doc = fromJSON(rec.doc); } catch { /* unreadable */ }
     if (!doc) return null;
     const v = isObject(rec.view) ? rec.view : NEW_VIEW;
@@ -228,12 +228,26 @@ export function createStore({
     views, save, open, removeView, touch, flush,
     get view() { return { ...view }; },
     /** Drops changes that wait for auto-save, because get() may already answer for the new graph. Call flush() first to keep them. */
-    newView() { stop(); pending = null; view = { ...NEW_VIEW }; drop('draft'); },
+    newView(source) { stop(); pending = null; view = { ...NEW_VIEW }; drop('draft'); if (source) drop('draft:' + source); }, // or an older copy would come back later
     setAutosave(on) { view = { ...view, autosave: !!on }; },
     onWrite(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    draft,
+    draft: () => draft(),
+    /** The last graph of a source waits here while another source is on show. */
+    park(id) { const text = peek('draft'); if (id && parse(text)?.source?.id === id) put('draft:' + id, text); },
+    parked(id) {
+      const d = draft('draft:' + id), rec = d?.view.id ? parse(peek('view:' + d.view.id)) : null;
+      if (!(rec?.updated > d?.at)) return d;
+      try { return { ...d, doc: fromJSON(rec.doc), camera: cleanCamera(rec.camera) }; } catch { return d; }     // the saved view went on without this copy
+    },
+    /** The source on show, so that the page opens on it again. */
+    lastSource: () => peek('source'), setLastSource(id) { put('source', id); },
+    sourceOf: id => parse(peek('view:' + id))?.source?.id || null,
     /** Continue the view a draft belongs to, after main has put its graph back. */
-    resume(d) { view = { ...NEW_VIEW, ...d.view }; },
+    resume(d) {
+      stop(); pending = null;                                          // what could not be written belongs to the view that is left
+      view = { ...NEW_VIEW, ...d.view };
+      if (view.id && peek('view:' + view.id) === null) view = { ...view, id: null, saved: false };    // deleted meanwhile
+    },
     dropDraft() { drop('draft'); },
 
     styles, saveStyles: rec => write('styles', rec),

@@ -1,8 +1,6 @@
 // The status bar at the lower left, and what its chips stand for: the save state, the working set, the connection, the
 // age of the saved data model, and the data source. Refreshing and switching go through the capability flag.
-import { counts, emptyDoc } from '../doc.js';
-import { applyBudget } from '../ops.js';
-import { statusChips, statusPanel } from './_frame.js';
+import { sourceMenu, statusChips, statusPanel } from './_frame.js';
 import { gate } from './_kit.js';
 import { cacheItem, cacheText, chipText, connectionText, failed, readCache, send } from './_server.js';
 
@@ -15,7 +13,7 @@ export function chips(m) {
   if (item?.cached) list.push({ id: 'cache', text: chipText(m.data.cache, item), tip: `${cacheText(m.data.cache, item)} ${off || 'Press to refresh it.'}`, off, do: cmd('cache.refresh', { what: 'schema' }) });
   if ((S.sources || []).length > 1) list.push({ id: 'source', text: `${S.source?.label || 'Data source'} ▾`, tip: 'Data source', do: () => ({ menu: sourceMenu(m), title: 'Data source' }) }); return list;
 }
-export const sourceMenu = m => (m.S.sources || []).map(s => ({ id: 'source/' + s.id, type: 'item', label: s.label, on: s.id === m.S.source?.id, run: cmd('source.switch', { id: s.id }), disabled: s.id !== m.S.source?.id && !!gate(m, 'source'), reason: gate(m, 'source') }));
+export { sourceMenu };
 
 /** While a rebuild runs: ask each second, then read the new model and say so. */
 async function watch(app, names = []) {
@@ -39,13 +37,15 @@ export default {
     'view.autosave'(a, app) { if (!app.store.view.saved) return app.refuse('Save this visualization first'); app.store.setAutosave(!app.store.view.autosave); app.say(app.store.view.autosave ? 'Auto-save ON' : 'Auto-save OFF: modifications are not saved'); return true; },
     async 'cache.refresh'(a, app) { if (!app.gate.cacheRefresh.ok) return app.refuse(app.gate.cacheRefresh.reason); const r = await send(app, 'POST', '/api/cache/refresh', { what: a.what || 'all' }); app.data.cache = { view: r.cache, at: Date.now() }; app.say('Refreshing the data model in the background'); void watch(app, r.started); return true; },
     async 'cache.clear'(a, app) { if (!app.gate.cacheRefresh.ok) return app.refuse(app.gate.cacheRefresh.reason); const r = await send(app, 'POST', '/api/cache/clear', {}); app.data.cache = { view: r.cache, at: Date.now() }; app.say({ text: 'Cleared the schema cache. The next read rebuilds it.', ms: 3500 }); return true; },
+    /** Goes to another source and back. Nothing is lost: main.js keeps the graph of each. In the data model it shows the model of the new one. bare: a saved view opens there next, so no scene. */
     async 'source.switch'(a, app) {
-      const { S } = app; if (a.id === S.source?.id) return true; if (!app.gate.source.ok) return app.refuse(app.gate.source.reason); const c = counts(S.doc);
-      if (c.nodes && !await app.ui.ask('confirm', { title: 'Data source', text: 'Switching the data source clears the canvas. The other source is left as it is.', ok: 'Switch', danger: true })) return false;
-      app.setBusy('Switching the data source…'); try {
-        const st = await send(app, 'POST', '/api/source', { id: a.id }), max = S.budget.max; app.setBusy(null); app.enter?.('graph'); app.data.datamodel = null; if (c.nodes) await app.run(cmd('view.new')); app.history.reset(emptyDoc()); app.setBusy('Switching the data source…'); S.status = st; S.source = st.source; S.sources = st.sources || S.sources; S.budget = applyBudget(st.budget, { nodes: max.nodes, edges: max.edges }, S.session);
-        const q = await app.api('/api/queries').catch(() => []); S.queries = Array.isArray(q) ? q : q.queries || []; S.schema = await app.api('/api/schema', null, { ms: 120000 }).catch(() => ({ categories: {}, types: {}, links: [] })); app.data.datamodel = null; app.data.search = null; app.useStyle?.(); void readCache(app);
-      } finally { app.setBusy(null); } app.say(S.source.label); return true;
+      const { S } = app, to = (S.sources || []).find(s => s.id === a.id); if (a.id === S.source?.id) return true; if (!to) return app.refuse('This source is not here any more'); if (S.busy || app.ops.running) return app.refuse('Still loading. Try again in a moment.');
+      app.setBusy(`Going to ${to.label}…`); try {
+        const st = await app.api(`/api/status?on=${encodeURIComponent(a.id)}`, null, { ms: 30000 }); if (st.error) return app.refuse(`${to.label}: ${failed(st.error)}`); app.ui.close('search'); app.takeSource(st); if (a.bare) app.begin();
+        if (!S.queries.length) S.queries = await app.readQueries();
+        if (!S.schema) { const read = app.api('/api/schema', null, { ms: 120000 }).then(s => { if (S.source.id !== a.id) return; S.schema = s; app.useStyle(); app.rebuild(); }, () => {}); await Promise.race([read, sleep(2500)]); } void readCache(app);
+      } catch (e) { return app.refuse(`${to.label}: ${failed(e)}`); } finally { app.setBusy(null); }
+      if (S.room === 'model') return app.run({ cmd: 'model.swap' }); if (!a.bare) await app.firstScene(); return true;
     },
   },
 };

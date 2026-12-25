@@ -6,7 +6,7 @@ Same needs as run_vr2_tests.py, whose helpers it uses.
     .venv/bin/python tests/run_vr_desk_tests.py cypher     only the groups whose name contains "cypher"
 
 The group "writes" turns the capability flag on. It writes to this run's own temporary files, and
-the switch of the data source is answered by the test.
+the switch of the data source is answered by the test. run_vr_sources_tests.py has the real one.
 """
 import json
 import os
@@ -624,45 +624,6 @@ def model_mode(b, url):
     pg.context.close()
 
 
-def model_source(b, url):
-    """The data source changes while the data model is on its way."""
-    def more(pg):
-        def switch(route):
-            time.sleep(1.5)
-            st = json.loads(urllib.request.urlopen(url.replace("/vr-next.html", "/api/status")).read())
-            two = [st["source"], {"id": "wiz", "kind": "graphql", "adapter": "wiz", "label": "Wiz"}]
-            route.fulfill(json={**st, "source": two[1], "sources": two, "nodes": None, "edges": None})
-        pg.route("**/api/source", switch)
-    pg = page(b, url, writes=True, more=more)
-
-    def switches():
-        def slow(r):
-            time.sleep(0.6)
-            r.continue_()
-        pg.route("**/api/schema*", slow)
-        expect(nodes(pg) > 5, "no graph to begin with")
-        js(pg, "() => { window.opened = __vr.run({ cmd: 'model.open' }); }")
-        pg.wait_for_timeout(100)
-        js(pg, "() => { window.switched = __vr.run({ cmd: 'source.switch', args: { id: 'wiz' } }); }")
-        wait = "__vr.ui.isOpen('confirm')"
-        pg.wait_for_function(wait, timeout=10000)
-        js(pg, "() => { __vr.ui.answer(true); }")
-        js(pg, "Promise.all([window.opened, window.switched])")
-        settle(pg)
-        got = js(pg, "[__vr.S.room, __vr.S.nodes.length, __vr.S.source.id]")
-        if got[0] == "model":
-            run(pg, "model.close")
-            settle(pg)
-            got = js(pg, "[__vr.S.room, __vr.S.nodes.length, __vr.S.source.id]")
-        expect(got == ["graph", 0, "wiz"], got)
-        pg.wait_for_timeout(1500)
-        kept = js(pg, "Object.keys(localStorage).filter(k => /AWSS3|AWSRole/.test(localStorage.getItem(k)) && /draft/i.test(k))")
-        expect(not kept, f"the old graph is still saved: {kept}")
-        return "an empty canvas on the new source"
-    check("P-101 a new data source never keeps the old graph", switches, pg)
-    pg.context.close()
-
-
 def model_hand(b, url):
     model(b, url, True)
 
@@ -942,11 +903,12 @@ def writes(b, url):
 
     def more(pg):
         def switch(route):
-            asked.append(route.request.post_data)
+            asked.append(route.request.url)
             st = json.loads(urllib.request.urlopen(url.replace("/vr-next.html", "/api/status")).read())
             two = [st["source"], {"id": "wiz", "kind": "graphql", "adapter": "wiz", "label": "Wiz"}]
             route.fulfill(json={**st, "source": two[1], "sources": two, "nodes": None, "edges": None})
-        pg.route("**/api/source", switch)
+        pg.route(re.compile(r"/api/(schema|queries|cache|styles).*[?&]on=wiz"), lambda r: r.fulfill(json={"categories": {}, "relationships": {}, "links": [], "queries": []}))
+        pg.route("**/api/status?on=wiz", switch)
     pg = page(b, url, writes=True, more=more)
 
     def saves():
@@ -1044,9 +1006,6 @@ def writes(b, url):
         pg.wait_for_function("!!__vr.ui.menuOpen()")
         shot(pg, "writes-source")
         press(pg, "menu", "source/wiz")
-        wait_open(pg, "confirm")
-        expect("Switching the data source clears the canvas." in ops(pg, "confirm"), ops(pg, "confirm"))
-        press(pg, "confirm", "ok")
         pg.wait_for_function("__vr.S.source.id === 'wiz' && !__vr.S.busy", timeout=20000)
         settle(pg)
         shot(pg, "writes-wiz")
@@ -1057,7 +1016,7 @@ def writes(b, url):
 
     def wiz():
         two = {"nodes": [{"id": "w1", "category": "BUCKET", "labels": ["BUCKET"], "props": {"name": "wiz-one"}}, {"id": "w2", "category": "HOST", "labels": ["HOST"], "props": {"name": "wiz-two"}}], "edges": [], "truncation": None}
-        pg.route("**/api/graphql", lambda r: (asked.append(r.request.post_data), r.fulfill(json=two)))
+        pg.route("**/api/graphql*", lambda r: (asked.append(r.request.post_data), r.fulfill(json=two)))
         js(pg, "() => { __vr.S.queries = [{ id: 'g1', name: 'Wiz buckets', kind: 'graphql', graphql: 'query A { graphSearch { nodes { entities { id } } } }', variables: { a: 1 }, tags: ['wiz'], builtin: true }]; __vr.app.touch(); }")
         settle(pg)
         press(pg, "queries", "more/g1")
@@ -1114,7 +1073,7 @@ def startup(b, url):
     pg.context.close()
 
 
-GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_source, model_mode, views, views_hand, export, export_hand, desk, desk_hand, writes]
+GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_mode, views, views_hand, export, export_hand, desk, desk_hand, writes]
 
 
 def main():

@@ -20,6 +20,7 @@ body.light #start { background: radial-gradient(ellipse 46vmax 34vmax at center,
 #enter { padding: 20px 72px; color: #fff; background: #148f8a; font-size: 26px !important; box-shadow: 0 10px 40px #0007; }
 #enter:hover { background: #17a29c; } #enter small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; }
 #enter-model { padding: 14px 40px; color: #fff; background: #2c3136; border: 2px solid #148f8a !important; font-size: 20px !important; } #enter-model:hover { background: #3b424a; } #enter-model small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; }
+#sources { display: flex; gap: 4px; padding: 4px; margin-bottom: 6px; border-radius: 10px; background: #14161a; pointer-events: auto; } #sources button { padding: 11px 26px; color: #c9ccd2; background: none; } #sources button[aria-pressed=true] { color: #fff; background: #148f8a; } #sources button:hover:not([aria-pressed=true]) { background: #3b424a; } #sources button:disabled { cursor: progress; }
 #start .more { display: flex; gap: 8px; } #start .more > * { padding: 13px 20px; color: #fff; background: #2c3136; }
 #start .more > *:hover { background: #3b424a; } #start :focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
 body.light { background: #f8f8f8; color: #303030; } body.light #status { color: #6a6a6a; } body.light #status.bad { color: #b8492c; }
@@ -36,6 +37,7 @@ body.light { background: #f8f8f8; color: #303030; } body.light #status { color: 
 <div id="say" aria-live="polite"></div>
 <div id="start" hidden>
   <h1>linkurio-less</h1><p id="about">Loading the graph…</p>
+  <div id="sources" role="group" aria-label="Data source" hidden></div>
   <button id="enter" type="button">Step inside<small>Pull the trigger, or pinch, anywhere</small></button>
   <button id="enter-model" type="button">Explore the data model<small>Every category around you, and how they link</small></button>
   <div class="more"><button id="explore" type="button">Explore on this screen</button><button id="import" type="button" hidden>Import queries…</button><a href="/">2D explorer</a></div>
@@ -45,8 +47,10 @@ body.light { background: #f8f8f8; color: #303030; } body.light #status { color: 
 // The emulated headset (tools/quest.py --emulate) must be in place before anything asks for navigator.xr.
 let why = '';
 if (new URLSearchParams(location.search).has('emulate')) await import('/vr/emulate.js').catch(e => { why = e.message; });
-await import('/vr/main.js').catch(e => { // files that were replaced just then: from the launcher, try again until they fit together
-  document.querySelector('#status').textContent = 'The page did not load. Trying again…'; if (new URLSearchParams(location.search).has('quest')) setTimeout(() => location.reload(), 5000); throw e;
+const TRIES = 'gx:vr:tries', tries = Number(sessionStorage.getItem(TRIES)) || 0;
+await import('/vr/main.js').then(() => sessionStorage.removeItem(TRIES), e => { // one file got lost on the way, or they were replaced just then. From the launcher it tries until they fit together
+  const again = tries < 3 || new URLSearchParams(location.search).has('quest'); sessionStorage.setItem(TRIES, again ? tries + 1 : 0);
+  document.querySelector('#status').textContent = again ? 'The page did not load. Trying again…' : 'The page did not load. Reload it to try again.'; if (again) setTimeout(() => location.reload(), tries ? 5000 : 1000); throw e;
 });
 if (why) { const p = document.createElement('div'); p.id = 'why'; p.setAttribute('role', 'alert'); p.textContent = why; document.querySelector('#top').append(p); } // the page goes on without the emulated headset
 </script>

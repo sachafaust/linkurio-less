@@ -27,9 +27,9 @@ import { redact } from './text.js';
 
 const $ = s => document.querySelector(s), params = new URLSearchParams(location.search), sleep = ms => new Promise(r => setTimeout(r, ms));
 const VR_LIMIT = { nodes: 600, edges: 1500 };   // what the headset was measured to draw without missed frames. Raise it only after a measurement
-const HEADSET_WRITES = params.get('changes') === '1'; // one flag for what the gate refuses without --allow-changes: queries, Wiz, sources, cache, diagnostics, budget. The gate decides, not this
-const GATED = ['graphql', 'validate', 'saveQuery', 'importQuery', 'source', 'cacheRefresh', 'diagnostics', 'saveBudget'];
-const GATE = Object.fromEntries(GATED.map(f => [f, { ok: HEADSET_WRITES, reason: HEADSET_WRITES ? '' : READ_ONLY }]));
+const HEADSET_WRITES = params.get('changes') === '1'; // one flag for what the gate refuses without --allow-changes: queries, cache, diagnostics, budget. The gate decides, not this
+const GATED = ['validate', 'saveQuery', 'importQuery', 'cacheRefresh', 'diagnostics', 'saveBudget'];
+const GATE = { graphql: { ok: true, reason: '' }, source: { ok: true, reason: '' }, ...Object.fromEntries(GATED.map(f => [f, { ok: HEADSET_WRITES, reason: HEADSET_WRITES ? '' : READ_ONLY }])) }; // reading Wiz and changing the source on this page change nothing on the Mac
 const STILL = 700, RESTS = 1400, WAITS = 6000, BUSY = 'Still loading. Try again in a moment.', plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 
 const TAIL = ' UNWIND ns AS x MATCH (x)-[r]->(y) WHERE y IN ns RETURN x, r, y', around = (match, hops) => `MATCH ${match}-[*0..${hops}]-(n) WITH collect(DISTINCT n) AS ns` + TAIL;
@@ -39,12 +39,19 @@ export const SCENES = [
   { id: 'containers', label: 'Containers', cypher: "MATCH (l:GCPArtifactRegistryImageLayer {id:'sha256:test-gar-supply-chain-project-shared'})-[*0..1]-(n) WITH collect(DISTINCT n) AS core UNWIND core AS c OPTIONAL MATCH (c)--(ri:GCPArtifactRegistryRepositoryImage) WITH core, collect(DISTINCT ri) AS ris WITH core + ris AS ns" + TAIL },
 ];
 
+/** For Wiz a scene is a saved query and what its entities link to: `hops` says from how many of them, and again from what that brought. */
+const WIZ_SCENES = [
+  { id: 'wiz-exposed', label: 'Exposed to the internet', query: 'internet-exposed-ec2', hops: [8, 12] }, { id: 'wiz-open', label: 'Open security groups', query: 'open-security-groups', hops: [8] },
+];
+const scenesOf = () => (S.source?.kind === 'neo4j' ? SCENES : S.source?.adapter === 'wiz' ? WIZ_SCENES : []);
+
 // ---------- state ----------------------------------------------------------------------
 // Two rooms: the graph, and the data model. Each has a history of its own, and `history` is the one of the room the wearer is in.
 // What arrives late for the graph (degrees, relationships, a layout) finds its own history, also while the other room is open.
-const own = D.createHistory({ onChange: (h, why) => { if (room === own) changed(why); } }), plan = D.createHistory({ onChange: (h, why) => { if (room === plan) changed(why); } }); let room = own;
+// Each data source has a graph of its own too: takeSource() changes `own`.
+const graphs = new Set(), graphHistory = () => { const h = D.createHistory({ onChange: (_, why) => { if (room === h) changed(why); } }); graphs.add(h); return h; }; let own = graphHistory(); const plan = D.createHistory({ onChange: (h, why) => { if (room === plan) changed(why); } }); let room = own;
 const history = { // what belongs to the graph and comes while the data model is open takes the wearer back to the graph
-  get doc() { return room.doc; }, get canUndo() { return room.canUndo; }, get canRedo() { return room.canRedo; }, commit(d, ...a) { if (room === plan) for (const id of d.nodes.keys()) { if (!id.startsWith('model:')) enter('graph'); break; } return room.commit(d, ...a); }, amend: (t, f) => own.amend(t, f) || plan.amend(t, f), drop: t => own.drop(t) || plan.drop(t),
+  get doc() { return room.doc; }, get canUndo() { return room.canUndo; }, get canRedo() { return room.canRedo; }, commit(d, ...a) { if (room === plan) for (const id of d.nodes.keys()) { if (!id.startsWith('model:')) enter('graph'); break; } return room.commit(d, ...a); }, amend: (t, f) => [...graphs, plan].some(h => h.amend(t, f)), drop: t => [...graphs, plan].some(h => h.drop(t)),
   facts: f => own.facts(f), undo: () => room.undo(), redo: () => room.redo(), jump: n => room.jump(n), list: () => room.list(), reset: d => room.reset(d),
 };
 const store = createStore();
@@ -57,14 +64,16 @@ const S = {
   get view() { return store.view; }, get prefs() { return prefs; }, get panel() { return panelOpen; }, get nodes() { return S.G.nodes; }, get links() { return S.G.pairs; },
 };
 let prefs = store.prefs(), panelOpen = null, theme = 'dark'; try { if (localStorage.getItem('gx:vr:theme') === 'light') theme = 'light'; } catch { /* storage is off */ }
-const data = { scenes: SCENES, search: null, coach: null, kind: 'controller', help: { helpContent, drawInputMap }, get views() { return store.views(); }, get searches() { return store.searches(); }, get finding() { return ui.isOpen('search') || ui.isOpen('commands') || ui.isOpen('model-find'); } };
+const data = { get scenes() { return scenesOf(); }, search: null, coach: null, kind: 'controller', help: { helpContent, drawInputMap }, get views() { return store.views(); }, get searches() { return store.searches(); }, get finding() { return ui.isOpen('search') || ui.isOpen('commands') || ui.isOpen('model-find'); } };
 const stats = { frames: 0, missed: 0, interval: 0, rate: null, jsMs: 0, draws: 0, tris: 0, step: 0 }, VR = window.__vr = { ready: false, presenting: false, error: null, stats, S };
 
 // ---------- API ------------------------------------------------------------------------
+/** Each request says which source it is about, so another open page, or a restart of the server, cannot change what this page reads. */
+const onSource = path => (S.sources.length > 1 && S.source?.id && path.startsWith('/api/') && !/[?&]on=/.test(path) ? `${path}${path.includes('?') ? '&' : '?'}on=${encodeURIComponent(S.source.id)}` : path);
 async function api(path, body, { ms = 15000, signal, method = 'POST' } = {}) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms), stop = () => ctl.abort(); signal?.addEventListener('abort', stop, { once: true });
   try {
-    const r = await fetch(path, { signal: ctl.signal, ...(body ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) }), text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { /* an unknown path answers in plain text */ }
+    const r = await fetch(onSource(path), { signal: ctl.signal, ...(body ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) }), text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { /* an unknown path answers in plain text */ }
     if (!r.ok || !j) throw new Error(redact((j && j.error) || `HTTP ${r.status}`)); if (S.ready && !S.online) setOnline(true); return j;
   } catch (e) { if (e.name === 'AbortError') throw new Error('No answer in time.'); if (e instanceof TypeError) throw Object.assign(new Error('The Mac does not answer. Keep it awake and the cable in.'), { reason: 'offline' }); throw e; } finally { clearTimeout(t); signal?.removeEventListener('abort', stop); }
 }
@@ -107,10 +116,15 @@ function model() {
 let uiOld = true; const touchUi = () => { uiOld = true; };
 function refreshUi() {
   uiOld = false; ui.group.visible = !!style && live(); if (style) ui.refresh(model()); if (S.mode.menu && ui.menuOpen()) ui.setMenu(menuRows(S.mode.menu.kind, S.mode.menu.target, ui.menuLoose())); else S.mode.menu = null;
-  const card = VR.ready && flat() && xrOk && !exploring; $('#start').hidden = !card; document.body.classList.toggle('start', card); $('#import').hidden = !GATE.importQuery.ok; paintStatus(); paintKept();
+  const card = VR.ready && flat() && xrOk && !exploring; $('#start').hidden = !card; document.body.classList.toggle('start', card); paintSources(); $('#import').hidden = !GATE.importQuery.ok; paintStatus(); paintKept();
 }
-let kept = ''; function paintKept() { // what was made or saved in VR and needs a browser: files and web links
-  const files = store.queue(), links = store.links(), box = $('#keep'), key = [...files.map(f => f.id), ...links.map(l => l.url), stale ? 'new' : ''].filter(Boolean).join(); box.hidden = !flat() || !key; if (key === kept) return; kept = key; box.replaceChildren();
+/** The start screen has the switch of the data source too. */
+function paintSources() {
+  const box = $('#sources'), list = S.sources.length > 1 ? S.sources : [], key = list.map(s => s.id + s.label).join(); box.hidden = !list.length; if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...list.map(s => Object.assign(document.createElement('button'), { type: 'button', textContent: s.label, value: s.id, onclick: () => void run({ cmd: 'source.switch', args: { id: s.id } }) }))); }
+  for (const b of box.children) { b.setAttribute('aria-pressed', String(b.value === S.source?.id)); b.disabled = !!S.busy; }
+}
+let keptFiles = ''; function paintKept() { // what was made or saved in VR and needs a browser: files and web links
+  const files = store.queue(), links = store.links(), box = $('#keep'), key = [...files.map(f => f.id), ...links.map(l => l.url), stale ? 'new' : ''].filter(Boolean).join(); box.hidden = !flat() || !key; if (key === keptFiles) return; keptFiles = key; box.replaceChildren();
   const add = (tag, text, more = {}) => box.append(Object.assign(document.createElement(tag), { textContent: text }, more)); if (stale) add('button', files.length ? 'Load the new version. Download these first' : 'Load the new version', { type: 'button', onclick: () => void loadNew().then(ok => { if (!ok) say({ text: 'It cannot load yet. Try again in a moment.', error: true }); }) }); if (files.length) add('b', 'Ready to download'); for (const f of files) add('a', f.name, { href: store.exportUrl(f.id), download: f.name }); if (links.length) add('b', 'Saved links'); for (const l of links) add('a', l.label, { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url });
 }
 function say(note) { // { text, ms, error, action, cue, at }
@@ -147,14 +161,33 @@ function standIn() {
   space.inside = on ? WALL.radius : 0; view.labelBudget(stats.step > 2 ? 12 : on ? 46 : 28); pose.spin = 0; space.fit(false); seenRoom = '';
 }
 /** Changes the room. Each keeps its selection, its place and its way back; nothing of the data model is ever saved as the user's graph. */
-const aside = {};
+const aside = {}, leaving = () => ({ sel: S.sel, cam: { ...space.goal(), framed: space.framed }, list: walks.list, at: walks.at, lost, laid });
 function enter(name, doc) {
   const to = name === 'model' ? plan : own; if (to === room && !doc) return true; handleAll(input.cancel('replaced')); ui.closeMenu(); clearTimeout(counting); summary = null;
-  if (to !== room) { if (room === own) { endPath(); setPeel(null); store.flush(); } setTool('point'); aside[S.room] = { sel: S.sel, cam: { ...space.goal(), framed: space.framed }, list: walks.list, at: walks.at, lost, laid, chip: null }; }
+  if (to !== room) { if (room === own) { endPath(); setPeel(null); store.flush(); } setTool('point'); aside[S.room] = leaving(); }
   if (to !== room && S.online !== false) ui.toast(''); // its action would work on the other room
-  layouts++; sim.stop(); laying = false; stream = null; S.chip = null; hovers.clear(); hover = null; before = null; S.sel = Sel.EMPTY; lost = null; laid = null; walks.list = [{ sel: Sel.EMPTY, cam: null }]; walks.at = 0; const back = to !== room && to === own ? aside.graph : null; room = to; if (back) laid = back.laid;
-  if (doc) plan.reset(doc); else rebuild(); stream = null; S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); space.measure();
-  if (back) { S.sel = Sel.prune(S.G, back.sel); walks.list = back.list; walks.at = back.at; lost = back.lost; space.restore(back.cam, false); space.framed = back.cam.framed; } else space.fit(false); masksOld = true; seenRoom = ''; touchUi(); paintStatus(); if (to === own) { keep(); setTimeout(beginLesson); } cue('arrive'); return true;
+  layouts++; sim.stop(); laying = false; stream = null; S.chip = null; hovers.clear(); hover = null; before = null; S.sel = Sel.EMPTY; lost = null; laid = null; walks.list = [{ sel: Sel.EMPTY, cam: null }]; walks.at = 0; const back = to !== room && to === own ? aside.graph : null; room = to; show(back, doc); if (to === own) { keep(); setTimeout(beginLesson); void firstScene(); } cue('arrive'); return true;
+}
+function show(back, doc = null) {
+  if (back) laid = back.laid; if (doc) plan.reset(doc); else rebuild(); stream = null; S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); space.measure();
+  if (back) { S.sel = Sel.prune(S.G, back.sel); walks.list = back.list; walks.at = back.at; lost = back.lost; space.restore(back.cam, false); space.framed = back.cam.framed; } else space.fit(false); masksOld = true; seenRoom = ''; touchUi(); paintStatus();
+}
+/** Never an empty room: the first time the graph of a source shows and holds nothing, its first scene opens. After New the card for an empty canvas comes. */
+const begun = new WeakSet(); async function firstScene() {
+  const to = own; if (room !== to || begun.has(to)) return; while (S.busy || ops.running) { await sleep(120); if (room !== to || own !== to) return; }
+  if (begun.has(to)) return; begun.add(to); const s = scenesOf()[0]; if (s && !to.doc.nodes.size && !to.doc.hubs.size) await openScene(s.id, false);
+}
+/** Goes to another data source: st = its /api/status. Each source keeps its graph, its undo steps, its data model and where the wearer stood. */
+const kept = new Map();
+function takeSource(st) {
+  handleAll(input.cancel('replaced')); ui.closeMenu(); clearTimeout(counting); summary = null; ops.cancel(); const here = room === own, was = S.source, g = kept.get(st.source.id);
+  if (here) { endPath(); setPeel(null); setTool('point'); keep(); store.flush(); aside.graph = leaving(); } store.park(was?.id); if (S.online !== false) ui.toast('');
+  if (was) kept.set(was.id, { own, aside: aside.graph, view: { ...store.view }, scene: S.scene, queries: S.queries, schema: S.schema, model: data.datamodel, cache: data.cache });
+  own = g?.own || graphHistory(); aside.graph = g?.aside || null; S.status = st; S.source = st.source; S.sources = st.sources || S.sources; S.budget = applyBudget(st.budget, VR_LIMIT, S.session); S.scene = g?.scene ?? null; S.queries = g?.queries || []; S.schema = g?.schema || null; data.datamodel = g?.model || null; data.cache = g?.cache || null; data.search = null; data.cypher = null;
+  const d = g ? null : store.parked(st.source.id); if (d) { own.reset(d.doc); begun.add(own); } store.resume(g || d || {}); store.setLastSource(st.source.id);
+  if (!here) { S.sel = Sel.EMPTY; useStyle(); plan.reset({ ...D.emptyDoc(), layout: { ...D.emptyDoc().layout, name: 'wall' } }); return; } // not the old model under the new name while the new one loads
+ 
+  room = own; layouts++; sim.stop(); laying = false; stream = null; S.chip = null; hovers.clear(); hover = null; before = null; S.sel = Sel.EMPTY; lost = null; laid = null; walks.list = [{ sel: Sel.EMPTY, cam: null }]; walks.at = 0; useStyle(); show(aside.graph); if (own.doc.nodes.size) keep();
 }
 const finite = a => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
 const goalPos = () => stream?.pos || S.rest, far = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return true; return false; };
@@ -165,7 +198,7 @@ function placed(G) {
 function places() { if (gestures.size) return; const next = placed(S.G); if (!far(next, S.rest)) return; S.rest = next; loadSim(); S.moving = far(S.pos, goalPos()); space.measure(); }
 function loadSim() { simOld = false; sim.load({ ...job(S.G), pos: S.rest }); }
 function changed(why) { if (why !== 'reset' || S.phase === 'on') rebuild(); if (S.phase === 'on') keep(); }
-const keep = () => { if (room === own) store.touch(() => ({ doc: own.doc, camera: room === own ? space.camera() : aside.graph.cam && { yaw: aside.graph.cam.yaw, pitch: aside.graph.cam.pitch, scale: aside.graph.cam.scale, pos: aside.graph.cam.pos.toArray() }, source: S.source })); };
+const keep = () => { const h = own, source = S.source; if (room === h) store.touch(() => ({ doc: h.doc, camera: room === h ? space.camera() : aside.graph.cam && { yaw: aside.graph.cam.yaw, pitch: aside.graph.cam.pitch, scale: aside.graph.cam.scale, pos: aside.graph.cam.pos.toArray() }, source })); };
 let floorsShown = null; function showFloors() { if (floors !== floorsShown) view.setFloors(floorsShown = floors, TILT); }
 // The plates of the Layers layout. They are shown only while the nodes still stand on them, also after an undo.
 function floorsOf(G, to) {
@@ -227,10 +260,20 @@ const ops = createOps({
   viewCentre() { const r = space.room(); v1.set((r.l + r.r) / 2, (r.t + r.b) / 2, -1).normalize().multiplyScalar(Math.max(0.8, pose.pos.length())); v1.applyAxisAngle(v2.set(1, 0, 0), -r.g); return local(rig.localToWorld(v1), v2).toArray(); },
 });
 async function openScene(id, undoable = true) {
-  const sc = SCENES.find(s => s.id === id); if (!sc) return false; if (ops.running || S.busy) return refuse(BUSY); setBusy('Loading…'); let r; try { r = await api('/api/cypher', { query: sc.cypher, limit: 1000 }, { ms: 70000 }); } finally { setBusy(null); }
-  if (!r.nodes?.length) { refuse(`This database has no data for "${sc.label}".`); return false; } const m = D.merge(D.emptyDoc(), r, { budget: S.budget, source: 'neo4j' }); let doc = m.doc; const wanted = params.get('layout'); doc = D.setLayout(doc, { name: LAYOUTS.includes(wanted) ? wanted : history.doc.layout.name });
+  const sc = scenesOf().find(s => s.id === id); if (!sc) return false; if (ops.running || S.busy) return refuse(BUSY); const from = S.source; setBusy('Loading…'); let r; try { r = sc.query ? await wizScene(sc) : await api('/api/cypher', { query: sc.cypher, limit: 1000 }, { ms: 70000 }); } catch (e) { refuse(redact(e?.message || String(e))); return false; } finally { setBusy(null); } if (from !== S.source) return false;
+  if (!r.nodes?.length) { refuse(`${sc.query ? S.source.label : 'This database'} has no data for "${sc.label}".`); return false; } const m = D.merge(D.emptyDoc(), r, { budget: S.budget, source: from.kind }); let doc = m.doc; const wanted = params.get('layout'); doc = D.setLayout(doc, { name: LAYOUTS.includes(wanted) ? wanted : history.doc.layout.name });
   growIn = true; graph.visible = false; S.scene = id; endPath(); setTool('point'); try { await ops.replace(doc, { undoable, label: `opening ${sc.label}`, arrange: true }); } finally { graph.visible = true; growIn = false; } if (r.truncated || m.trimmed) say({ text: 'Showing part of this scene', ms: 4000 }); return true;
 }
+/** What a saved Wiz query finds, and what that links to. A hop that fails leaves what is there. */
+async function wizScene(sc) {
+  if (!S.queries.length) S.queries = await readQueries(); const q = S.queries.find(x => x.id?.endsWith(`:${sc.query}`)); if (!q) throw new Error('This source does not have the query of this scene.');
+  const nodes = new Map(), edges = new Map(), asked = new Set(); let truncated = false; const add = r => { for (const n of r.nodes || []) if (!nodes.has(n.id)) nodes.set(n.id, n); for (const e of r.edges || []) edges.set(e.id, e); truncated ||= !!(r.truncated || r.more); };
+  const near = /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(S.status?.endpoint || ''), pair = e => [e.source, e.target].sort().join('\n'); // the sample answers at once, so it shows more; a tenant is asked for little
+  add(await api('/api/graphql', { document: q.graphql, variables: q.variables, limit: 200 }, { ms: 70000 })); for (const most of near ? [20, 20, 20] : sc.hops) { const ids = [...nodes.keys()].filter(id => !asked.has(id)).slice(0, most); if (!ids.length) break; ids.forEach(id => asked.add(id)); try { add(await api('/api/expand', { ids, visible: [...nodes.keys()], limit: 100 }, { ms: 70000 })); } catch (e) { truncated = true; console.info('wiz scene:', e.message); break; } }
+  if (near) for (let ids = [...nodes.keys()], i = 0; i < ids.length; i += 8) { const r = await api('/api/edges-between', { ids: [...ids.slice(i, i + 8), ...ids.slice(0, i), ...ids.slice(i + 8)] }, { ms: 30000 }).catch(() => null); if (!r) break; const has = new Set([...edges.values()].map(pair)); for (const e of r.edges || []) if (!has.has(pair(e))) edges.set(e.id, e); }
+  return { nodes: [...nodes.values()], edges: [...edges.values()], truncated };
+}
+const readQueries = () => api('/api/queries').then(q => (Array.isArray(q) ? q : q.queries || []), () => []);
 function step(got, word) { if (!got) return refuse(word === 'Undid' ? 'Nothing to undo' : 'Nothing to redo'); const s = got.sel && !Sel.isEmpty(got.sel) ? got.sel : S.sel; setSel(s, 'restore'); if (S.path?.route) void table['path.reframe']({}); else space.settle([], {}); cue(word === 'Undid' ? 'undo' : 'redo'); say(`${word}: ${got.steps > 1 ? plural(got.steps, 'step') : got.label}`); return true; }
 const mayStep = () => ops.running || S.busy && !laying ? refuse(BUSY) : [...gestures.values()].some(g => EDITING.has(g.verb)) ? refuse('Let go of the node first') : true;
 function jump(n) { if (!mayStep()) return false; layouts++; sim.stop(); laying = false; stream = null; return step(history.jump(n), n < 0 ? 'Undid' : 'Redid'); }
@@ -263,18 +306,18 @@ const table = {
     const list = store.exportQueries(S.queries), label = String(S.source?.label || 'queries').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'queries'; if (!list.length) return refuse('There are no queries of your own to export');
     store.addExport({ name: `${label}-queries.json`, type: 'application/json', data: JSON.stringify(list, null, 2) + '\n' }); say(`Exported ${list.length} quer${list.length === 1 ? 'y' : 'ies'}. The file waits on the page outside VR.`);
   },
-  async 'view.new'() { if (!mayStep()) return false; store.flush(); await ops.replace(D.setLayout(D.emptyDoc(), { name: S.doc.layout.name, orientation: S.doc.layout.orientation })); store.newView(); endPath(); S.scene = null; setTool('point'); lost = null; space.fit(false); },
+  async 'view.new'() { if (!mayStep()) return false; store.flush(); await ops.replace(D.setLayout(D.emptyDoc(), { name: S.doc.layout.name, orientation: S.doc.layout.orientation })); store.newView(S.source?.id); endPath(); S.scene = null; setTool('point'); lost = null; space.fit(false); },
   'view.save': a => saveView(a), 'view.saveAs': a => a.title ? saveView({ ...a, asNew: true }) : refuse(NOT_YET), 'view.autosave': () => { store.setAutosave(!store.view.autosave); say(store.view.autosave ? 'Auto-save is on' : 'Auto-save is off'); }, 'view.delete': a => { const r = store.removeView(a.id); say(r.ok ? 'Deleted' : { text: r.message, error: true }); },
-  async 'view.open'(a) { if (!a.id) return ui.panel('views') ? ui.open('views') : refuse(NOT_YET); if (!mayStep()) return false; const r = store.open(a.id); if (!r.ok) return refuse(r.message); endPath(); await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); S.scene = null; say(`Opened ${r.meta.title}`); },
+  async 'view.open'(a) { if (!a.id) return ui.panel('views') ? ui.open('views') : refuse(NOT_YET); if (!mayStep()) return false; const of = store.sourceOf(a.id); if (of && of !== S.source?.id && S.sources.some(s => s.id === of) && !await run({ cmd: 'source.switch', args: { id: of, bare: true } })) return false; const r = store.open(a.id); if (!r.ok) return refuse(r.message); endPath(); await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); S.scene = null; say(`Opened ${r.meta.title}`); },
   'scene.open': a => openScene(a.id).catch(e => refuse(e.message)), 'style.changed': () => { store.saveStyles(style.record()); rebuild(); }, 'style.reset': () => { style.reset(); store.dropStyles(); rebuild(); }, 'clip.text': a => { store.setText(a.text); say(a.ok || 'Copied'); }, 'link.save': a => { const r = store.addLink(a.url, a.label); say(r.ok ? 'Saved. The link is on the page outside VR.' : { text: r.message, error: true }); },
   panel(a) { if (!ui.panel(a.name)) return refuse(NOT_YET); panelOpen = ui.toggle(a.name, a.at) ? a.name : null; }, 'panel.close': a => { ui.blur(); ui.close(a.name); }, dialog(a) { if (!ui.panel(a.name)) return refuse(NOT_YET); void ui.ask(a.name, a.args || {}).then(touchUi); },
   tool: a => setTool(S.mode.tool === a.name && a.name !== 'point' ? 'point' : a.name), peel: a => setPeel(a.depth), 'loop.other': () => loop('other'), 'loop.add': () => loop('add'), 'brush.size': a => sizeBrush(a.by), 'pull.amount': a => { for (const g of gestures.values()) if (g.pull) { g.amount = g.pull.amount(a.by); chipPull(g); } },
   close: (a, ctx) => closeOne(ctx), fit: () => { space.fit(); }, locate: () => locate(false), zoom: a => space.zoom(a.by, null, true), centre: a => space.centre(indexes(a.ids)), bring: a => space.centre(indexes([a.id]), 0.62), walk: a => walk(a.by), minimap: () => setPref('minimap', !prefs.minimap),
-  theme: () => setTheme(theme === 'dark' ? 'light' : 'dark'), help: () => { void ui.ask('help', {}).then(touchUi); }, async 'help.coach'(a) { if (a.do === 'start') { ui.close('landing'); if (!S.G.nodes.length && !await openScene(SCENES[0].id)) return false; } coach.run(a.do); } , commands: () => openFinder('commands'), search: () => openFinder('search'), pref: a => setPref(a.key, a.value === undefined ? !prefs[a.key] : a.value), 'panels.back': () => { ui.panelsBack(); },
+  theme: () => setTheme(theme === 'dark' ? 'light' : 'dark'), help: () => { void ui.ask('help', {}).then(touchUi); }, async 'help.coach'(a) { if (a.do === 'start') { ui.close('landing'); if (!S.G.nodes.length && !await openScene(scenesOf()[0]?.id)) return false; } coach.run(a.do); } , commands: () => openFinder('commands'), search: () => openFinder('search'), pref: a => setPref(a.key, a.value === undefined ? !prefs[a.key] : a.value), 'panels.back': () => { ui.panelsBack(); },
   'budget.set': a => { S.session = a; S.budget = applyBudget(S.status?.budget, VR_LIMIT, a); say('Used until this page closes'); }, exit: () => { const s = renderer.xr.getSession(); if (s) s.end(); else if (xrOk) enterVR(); else location.href = '/'; },
 };
 /** What the commands of a panel file get besides their arguments. capture(f): the next presses on nodes go to f(id) until capture(null); f may return false to let one pass. */
-const app = { /** Makes the names of the districts ready before the wall is shown, so no frame waits for them. */ warm: list => { signs.show(list, theme === 'dark'); signs.group.visible = room === plan && space.inside > 0; return Promise.race([renderer.compileAsync(signs.group, camera, scene).catch(() => {}), sleep(1500)]); }, S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, places: () => places(), capture(f) { capture = f; }, get captured() { return !!capture; }, enter, arrange, /** Puts what arrange() found into the step it belongs to. */ positions: (token, pos) => { const d = plan.doc; if (!token || !plan.amend(token, x => D.setPositions(x, pos))) plan.commit(D.setPositions(d, pos), 'moving', S.sel); } };
+const app = { takeSource, firstScene, begin: () => begun.add(own), readQueries, rebuild: () => rebuild(), /** Makes the names of the districts ready before the wall is shown, so no frame waits for them. */ warm: list => { signs.show(list, theme === 'dark'); signs.group.visible = room === plan && space.inside > 0; return Promise.race([renderer.compileAsync(signs.group, camera, scene).catch(() => {}), sleep(1500)]); }, S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, places: () => places(), capture(f) { capture = f; }, get captured() { return !!capture; }, enter, arrange, /** Puts what arrange() found into the step it belongs to. */ positions: (token, pos) => { const d = plan.doc; if (!token || !plan.amend(token, x => D.setPositions(x, pos))) plan.commit(D.setPositions(d, pos), 'moving', S.sel); } };
 let capture = null;
 /** Every way out of a path: its panel, its line and its claim on the next press go together. */
 function endPath() { if (S.path || capture) table['path.end']({}); S.path = null; places(); capture = null; view.setStroke(null); masksOld = true; touchUi(); }
@@ -283,7 +326,7 @@ const REFUSED = { 'query.edit': 'saveQuery', 'query.duplicate': 'saveQuery', 'qu
 const GROWS = new Set(['expand.default', 'expand.selection', 'expand.branch', 'expand.more', 'hub.load', 'group.toggle']), ENDS_ADD = new Set(['model.expand', 'model.remove', ...GROWS, 'remove', 'pin', 'hide', 'copy', 'paste', 'path.find', 'path.from', 'focus.neighbors', 'nodes.group']); // what one does with a set of nodes: the Add tool has served then
 /** The room of the data model: what a command of the graph means there, and which ones mean the same. Everything else is refused, so nothing of the graph can change unseen. */
 const IN_MODEL = { 'expand.default': a => ({ cmd: 'model.expand', args: { ids: [a.id] } }), 'expand.selection': () => ({ cmd: 'model.expand' }), search: () => ({ cmd: 'model.find' }), commands: () => ({ cmd: 'model.find' }), remove: a => ({ cmd: 'model.remove', args: { ids: a.items?.nodes || [...S.sel.nodes] } }) };
-const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'panels.back', 'panel.close', 'cache.refresh', 'loop.other', 'loop.add']);
+const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'panels.back', 'panel.close', 'cache.refresh', 'source.switch', 'loop.other', 'loop.add']);
 /** Runs a command. Gives true when it was known and allowed, after it is done. */
 async function run(c, ctx = {}) {
   if (!c?.cmd) return false; if (ctx.src != null) lastSrc = ctx.src; const f = table[c.cmd], a = c.args || {}, name = a.name; VR.ran.push(c.cmd); if (VR.ran.length > 200) VR.ran.shift(); touchUi();
@@ -584,27 +627,30 @@ addEventListener('resize', resize); addEventListener('pagehide', () => store.flu
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); store.flush(); setTimeout(() => { if (renderer.getContext().isContextLost()) location.reload(); }, 3000); });
 $('#enter').onclick = () => enterVR(); $('#import').onclick = () => run({ cmd: 'query.import' }); $('#explore').onclick = () => { exploring = true; resize(); seenRoom = ''; space.fit(false); touchUi(); };
 /** The other way in: straight to the data model. The session is asked for first, because the press that allows it expires. */
-$('#enter-model').onclick = async () => { toModel = true; try { if (await enterVR()) await run({ cmd: 'model.open' }); } finally { toModel = false; beginLesson(); } };
+$('#enter-model').onclick = async () => { toModel = true; try { if (await enterVR()) { for (const t = performance.now(); (S.busy || ops.running) && performance.now() - t < 90000;) await sleep(120); if (!flat()) await run({ cmd: 'model.open' }); } } finally { toModel = false; beginLesson(); } };
 
 // ---------- start --------------------------------------------------------------------------------------
 function useStyle() { style = createStyle({ cfg: S.cfg, schema: S.schema, icons: window.ICONS, saved: store.styles(), guessIcon }); shape = null; }
-async function firstGraph() { // what a new version took along wins, then ?viz=, then ?scene=, then what was open when the last session ended, then the first starter scene
-  const viz = params.get('viz'), wanted = params.get('scene'), kept = mine(), again = async (d, note) => { store.resume(d); await ops.replace(d.doc, { camera: d.camera }); space.measure(); space.fit(false); say(note); };
+async function firstGraph() { begun.add(own); // what a new version took along wins, then ?viz=, then ?scene=, then what was open when the last session ended, then the first starter scene
+  const viz = params.get('viz'), wanted = params.get('scene'), took = mine(), left = store.draft()?.source?.id; if (left && left !== S.source?.id) store.park(left); // it waits for its own source
+  const kept = took && (took.source == null || took.source.id === S.source?.id) ? took : null, again = async (d, note) => { store.resume(d); await ops.replace(d.doc, { camera: d.camera }); space.measure(); space.fit(false); say(note); };
   if (kept) return again(kept, { text: 'The new version is here, with your graph', ms: 6000 }); if (viz) { const r = store.open(viz); if (r.ok) { await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); return; } say({ text: r.message, error: true }); }
-  if (SCENES.some(s => s.id === wanted)) { await openScene(wanted, false); return; } if (wanted === 'none') return; const d = store.draft(); if (d && (d.source == null || d.source.id === S.source?.id)) return again(d, { text: 'Your last graph is back', ms: 6000, action: { label: 'New', run: { cmd: 'view.new' } } });
-  if (S.source?.kind === 'neo4j') await openScene(SCENES[0].id, false); // never an empty room: the card for an empty canvas comes after New
+  if (scenesOf().some(s => s.id === wanted)) { await openScene(wanted, false); return; } if (wanted === 'none') return; const last = store.draft(), d = last && (last.source == null || last.source.id === S.source?.id) ? last : store.parked(S.source?.id); if (d) return again(d, { text: 'Your last graph is back', ms: 6000, action: { label: 'New', run: { cmd: 'view.new' } } });
+  if (scenesOf().length) await openScene(scenesOf()[0].id, false); // never an empty room: the card for an empty canvas comes after New
 }
 async function boot() {
+  let missed = '';
   const font = Promise.all([400, 500, 600].map(w => document.fonts.load(`${w} 20px GXRoboto`))).catch(() => {}), check = async () => { try { xrOk = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch { xrOk = false; } resize(); }; await check(); navigator.xr?.addEventListener?.('devicechange', async () => { await check(); touchUi(); });
   for (;;) {
     try {
       S.cfg ||= await api('/api/styles'); if (!style) { await Promise.race([font, sleep(4000)]); useStyle(); setTheme(theme); S.phase = 'start'; usePrefs(); }
-      S.status = await api('/api/status'); S.source = S.status.source || { id: 'neo4j', label: 'Neo4j', kind: 'neo4j' }; S.sources = S.status.sources || [S.source]; S.budget = applyBudget(S.status.budget, VR_LIMIT, S.session); if (S.status.error) throw new Error(S.status.error);
-      if (!S.schema) { const wait = api('/api/schema', null, { ms: 120000 }).then(s => { const late = S.phase === 'on'; S.schema = s; if (late) { useStyle(); rebuild(); } }, () => {}); await Promise.race([wait, sleep(2500)]); useStyle(); } // a slow first build must not hold up the graph
-      S.phase = 'on'; S.ready = true; rebuild(); await firstGraph(); break;
+      S.status = await api('/api/status'); S.source = S.status.source || { id: 'neo4j', label: 'Neo4j', kind: 'neo4j' }; S.sources = S.status.sources || [S.source]; const last = lastSource(); if (last && last !== S.source.id && S.sources.some(s => s.id === last)) { const st = await api(`/api/status?on=${encodeURIComponent(last)}`).catch(() => null); missed = ''; if (st && !st.error) { S.status = st; S.source = st.source; } else missed = S.sources.find(s => s.id === last).label; }
+      S.budget = applyBudget(S.status.budget, VR_LIMIT, S.session); if (S.status.error) throw new Error(S.status.error);
+      if (!S.schema) { const of = S.source.id, wait = api('/api/schema', null, { ms: 120000 }).then(s => { if (S.source.id !== of) { if (kept.has(of)) kept.get(of).schema = s; return; } const late = S.phase === 'on'; S.schema = s; if (late) { useStyle(); rebuild(); } }, () => {}); await Promise.race([wait, sleep(2500)]); useStyle(); } // a slow first build must not hold up the graph
+      S.phase = 'on'; S.ready = true; rebuild(); await firstGraph(); if (missed) say({ text: `${missed} does not answer, so this is ${S.source.label}. Your ${missed} graph is kept.`, ms: 9000 }); break;
     } catch (e) { console.info('vr start:', e.message); S.ready = false; S.phase = 'start'; setOnline(false, await whyDown()); await sleep(3000); }
   }
-  setOnline(true); VR.ready = true; touchUi(); api('/api/queries').then(q => { S.queries = Array.isArray(q) ? q : q.queries || []; touchUi(); }, () => {}); store.onWrite(({ result }) => { if (!result.ok) say({ text: result.message, error: true, ms: 6000 }); touchUi(); });
+  setOnline(true); VR.ready = true; touchUi(); const of = S.source; void readQueries().then(q => { if (S.source === of) { S.queries = q; touchUi(); } }); store.onWrite(({ result }) => { if (!result.ok) say({ text: result.message, error: true, ms: 6000 }); touchUi(); });
 }
 // tools/quest.py opens the page with ?quest=1 and learns from these pings that it is on screen.
 /** A page stays open in the headset for days. When the files on the Mac have changed it loads again, but never while it is worn in VR. */
@@ -617,8 +663,10 @@ async function newer(v) {
 /** The graph of this tab goes along: another tab may have written the shared draft since. */
 async function loadNew() {
   try { const r = await fetch(location.href, { signal: AbortSignal.timeout(4000) }); if (!r.ok || !/html/.test(r.headers.get('Content-Type') || '')) return false; } catch { return false; } if (!flat() || starting) return false;
-  if (room === plan) enter('graph'); keep(); if (!store.flush().ok) return false; try { const d = localStorage.getItem(DRAFT); if (d) sessionStorage.setItem(MINE, d); } catch { return false; } location.reload(); return true;
+  if (room === plan) enter('graph'); keep(); if (!store.flush().ok) return false; try { const d = localStorage.getItem(DRAFT); if (d && store.draft()?.source?.id === S.source?.id) sessionStorage.setItem(MINE, d); } catch { return false; } location.reload(); return true;
 }
+/** The source of the graph that comes back when the page opens, so that a page left on Wiz opens on Wiz. */
+function lastSource() { const viz = params.get('viz'); if (viz) return store.sourceOf(viz); if (params.get('scene')) return null; try { return JSON.parse(sessionStorage.getItem(MINE))?.source?.id || store.lastSource() || store.draft()?.source?.id || null; } catch { return store.lastSource(); } }
 /** What loadNew() took along, once. */
 function mine() { try { const d = sessionStorage.getItem(MINE); if (!d) return null; sessionStorage.removeItem(MINE); localStorage.setItem(DRAFT, d); return store.draft(); } catch { return null; } }
 if (params.has('quest')) {

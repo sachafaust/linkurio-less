@@ -179,6 +179,7 @@ def _token_response(raw):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "gx-graphql"
+    answers = staticmethod(answer)      # tools/wiz_sample.py serves another graph through the same handler
 
     def log_message(self, fmt, *args):
         # The fixture is a test double. Request lines can carry the bearer.
@@ -230,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not isinstance(body, dict):
             body = {}
-        code, payload = answer(body.get("query") or "", body.get("variables") or {})
+        code, payload = self.answers(body.get("query") or "", body.get("variables") or {})
         self._send(code, payload)
 
 

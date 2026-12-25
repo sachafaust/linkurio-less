@@ -15,6 +15,7 @@ Config (environment variables; a gitignored .env fills any of the four that are 
     NEO4J_USER      neo4j
     NEO4J_PASSWORD  (required; empty is allowed when Neo4j has no password)
     NEO4J_DATABASE  neo4j
+    NEO4J_LABEL     Neo4j                   (the name the page shows for this source)
     GX_ENV          path to a different .env file
     --fresh         this process starts with no Neo4j and no GraphQL connection.
                     The page lists no Neo4j source until one is saved. The saved
@@ -833,7 +834,7 @@ class Graph:
         self.db = settings.database
         self.user = settings.user
         self.id = "neo4j"
-        self.label = "Neo4j"
+        self.label = (os.environ.get("NEO4J_LABEL") or "").strip()[:40] or "Neo4j"
         self.kind = "neo4j"
         self.driver = GraphDatabase.driver(self.uri, auth=(settings.user, settings.password))
         # Kept so the schema cache can refuse a data model that holds it. It is never written.
@@ -1249,6 +1250,9 @@ class Graph:
 
 GRAPH: Graph | None = None
 SOURCES: dict = {}
+# The source that one request names with ?on=<id>. It holds for that request only and leaves
+# the active source alone, so two open pages can each stay on their own.
+_ASKED = threading.local()
 ACTIVE = "neo4j"
 _CONN_LOCK = threading.Lock()
 _TOKEN_ENV_BLOCKED = set(CREDENTIAL_KEYS) | (set(ENV_KEYS) - {"GRAPHQL_TOKEN"})
@@ -1316,6 +1320,11 @@ def bind_sources(graph, config):
 
 
 def current():
+    asked = getattr(_ASKED, "source", None)
+    if asked is not None:
+        if asked not in SOURCES:
+            raise ValueError("Unknown data source")
+        return SOURCES[asked]
     if SOURCES:
         return SOURCES.get(ACTIVE) or SOURCES.get("neo4j") or next(iter(SOURCES.values()))
     return GRAPH
@@ -2195,8 +2204,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        src = current()
         try:
+            _ASKED.source = q.get("on")
+            src = current()
             if u.path == "/api/status":
                 return self._json(public_status(consume=True))
             if u.path == "/api/sources":
@@ -2234,8 +2244,9 @@ class Handler(BaseHTTPRequestHandler):
         if self._refuse_cross_site():
             return None
         u = urlparse(self.path)
-        src = current()
         try:
+            _ASKED.source = parse_qs(u.query).get("on", [None])[0]
+            src = current()
             action = self._query_route(u.path)
             if action is not None:
                 return self._json(query_action(src, "POST", action, self._body(query_store.FILE_MAX)))
@@ -2296,6 +2307,7 @@ class Handler(BaseHTTPRequestHandler):
         if not action:
             return self._send(404, b"not found", "text/plain")
         try:
+            _ASKED.source = parse_qs(u.query).get("on", [None])[0]
             body = self._body(query_store.FILE_MAX) if method == "PUT" else None
             return self._json(query_action(current(), method, action, body))
         except RouteNotFound:
