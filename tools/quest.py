@@ -6,7 +6,7 @@
     .venv/bin/python tools/quest.py --emulate  # no headset: an emulated Quest 2 in Chrome, mouse and keyboard
 
 The headset needs Developer Mode and "Allow USB debugging". The page then opens at
-http://localhost:8744/vr.html in Quest Browser, and one trigger press or pinch enters VR.
+http://localhost:8744/vr-next.html in Quest Browser, and one trigger press or pinch enters VR.
 
 How it is wired:
   Quest Browser -> adb reverse -> a small gate in this process -> its own server.py -> Neo4j
@@ -50,7 +50,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 RUN = ROOT / ".run" / "quest"
 PAGE_PORT = 8744            # the port on the headset. The gate's port on this machine may differ.
-PAGE = "/vr.html?quest=1"
+PAGE = "/vr-next.html?quest=1"
 CONTAINER = "gx-neo4j"
 BODY_LIMIT = 1024 * 1024
 STATIC_SUFFIXES = (".html", ".js", ".css", ".png", ".jpg", ".ttf")

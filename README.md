@@ -100,7 +100,7 @@ brew install --cask android-platform-tools     # adb
 
 This opens `static/vr-next.html`, the next version of the page, and needs no adb. The mouse aims the right controller, the left button is the trigger, and the wheel is the thumbstick. H lists all keys. The emulator (IWER, MIT) is fetched once from the npm registry into `.cache/test-deps/` and checked against a pinned hash. It shows the look and the controls. Frame rate and comfort need the real headset.
 
-`tools/quest.py` without `--emulate` still opens the first version, `static/vr.html`. While it runs, the headset can also open `http://localhost:8744/vr-next.html`.
+`tools/quest.py` opens `static/vr-next.html`, on a headset or with `--emulate`. The first version stays at `http://localhost:8744/vr.html` while the launcher runs.
 
 ### The next version: the explorer in the headset
 

@@ -122,7 +122,7 @@ class Adb(unittest.TestCase):
         self.put(am_error=True)
         self.assertTrue(self.h.open_page())
         self.assertIn("systemux://browser", self.get("calls")[-1])
-        self.assertIn("http://localhost:8744/vr.html?quest=1", self.get("calls")[-1])
+        self.assertIn("http://localhost:8744/vr-next.html?quest=1", self.get("calls")[-1])
 
 
 class Opening(unittest.TestCase):
