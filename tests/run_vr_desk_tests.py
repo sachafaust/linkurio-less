@@ -1,0 +1,899 @@
+"""End-to-end tests for the panels that hold work rather than the picture (Queries, Code a query, Data model, Views, Export, Budget,
+Status, Diagnostics, Landing, Commands, Settings, Connection) on static/vr-next.html with real data, by controller and by hand.
+Same needs as run_vr2_tests.py, whose helpers it uses.
+
+    .venv/bin/python tests/run_vr_desk_tests.py            every check
+    .venv/bin/python tests/run_vr_desk_tests.py cypher     only the groups whose name contains "cypher"
+
+The group "writes" turns the capability flag on. It writes to this run's own temporary files, and
+the switch of the data source is answered by the test.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_vr2_tests as T  # noqa: E402
+from run_vr2_tests import aim, check, enter, expect, free_node, nid, nodes, press, pull, ready, run, settle  # noqa: E402
+
+
+def js(pg, code, arg=None):
+    return pg.evaluate(code, arg) if arg is not None else pg.evaluate(code)
+
+
+def writable(pg):
+    """The page with its capability flag on. The gate of tools/quest.py would refuse what it then sends."""
+    src = (T.ROOT / "static/vr/main.js").read_text()
+    expect(src.count("const HEADSET_WRITES = false") == 1, "the capability flag has moved")
+    src = src.replace("const HEADSET_WRITES = false", "const HEADSET_WRITES = true")
+    pg.route("**/vr/main.js", lambda r: r.fulfill(body=src, content_type="text/javascript"))
+
+
+def page(b, url, scene="aws", hand=False, writes=False, more=None, into=True, **kw):
+    def before(pg):
+        if writes:
+            writable(pg)
+        if more:
+            more(pg)
+    pg = T.new_page(b, url + (f"?scene={scene}&layout=force" if scene else ""), before=before, **kw)
+    pg.writes = writes
+    ready(pg)
+    if hand:
+        js(pg, "dev.primaryInputMode = 'hand'")
+    if into:
+        enter(pg)
+    return pg
+
+
+def shot(pg, name):
+    pg.wait_for_timeout(400)
+    pg.screenshot(path=str(T.SHOTS / f"desk-{name}.png"))
+
+
+def ops(pg, panel):
+    """What a panel shows: its texts, in one string."""
+    return js(pg, "n => { const p = __vr.ui.panel(n); return [...p.list.ops, ...(p.window?.used ? p.window.list.ops : [])].filter(o => o[0] === 't').map(o => typeof o[3] === 'string' ? o[3] : JSON.stringify(o[3])).join(' | '); }", panel)
+
+
+def ids(pg, panel):
+    if panel == "status":  # it is folded until it is pointed at
+        js(pg, "__vr.ui.unfold('about', 6000)")
+    return js(pg, "n => { const p = __vr.ui.panel(n); return [...p.list.zones, ...(p.window?.used ? p.window.list.zones : [])].map(z => z.id); }", panel)
+
+
+def zone(pg, panel, bid):
+    return js(pg, "([n, b]) => { const p = __vr.ui.panel(n), z = p.zone(b); return z && { off: z.off || null, tip: z.tip || null, h: z.h }; }", [panel, bid])
+
+
+def said(pg):
+    return js(pg, "__vr.said")
+
+
+def state(pg, panel):
+    return js(pg, "n => { const s = __vr.ui.panel(n).state; return JSON.parse(JSON.stringify(s, (k, v) => k === 'shot' || k === 'moves' ? undefined : v)); }", panel)
+
+
+def wait_open(pg, panel, on=True):
+    pg.wait_for_function("([p, on]) => !!__vr.ui.isOpen(p) === on", arg=[panel, on], timeout=15000)
+    settle(pg)
+
+
+def dialog(pg, name, **args):
+    run(pg, "dialog", name=name, args=args)
+    wait_open(pg, name)
+
+
+def write(pg, panel, name, text):
+    """Focuses a field with the ray and types: a few keys by ray, the rest through the same entrance."""
+    press(pg, panel, name)
+    pg.wait_for_function("__vr.typing()")
+    pg.wait_for_timeout(500)  # the keyboard comes up
+    js(pg, "([p, f]) => { __vr.ui.key({ t: 'clear' }); }", [panel, name])
+    for k, ch in enumerate(text):
+        pg.wait_for_timeout(30)
+        if k < 3 and js(pg, "k => !!__vr.buttonAt('keyboard', k)", "k" + ch):
+            press(pg, "keyboard", "k" + ch)
+        else:
+            js(pg, "c => __vr.ui.key({ t: 'char', ch: c })", ch)
+    got = js(pg, "([p, f]) => __vr.ui.field(p, f)", [panel, name])
+    expect(got == text, f"typed {got!r}")
+
+
+def quiet(pg, refused=0):
+    """Nothing in the console, but what the browser says about answers the test itself wanted to fail."""
+    if not getattr(pg, "writes", False):  # tools/quest.py lets nothing else through to the server
+        asked = {(m, "/" + u.split("/", 3)[3]) for m, u, _ in pg.sent if "/api/" in u}
+        far = [a for a in asked if not (a[0] == "GET" and re.match(r"/api/(status|sources|schema|cache|styles|queries|search)(\?|$)", a[1]) and "refresh" not in a[1] or a[0] == "POST" and re.fullmatch(r"/api/(cypher|expand|neighbors|nodes|edges-between)", a[1]))]
+        expect(not far, f"the read-only gate would refuse {far}")
+    bad = [e for e in pg.errors if "403 (Forbidden)" not in e]
+    expect(not bad and len(pg.errors) - len(bad) <= refused, pg.errors[:3])
+
+
+def readable(pg, panel):
+    """No text under T.small and no control under 3 degrees."""
+    low = js(pg, "n => { const p = __vr.ui.panel(n); return [...p.list.zones, ...(p.window?.used ? p.window.list.zones : [])].filter(z => z.h < 3 * 36 - 1 && z.do).map(z => [z.id, z.h]); }", panel)
+    expect(not low, f"{panel}: low controls {low[:4]}")
+
+
+# ---------- checks ----------------------------------------------------------------------
+def queries(b, url, hand=False):
+    pg = page(b, url, hand=hand)
+    who, side = ("hand" if hand else "controller"), "left"
+
+    def lists():
+        press(pg, "toolbar", "queries")
+        wait_open(pg, "queries")
+        shot(pg, f"queries-{who}")
+        text, have = ops(pg, "queries"), js(pg, "__vr.S.queries.map(q => q.name)")
+        expect("Read-only Cypher." in text and "built-in" in text and "Focus the last query" in text, text[:300])
+        expect(js(pg, "__vr.S.queries.every(q => __vr.ui.panel('queries').window.list.zones.some(z => z.id === 'run/' + q.id) || __vr.ui.panel('queries').canScroll)"), "rows are missing")
+        readable(pg, "queries")
+        return f"{len(have)} saved queries, intro, switch, search, footer"
+    check(f"P-94 P-124 queries panel by {who}", lists, pg)
+
+    def runs():
+        q = js(pg, "__vr.S.queries[1]")
+        n0 = nodes(pg)
+        press(pg, "queries", "run/" + q["id"])
+        settle(pg)
+        expect(nodes(pg) != n0 or "already on the canvas" in said(pg), said(pg))
+        first = said(pg)
+        press(pg, "queries", "focus")
+        settle(pg)
+        a = js(pg, "!!__vr.S.doc.result.on")
+        press(pg, "queries", "focus")
+        settle(pg)
+        expect(js(pg, "!!__vr.S.doc.result.on") != a, "the switch did nothing")
+        return first
+    check(f"P-94 P-124 a press runs a query, and the Focus switch by {who}", runs, pg)
+
+    def menu():
+        q = js(pg, "__vr.S.queries[1]")
+        press(pg, "queries", "more/" + q["id"])
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        shot(pg, f"queries-menu-{who}")
+        z = {i: zone(pg, "menu", i) for i in ("run", "edit", "duplicate", "delete")}
+        expect(all(z.values()) and not z["run"]["off"] and z["duplicate"]["off"] and z["delete"]["off"], z)
+        press(pg, "menu", "edit")
+        wait_open(pg, "query-edit")
+        shot(pg, f"query-edit-{who}")
+        text = ops(pg, "query-edit")
+        expect(js(pg, "__vr.ui.field('query-edit', 'body')") == q["cypher"] and "hides the built-in" in text and zone(pg, "query-edit", "save")["off"], text[:300])
+        readable(pg, "query-edit")
+        press(pg, "query-edit", "preview")
+        pg.wait_for_function("__vr.app.data.tryout && !__vr.app.data.tryout.busy", timeout=60000)
+        settle(pg)
+        shot(pg, f"query-preview-{who}")
+        out = js(pg, "(({ ok, nodes, edges, total }) => ({ ok, nodes, edges, total }))(__vr.app.data.tryout)")
+        expect(out["ok"] and out["nodes"] > 0 and f"{out['nodes']} nodes" in ops(pg, "query-edit").replace(",", ""), (out, ops(pg, "query-edit")[:300]))
+        press(pg, "query-edit", "cancel")
+        wait_open(pg, "query-edit", False)
+        return f"Edit a copy, preview {out}, Save off: {zone(pg, 'queries', 'more/' + q['id']) and z['delete']['off'][:40]}"
+    check(f"P-98 P-122 row menu, editor and preview by {who}", menu, pg)
+
+    def search():
+        write(pg, "queries", "q", "storage")
+        js(pg, "__vr.ui.key({ t: 'enter' })")
+        settle(pg)
+        want = js(pg, "__vr.S.queries.filter(q => [q.name, q.description, ...(q.tags || [])].join(' ').toLowerCase().includes('storage')).length")
+        got = len([i for i in ids(pg, "queries") if i.startswith("run/")])
+        expect(0 < want == got, (want, got))
+        shot(pg, f"queries-search-{who}")
+        return f"{got} of {js(pg, '__vr.S.queries.length')} match"
+    check(f"P-124 search over name, text and tags by {who}", search, pg)
+
+    def discard():
+        press(pg, "queries", "new")
+        wait_open(pg, "query-edit")
+        write(pg, "query-edit", "name", "abc")
+        press(pg, "query-edit", "description")
+        settle(pg)
+        expect(js(pg, "__vr.ui.field('query-edit', 'name')") == "abc", "the text went when the field was left")
+        press(pg, "query-edit", "cancel")
+        wait_open(pg, "confirm")
+        shot(pg, f"query-discard-{who}")
+        expect("Discard the unsaved changes to this query?" in ops(pg, "confirm"), ops(pg, "confirm"))
+        press(pg, "confirm", "ok")
+        wait_open(pg, "query-edit", False)
+        quiet(pg)
+        return "asks before it throws the text away"
+    check(f"P-98 New query keeps unsaved text by {who}", discard, pg)
+    pg.context.close()
+
+
+def queries_hand(b, url):
+    queries(b, url, True)
+
+
+def cypher(b, url, hand=False):
+    pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
+
+    def opens():
+        press(pg, "toolbar", "queries")
+        wait_open(pg, "queries")
+        press(pg, "queries", "code")
+        wait_open(pg, "cypher")
+        shot(pg, f"cypher-{who}")
+        expect("AWSS3Bucket" in js(pg, "__vr.ui.field('cypher', 'text')") and "READ transaction" in ops(pg, "cypher"), ops(pg, "cypher")[:200])
+        readable(pg, "cypher")
+        press(pg, "cypher", "preview")
+        pg.wait_for_function("__vr.app.data.tryout && !__vr.app.data.tryout.busy", timeout=60000)
+        settle(pg)
+        shot(pg, f"cypher-preview-{who}")
+        out = js(pg, "(({ ok, nodes, edges, total, rows, columns, message }) => ({ ok, nodes, edges, total, rows: rows?.length, columns, message }))(__vr.app.data.tryout)")
+        expect(out["ok"] and sorted(out["columns"]) == ["a", "b", "r"] and out["rows"] == min(20, out["total"]), out)
+        return out
+    check(f"P-95 P-123 Code a query, preview by {who}", opens, pg)
+
+    def writes():
+        write(pg, "cypher", "text", "MATCH (n) DELETE n")
+        press(pg, "cypher", "preview")
+        pg.wait_for_function("__vr.app.data.tryout && !__vr.app.data.tryout.busy", timeout=60000)
+        settle(pg)
+        out = js(pg, "__vr.app.data.tryout")
+        shot(pg, f"cypher-refused-{who}")
+        expect(not out["ok"] and out["message"] in ops(pg, "cypher") or out["message"][:30] in ops(pg, "cypher"), out)
+        n = nodes(pg)
+        press(pg, "cypher", "add")
+        pg.wait_for_function("__vr.app.data.tryout && !__vr.app.data.tryout.busy", timeout=60000)
+        settle(pg)
+        expect(js(pg, "__vr.ui.isOpen('cypher')") and nodes(pg) == n, "a refused statement closed the window")
+        return out["message"][:80]
+    check(f"P-95 a write is refused in the window by {who}", writes, pg)
+
+    def insert():
+        write(pg, "cypher", "text", "MATCH (a")
+        press(pg, "cypher", "insert/label")
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        shot(pg, f"cypher-names-{who}")
+        press(pg, "menu", "filter")
+        for ch in "s3bucket":
+            js(pg, "c => __vr.ui.key({ t: 'char', ch: c })", ch)
+        settle(pg)
+        z = [i for i in ids(pg, "menu") if i == "AWSS3Bucket" or i.endswith("/AWSS3Bucket")]
+        expect(z, ids(pg, "menu")[:8])
+        press(pg, "menu", z[0])
+        settle(pg)
+        got = js(pg, "__vr.ui.field('cypher', 'text')")
+        expect(re.search(r"\(a:\s*`?AWSS3Bucket", got), got)
+        return got
+    check(f"P-95 a name from the data model by {who}", insert, pg)
+
+    def adds():
+        write(pg, "cypher", "text", "MATCH (a:GitHubRepository) RETURN a LIMIT 4")
+        n, was = nodes(pg), js(pg, "Object.fromEntries([...__vr.S.doc.pos].map(([k, p]) => [k, [...p]]))")
+        press(pg, "cypher", "add")
+        wait_open(pg, "cypher", False)
+        expect(nodes(pg) > n and js(pg, "!!__vr.S.doc.result.on") and any("/api/edges-between" in r[1] for r in pg.sent), said(pg))
+        expect(js(pg, "ids => Object.entries(ids).some(([i, p]) => { const q = __vr.S.doc.pos.get(i); return q && Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) > 1e-3; })", was) and not T.out_of_view(pg)[4:], "no layout, or not fitted")
+        shot(pg, f"cypher-added-{who}")
+        quiet(pg, 2)  # the write that was refused twice
+        return f"{n} to {nodes(pg)} nodes: {said(pg)}"
+    check(f"P-95 Add to visualization by {who}", adds, pg)
+
+    def selection():
+        T.clear(pg)
+        i = free_node(pg)
+        T.tap_node(pg, i)
+        settle(pg)
+        text = js(pg, "async () => { const m = await import(new URL('./vr/menus.js', location.href)), walk = a => a.flatMap(i => [i, ...walk(Array.isArray(i.sub) ? i.sub : [])]), id = __vr.sel().nodes[0]; return walk(m.menu('node', __vr.model().env, { on: 'node', id, ids: [id] })).find(i => i.id === 'cypher').run; }")
+        run(pg, text["cmd"], **text["args"])
+        wait_open(pg, "cypher")
+        got = js(pg, "__vr.ui.field('cypher', 'text')")
+        expect(got == text["args"]["text"] and "elementId(n) IN" in got, got)
+        press(pg, "cypher", "close")
+        settle(pg)
+        return got.split("\\n")[0][:60]
+    check(f"P-96 Cypher for this selection by {who}", selection, pg)
+    pg.context.close()
+
+
+def cypher_hand(b, url):
+    cypher(b, url, True)
+
+
+def model(b, url, hand=False):
+    pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
+
+    before = js(pg, "hash()")
+
+    def opens():
+        dialog(pg, "datamodel")
+        pg.wait_for_function("!!__vr.app.data.datamodel?.map", timeout=60000)
+        settle(pg)
+        shot(pg, f"model-{who}")
+        text = ops(pg, "datamodel")
+        expect(js(pg, "async () => Object.keys((await (await fetch('/api/schema')).json()).categories).length === __vr.app.data.datamodel.map.names.length"), "categories differ from /api/schema")
+        expect("node categories" in text and "relationship types" in text and "Labels:" in text, text[:400])
+        readable(pg, "datamodel")
+        return text[:180]
+    check(f"P-101 the data model by {who}", opens, pg)
+
+    def spot(name):
+        return js(pg, """name => { const p = __vr.ui.panel('datamodel'), z = p.zone('map'), M = __vr.app.data.datamodel.map, v = p.state.view, i = M.at.get(name); const k = p.list.zones.find(q => q.id === 'map');
+          return [k.x + k.w / 2 + (M.x[i] - v.x) * v.k, k.y + k.h / 2 + (M.y[i] - v.y) * v.k]; }""", name)
+
+    def point(x, y):
+        """Aims at a pixel of the panel."""
+        w = js(pg, "([x, y]) => { const p = __vr.ui.panel('datamodel'), b = p.zone('map'), at = __vr.ui.spotWorld ? __vr.ui.spotWorld('datamodel', x, y) : null; return at; }", [x, y])
+        return w
+
+    def zooms():
+        name = js(pg, "(() => { const M = __vr.app.data.datamodel.map, n = new Map(); for (const l of M.links) { n.set(l.a, (n.get(l.a) || 0) + 1); n.set(l.b, (n.get(l.b) || 0) + 1); } return M.names[[...n].sort((a, b) => b[1] - a[1])[0][0]]; })()")
+        press(pg, "datamodel", "category")
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        press(pg, "menu", next(i for i in js(pg, "n => { __vr.reveal('menu', n); return __vr.ui.panel('menu') ? [n] : []; }", name)))
+        settle(pg)
+        expect(state(pg, "datamodel")["pick"] == name, state(pg, "datamodel"))
+        k = state(pg, "datamodel")["view"]["k"]
+        press(pg, "datamodel", "in")
+        settle(pg)
+        shot(pg, f"model-near-{who}")
+        expect(state(pg, "datamodel")["view"]["k"] > k * 1.2, "no zoom")
+        return f"{name}, {k:.0f} to {state(pg, 'datamodel')['view']['k']:.0f} px a unit"
+    check(f"P-101 find a category and zoom by {who}", zooms, pg)
+
+    def drags():
+        v0 = state(pg, "datamodel")["view"]
+        w = js(pg, "(() => { const w = __vr.buttonAt('datamodel', 'map'); return [w.x, w.y, w.z]; })()")
+        M0 = js(pg, "[...__vr.app.data.datamodel.map.x]")
+        aim(pg, [w[0] + 0.05, w[1] + 0.05, w[2]])
+        pg.wait_for_timeout(200)
+        js(pg, "trigger('right', 1)")
+        pg.wait_for_timeout(80)
+        T.sweep(pg, [[w[0] + 0.05, w[1] + 0.05, w[2]], [w[0] - 0.12, w[1] - 0.1, w[2]]], steps=14, wait=25)
+        js(pg, "trigger('right', 0)")
+        settle(pg)
+        s = state(pg, "datamodel")
+        moved = js(pg, "x => __vr.app.data.datamodel.map.x.reduce((n, v, i) => n + (Math.abs(v - x[i]) > 1e-3), 0)", M0)
+        expect(moved == 1 or (abs(s["view"]["x"] - v0["x"]) > 0.05 and abs(s["view"]["y"] - v0["y"]) > 0.05), (v0, s))
+        shot(pg, f"model-dragged-{who}")
+        return "one category moved" if moved else f"sheet moved to {s['view']}"
+    check(f"P-101 drag the map by {who}", drags, pg)
+
+    if not hand:
+        def stick():
+            k = state(pg, "datamodel")["view"]["k"]
+            w = js(pg, "(() => { const w = __vr.buttonAt('datamodel', 'map'); return [w.x, w.y, w.z]; })()")
+            aim(pg, w)
+            js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, 1)")
+            pg.wait_for_timeout(500)
+            js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, 0)")
+            settle(pg)
+            now = state(pg, "datamodel")["view"]["k"]
+            expect(abs(now / k - 1) > 0.15, (k, now))
+            return f"{k:.0f} to {now:.0f}"
+        check("P-101 the stick zooms the map", stick, pg)
+
+    def links():
+        press(pg, "datamodel", "whole")
+        settle(pg)
+        z = [i for i in js(pg, "__vr.ui.panel('datamodel').window.list.zones.map(z => z.id)") if i.startswith("link/")]
+        if not z:
+            js(pg, "__vr.ui.panel('datamodel').scrollBy(4000)")
+            settle(pg)
+            z = [i for i in ids(pg, "datamodel") if i.startswith("link/")]
+        expect(z, "no relationships listed")
+        was = state(pg, "datamodel")["pick"]
+        other = next((i for i in z if not i.endswith("/" + was)), z[0])
+        press(pg, "datamodel", other)
+        settle(pg)
+        expect(state(pg, "datamodel")["pick"] == other.split("/")[-1], (other, state(pg, "datamodel")["pick"]))
+        shot(pg, f"model-link-{who}")
+        # the picked category now stands in the middle of the map: press it there, then drag it away
+        name = state(pg, "datamodel")["pick"]
+        js(pg, "() => { const s = __vr.ui.panel('datamodel').state, M = __vr.app.data.datamodel.map; s.pick = M.names[0]; __vr.app.touch(); }")
+        settle(pg)
+        press(pg, "datamodel", "map")
+        settle(pg)
+        expect(state(pg, "datamodel")["pick"] == name, ("press on the map", name, state(pg, "datamodel")["pick"]))
+        x0, v0 = js(pg, "[...__vr.app.data.datamodel.map.x]"), state(pg, "datamodel")["view"]
+        w = js(pg, "(() => { const w = __vr.buttonAt('datamodel', 'map'); return [w.x, w.y, w.z]; })()")
+        aim(pg, w)
+        pg.wait_for_timeout(200)
+        js(pg, "trigger('right', 1)")
+        pg.wait_for_timeout(80)
+        T.sweep(pg, [w, [w[0] - 0.12, w[1] - 0.1, w[2]]], steps=14, wait=25)
+        js(pg, "trigger('right', 0)")
+        settle(pg)
+        moved = js(pg, "x => { const M = __vr.app.data.datamodel.map; return M.names.filter((n, i) => Math.abs(M.x[i] - x[i]) > 1e-3); }", x0)
+        expect(moved == [name] and state(pg, "datamodel")["view"] == v0, ("drag a category", moved, name))
+        press(pg, "datamodel", "close")
+        wait_open(pg, "datamodel", False)
+        expect(js(pg, "hash()") == before, "the graph on the canvas changed")
+        quiet(pg)
+        return other
+    check(f"P-101 properties and relationships of a category by {who}", links, pg)
+    pg.context.close()
+
+
+def model_hand(b, url):
+    model(b, url, True)
+
+
+def views(b, url, hand=False):
+    pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
+
+    def saves():
+        press(pg, "status", "save")
+        settle(pg)
+        expect(js(pg, "__vr.S.view.saved") and "Saved as" in said(pg), said(pg))
+        press(pg, "status", "save")
+        settle(pg)
+        a = said(pg)
+        press(pg, "status", "save")
+        settle(pg)
+        expect(a == "Auto-save OFF: modifications are not saved" and said(pg) == "Auto-save ON", (a, said(pg)))
+        run(pg, "view.saveAs")
+        wait_open(pg, "save-as")
+        shot(pg, f"save-as-{who}")
+        expect("Saved in this browser only (localStorage). Nothing is shared." in ops(pg, "save-as") and js(pg, "__vr.ui.field('save-as', 'name')").endswith("(copy)"), ops(pg, "save-as"))
+        write(pg, "save-as", "name", "desk two")
+        press(pg, "save-as", "save")
+        wait_open(pg, "save-as", False)
+        expect(js(pg, "__vr.S.view.title") == "desk two" and js(pg, "__vr.store.views().length") == 2, js(pg, "__vr.store.views()"))
+        return said(pg)
+    check(f"P-103 P-126 save, name, auto-save by {who}", saves, pg)
+
+    def opens():
+        n = nodes(pg)
+        run(pg, "view.new")
+        settle(pg)
+        run(pg, "view.open")
+        wait_open(pg, "views")
+        shot(pg, f"views-{who}")
+        vid = js(pg, "__vr.store.views().find(v => v.title === 'desk two').id")
+        press(pg, "views", "open/" + vid)
+        wait_open(pg, "views", False)
+        expect(nodes(pg) == n, (nodes(pg), n))
+        run(pg, "view.open")
+        wait_open(pg, "views")
+        old = js(pg, "__vr.store.views().find(v => v.title !== 'desk two').id")
+        press(pg, "views", "delete/" + old)
+        wait_open(pg, "confirm")
+        press(pg, "confirm", "ok")
+        settle(pg)
+        expect(js(pg, "__vr.store.views().length") == 1 and js(pg, "__vr.ui.isOpen('views')"), "not deleted, or the list closed")
+        press(pg, "views", "close")
+        settle(pg)
+        quiet(pg)
+        return f"opened {n} nodes, deleted the other after a question"
+    check(f"P-103 open and delete by {who}", opens, pg)
+    pg.context.close()
+
+
+def views_hand(b, url):
+    views(b, url, True)
+
+
+def export(b, url, hand=False):
+    pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
+
+    def files():
+        return js(pg, "__vr.store.queue().map(f => ({ id: f.id, name: f.name, type: f.type }))")
+
+    def data():
+        run(pg, "export.data")
+        wait_open(pg, "export")
+        shot(pg, f"export-{who}")
+        expect(zone(pg, "export", "what/selected")["off"] == "Nothing selected", ids(pg, "export"))
+        press(pg, "export", "download")
+        wait_open(pg, "export", False)
+        expect(sorted(f["name"] for f in files()) and len(files()) == 2, files())
+        first = said(pg)
+        expect("Exported 164 nodes" in first, first)
+        i = free_node(pg)
+        T.tap_node(pg, i)
+        settle(pg)
+        run(pg, "export.data", selected=True)
+        wait_open(pg, "export")
+        press(pg, "export", "format")
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        press(pg, "menu", next(x for x in ids(pg, "menu") if "json" in x))
+        press(pg, "export", "download")
+        wait_open(pg, "export", False)
+        f = next(f for f in files() if f["name"].endswith(".json"))
+        body = js(pg, "async id => JSON.parse(await (await fetch(__vr.store.exportUrl(id))).text())", f["id"])
+        expect(len(body["nodes"]) == 1, {k: len(v) for k, v in body.items() if isinstance(v, list)})
+        T.clear(pg)
+        return f"{first} | {[x['name'] for x in files()]}"
+    check(f"P-106 Export data, all and selected, CSV and JSON by {who}", data, pg)
+
+    def image():
+        run(pg, "export.image")
+        wait_open(pg, "export-image")
+        shot(pg, f"export-image-{who}")
+        out, looks = [], []
+        for area, scale, bg in (("full", 2, True), ("view", 1, False)):
+            if area == "view":
+                run(pg, "export.image")
+                wait_open(pg, "export-image")
+                press(pg, "export-image", "area")
+                pg.wait_for_function("!!__vr.ui.menuOpen()")
+                press(pg, "menu", next(x for x in ids(pg, "menu") if x.endswith("view")))
+                press(pg, "export-image", next(x for x in ids(pg, "export-image") if x.startswith("size") and x.endswith("1")))
+                press(pg, "export-image", "background")
+                settle(pg)
+                shot(pg, f"export-view-{who}")
+            looks.append(js(pg, "JSON.stringify(__vr.ui.panel('export-image').list.ops.filter(o => o[0] === 'c').map(o => o.filter(v => typeof v !== 'function')))"))
+            press(pg, "export-image", "export")
+            wait_open(pg, "export-image", False)
+            pg.wait_for_function("__vr.store.queue().some(f => f.type === 'image/png')")
+            got = js(pg, """async () => { const all = __vr.store.queue().filter(f => f.type === 'image/png'), f = all.reduce((a, b) => (b.name > a.name ? b : a)), b = await (await fetch(__vr.store.exportUrl(f.id))).blob(), m = await createImageBitmap(b), c = new OffscreenCanvas(m.width, m.height), g = c.getContext('2d'); g.drawImage(m, 0, 0); const d = g.getImageData(0, 0, m.width, m.height).data; let ink = 0; for (let i = 0; i < d.length; i += 400) ink += d[i + 3] && (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 40) ? 1 : 0;
+              const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return { name: f.name, w: m.width, h: m.height, corner: d[3], ink, data: btoa(s) }; }""")
+            import base64
+            (T.SHOTS / f"desk-png-{area}-{who}.png").write_bytes(base64.b64decode(got.pop("data")))
+            expect(got["ink"] > 50 and got["corner"] == (255 if bg else 0) and re.fullmatch(r"graph-\d+\.png", got["name"]), got)
+            out.append(got)
+        expect(out[1]["w"] == 1440 and looks[0] != looks[1] and len(looks[0]) > 4, (looks, out))
+        quiet(pg)
+        return out
+    check(f"P-107 Export image, whole and view by {who}", image, pg)
+
+    if not hand:
+        def kept():
+            js(pg, "() => dev.activeSession?.end?.()")
+            pg.wait_for_function("!__vr.presenting", timeout=15000)
+            pg.wait_for_function("!document.querySelector('#start').hidden", timeout=15000)
+            shot(pg, "ready-to-download")
+            names = pg.locator("a[download]").all_inner_texts()
+            expect(len(names) >= 5, names)
+            with pg.expect_download() as d:
+                js(pg, "document.querySelector('a[download]').click()")  # a Playwright click waits for the animation frames that IWER took
+            return f"{len(names)} files listed, downloaded {d.value.suggested_filename}"
+        check("P-106 P-107 files wait on the landing page", kept, pg)
+    pg.context.close()
+
+
+def export_hand(b, url):
+    export(b, url, True)
+
+
+def desk(b, url, hand=False):
+    """Budget, status, connection, settings, diagnostics, landing, commands."""
+    pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
+
+    def budget():
+        press(pg, "status", next(i for i in ids(pg, "status") if "budget" in i or "canvas" in i))
+        wait_open(pg, "budget")
+        shot(pg, f"budget-{who}")
+        text = ops(pg, "budget")
+        expect(all(w in text for w in ("Nodes", "Edges", "Neighbors per expand", "Rows per query", "drop the oldest nodes")), text)
+        expect(zone(pg, "budget", "save")["off"] and zone(pg, "budget", "suggest")["off"], "Save is not off")
+        readable(pg, "budget")
+        n = js(pg, "__vr.S.budget.nodes")
+        press(pg, "budget", next(i for i in ids(pg, "budget") if i.startswith("nodes") and re.search(r"(-|less|down|minus)$", i)))
+        press(pg, "budget", "apply")
+        wait_open(pg, "budget", False)
+        expect(js(pg, "__vr.S.budget.nodes") == n - 50, (n, js(pg, "__vr.S.budget.nodes")))
+        return f"{n} to {n - 50}"
+    check(f"P-110 canvas budget by {who}", budget, pg)
+
+    def status():
+        pg.wait_for_function("!!__vr.app.data.cache", timeout=20000)
+        settle(pg)
+        got = ids(pg, "status")
+        expect({"cache", "conn", "save"} <= set(got), got)
+        z = zone(pg, "status", "cache")
+        expect("cached" in z["tip"] and z["off"], z)
+        w = js(pg, "(() => { const w = __vr.buttonAt('status', 'cache'); return [w.x, w.y, w.z]; })()")
+        aim(pg, w)
+        pg.wait_for_timeout(900)
+        shot(pg, f"status-{who}")
+        press(pg, "status", "conn")
+        wait_open(pg, "connection")
+        shot(pg, f"connection-{who}")
+        text = ops(pg, "connection")
+        expect("Read-only" in text and "never typed in the headset" in text and "6,939" in text, text)
+        expect(not js(pg, "[...__vr.ui.panel('connection').fields.keys()]"), "a form is drawn")
+        press(pg, "connection", "close")
+        wait_open(pg, "connection", False)
+        return z["tip"][:100]
+    check(f"P-102 P-109 status bar and connection by {who}", status, pg)
+
+    def diagnostics():
+        dialog(pg, "diagnostics")
+        shot(pg, f"diagnostics-{who}")
+        expect("Secrets are removed" in ops(pg, "diagnostics") and zone(pg, "diagnostics", "refresh")["off"] and zone(pg, "diagnostics", "clear")["off"], ops(pg, "diagnostics"))
+        press(pg, "diagnostics", "close")
+        wait_open(pg, "diagnostics", False)
+        expect(not [r for r in pg.sent if "/api/diagnostics" in r[1]], "asked the server")
+        return "off, with the reason"
+    check(f"P-111 diagnostics by {who}", diagnostics, pg)
+
+    def settings():
+        dialog(pg, "settings")
+        shot(pg, f"settings-{who}")
+        readable(pg, "settings")
+        for key in ("sound", "haptics", "reduceMotion", "mirror"):
+            was = js(pg, "k => !!__vr.store.prefs()[k]", key)
+            press(pg, "settings", key)
+            settle(pg)
+            expect(js(pg, "k => !!__vr.store.prefs()[k]", key) != was, key)
+            press(pg, "settings", key)
+            settle(pg)
+        press(pg, "settings", next(i for i in ids(pg, "settings") if i.startswith("mainHand") and i.endswith("left")))
+        settle(pg)
+        expect(js(pg, "__vr.store.prefs().mainHand") == "left", js(pg, "__vr.store.prefs()"))
+        press(pg, "settings", next(i for i in ids(pg, "settings") if i.startswith("mainHand") and i.endswith("right")))
+        settle(pg)
+        press(pg, "settings", "close")
+        wait_open(pg, "settings", False)
+        return "every switch turns and turns back"
+    check(f"Settings (VR only) by {who}", settings, pg)
+
+    def commands():
+        run(pg, "commands")
+        wait_open(pg, "commands")
+        shot(pg, f"commands-{who}")
+        write(pg, "commands", "q", "bucket")
+        pg.wait_for_function("__vr.app.data.search?.q === 'bucket' && !__vr.app.data.search.busy", timeout=20000)
+        settle(pg)
+        shot(pg, f"commands-found-{who}")
+        text = ops(pg, "commands")
+        expect("COMMANDS" in text.upper().split("|", 1)[1] and "NODES" in text, text[:300])
+        z = next(i for i in ids(pg, "commands") if i.startswith("node/"))
+        press(pg, "commands", z)
+        wait_open(pg, "commands", False)
+        expect(js(pg, "__vr.sel().nodes.length") == 1, js(pg, "__vr.sel()"))
+        return z[:40]
+    check(f"P-29 P-112 command palette by {who}", commands, pg)
+
+    def landing():
+        T.clear(pg)
+        run(pg, "view.new")
+        settle(pg)
+        pg.wait_for_function("!!__vr.ui.panel('landing').visible", timeout=15000)
+        shot(pg, f"landing-{who}")
+        text = ops(pg, "landing")
+        expect(all(w in text for w in ("Read-only Neo4j", "6,939", "11,054", "Relationships", "Search", "Queries", "Cypher", "Data model", "NEO4J CONNECTION", "ADD WIZ", "DIAGNOSTICS", "HELP")), text)
+        press(pg, "landing", "cypher")
+        wait_open(pg, "cypher")
+        press(pg, "cypher", "close")
+        settle(pg)
+        press(pg, "landing", "data-model")
+        wait_open(pg, "datamodel")
+        press(pg, "datamodel", "close")
+        settle(pg)
+        press(pg, "landing", "neo4j")
+        wait_open(pg, "connection")
+        press(pg, "connection", "close")
+        settle(pg)
+        quiet(pg)
+        return "stats, four tiles, links"
+    check(f"P-119 P-131 landing by {who}", landing, pg)
+    pg.context.close()
+
+
+def desk_hand(b, url):
+    desk(b, url, True)
+
+
+def writes(b, url):
+    """The same panels with the capability flag on, against this run's own query store, settings file and cache folder."""
+    asked = []
+
+    def more(pg):
+        def switch(route):
+            asked.append(route.request.post_data)
+            st = json.loads(urllib.request.urlopen(url.replace("/vr-next.html", "/api/status")).read())
+            two = [st["source"], {"id": "wiz", "kind": "graphql", "adapter": "wiz", "label": "Wiz"}]
+            route.fulfill(json={**st, "source": two[1], "sources": two, "nodes": None, "edges": None})
+        pg.route("**/api/source", switch)
+    pg = page(b, url, writes=True, more=more)
+
+    def saves():
+        press(pg, "toolbar", "queries")
+        wait_open(pg, "queries")
+        press(pg, "queries", "new")
+        wait_open(pg, "query-edit")
+        write(pg, "query-edit", "name", "desk")
+        write(pg, "query-edit", "tags", "one, two")
+        write(pg, "query-edit", "body", "MATCH (a:AWSS3Bucket) RETURN a LIMIT 3")
+        press(pg, "query-edit", "validate")
+        pg.wait_for_function("__vr.app.data.tryout && !__vr.app.data.tryout.busy", timeout=20000)
+        settle(pg)
+        fine = js(pg, "__vr.app.data.tryout")
+        shot(pg, "writes-validate")
+        expect(fine["ok"], fine)
+        press(pg, "query-edit", "save")
+        wait_open(pg, "query-edit", False)
+        q = js(pg, "__vr.S.queries.find(q => q.name === 'desk')")
+        expect(q and q["tags"] == ["one", "two"], q)
+        shot(pg, "writes-saved")
+        press(pg, "queries", "more/" + q["id"])
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        press(pg, "menu", "duplicate")
+        pg.wait_for_function("__vr.S.queries.some(q => q.name === 'desk (copy)')")
+        settle(pg)
+        press(pg, "queries", "more/" + q["id"])
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        press(pg, "menu", "delete")
+        wait_open(pg, "confirm")
+        press(pg, "confirm", "ok")
+        pg.wait_for_function("!__vr.S.queries.some(q => q.name === 'desk')")
+        gone = said(pg)
+        press(pg, "toast", js(pg, "__vr.ui.panel('toast').list.zones.find(z => z.do || z.id).id"))
+        pg.wait_for_function("__vr.S.queries.some(q => q.name === 'desk')", timeout=8000)
+        return f"{fine.get('fine') or fine}; {gone}; Undo brought it back"
+    check("P-98 P-99 P-122 with the flag: validate, save, duplicate, delete, undo", saves, pg)
+
+    def hides():
+        q = js(pg, "__vr.S.queries.find(q => q.builtin)")
+        n = js(pg, "__vr.S.queries.length")
+        run(pg, "query.delete", id=q["id"]) if False else js(pg, "id => { __vr.run({ cmd: 'query.delete', args: { id } }); }", q["id"])
+        wait_open(pg, "confirm")
+        expect("Hide the built-in query" in ops(pg, "confirm"), ops(pg, "confirm"))
+        press(pg, "confirm", "ok")
+        pg.wait_for_function("n => __vr.S.queries.length === n - 1", arg=n)
+        run(pg, "query.restore")
+        expect(js(pg, "__vr.S.queries.length") == n and said(pg) == "Restored 1 built-in query", said(pg))
+        run(pg, "query.import", entries=[{"name": "good", "kind": "cypher", "cypher": "MATCH (n) RETURN n LIMIT 1"}, {"name": "bad", "kind": "cypher", "cypher": "MATCH (n) DELETE n"}])
+        wait_open(pg, "query-import")
+        shot(pg, "writes-import")
+        text = ops(pg, "query-import")
+        expect("Imported 1. Skipped 1:" in text and "2. bad" in text, text)
+        press(pg, "query-import", "ok")
+        settle(pg)
+        run(pg, "query.export")
+        out = js(pg, "async () => JSON.parse(await (await fetch(__vr.store.exportUrl(__vr.store.queue().at(-1).id))).text())")
+        expect(any(q["name"] == "good" for q in out) and not [k for q in out for k in q if k in ("id", "builtin", "replaces")], out)
+        return text[:120]
+    check("P-99 P-100 with the flag: hide, restore, import", hides, pg)
+
+    def cache():
+        press(pg, "status", "cache")
+        pg.wait_for_function("/refreshed$/.test(__vr.said)", timeout=90000)
+        a = said(pg)
+        dialog(pg, "diagnostics")
+        pg.wait_for_function("__vr.app.data.diagnostics?.entries || __vr.app.data.diagnostics?.error", timeout=15000)
+        settle(pg)
+        shot(pg, "writes-diagnostics")
+        d = js(pg, "__vr.app.data.diagnostics")
+        expect(d.get("entries") is not None and not d.get("error"), d)
+        press(pg, "diagnostics", next(i for i in ids(pg, "diagnostics") if i.startswith("show") and i.endswith("server")) if any(i.endswith("server") for i in ids(pg, "diagnostics")) else "refresh")
+        settle(pg)
+        press(pg, "diagnostics", "close")
+        settle(pg)
+        return f"{a}; {len(d['entries'])} log entries"
+    check("P-102 P-111 with the flag: refresh the model, read the log", cache, pg)
+
+    def budget():
+        dialog(pg, "budget")
+        press(pg, "budget", "suggest")
+        pg.wait_for_function("!!__vr.app.data.suggested")
+        settle(pg)
+        shot(pg, "writes-budget")
+        press(pg, "budget", "save")
+        wait_open(pg, "budget", False)
+        expect(said(pg).startswith("Canvas budget: "), said(pg))
+        return said(pg)
+    check("P-110 with the flag: suggest and save", budget, pg)
+
+    def source():
+        js(pg, "() => { __vr.S.sources = [__vr.S.source, { id: 'wiz', kind: 'graphql', adapter: 'wiz', label: 'Wiz' }]; __vr.app.touch(); }")
+        settle(pg)
+        press(pg, "status", "source")
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        shot(pg, "writes-source")
+        press(pg, "menu", "source/wiz")
+        wait_open(pg, "confirm")
+        expect("Switching the data source clears the canvas." in ops(pg, "confirm"), ops(pg, "confirm"))
+        press(pg, "confirm", "ok")
+        pg.wait_for_function("__vr.S.source.id === 'wiz' && !__vr.S.busy", timeout=20000)
+        settle(pg)
+        shot(pg, "writes-wiz")
+        expect(nodes(pg) == 0 and asked and "Read-only Wiz" in ops(pg, "landing"), ops(pg, "landing")[:200])
+        quiet(pg)
+        return said(pg)
+    check("P-108 P-117 with the flag, answered by the test: switch the source", source, pg)
+
+    def wiz():
+        two = {"nodes": [{"id": "w1", "category": "BUCKET", "labels": ["BUCKET"], "props": {"name": "wiz-one"}}, {"id": "w2", "category": "HOST", "labels": ["HOST"], "props": {"name": "wiz-two"}}], "edges": [], "truncation": None}
+        pg.route("**/api/graphql", lambda r: (asked.append(r.request.post_data), r.fulfill(json=two)))
+        js(pg, "() => { __vr.S.queries = [{ id: 'g1', name: 'Wiz buckets', kind: 'graphql', graphql: 'query A { graphSearch { nodes { entities { id } } } }', variables: { a: 1 }, tags: ['wiz'], builtin: true }]; __vr.app.touch(); }")
+        settle(pg)
+        press(pg, "queries", "more/g1")
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        press(pg, "menu", "edit")
+        wait_open(pg, "query-edit")
+        expect('"a": 1' in js(pg, "__vr.ui.field('query-edit', 'vars')"), "no variables")
+        press(pg, "query-edit", "preview")
+        pg.wait_for_function("__vr.app.data.tryout && !__vr.app.data.tryout.busy", timeout=20000)
+        settle(pg)
+        shot(pg, "writes-wiz-preview")
+        expect(js(pg, "__vr.app.data.tryout.nodes") == 2 and nodes(pg) == 0, js(pg, "__vr.app.data.tryout"))
+        press(pg, "query-edit", "cancel")
+        wait_open(pg, "query-edit", False)
+        press(pg, "queries", "run/g1")
+        pg.wait_for_function("__vr.S.nodes.length === 2", timeout=20000)
+        settle(pg)
+        expect(not js(pg, "!!__vr.S.doc.result.on") and json.loads(asked[-1])["variables"] == {"a": 1} and "code" not in ids(pg, "queries"), asked[-1])
+        shot(pg, "writes-wiz-run")
+        return said(pg)
+    check("P-97 P-117 with the flag, answered by the test: preview and run a Wiz document", wiz, pg)
+    pg.context.close()
+
+
+def startup(b, url):
+    """A slow start, on the page without a headset, where the panels are up before the server has answered."""
+    def slow(pg):
+        def hold(route):
+            pg.wait_for_timeout(6000)
+            route.continue_()
+        pg.route("**/api/status", hold, times=1)
+    pg = T.new_page(b, url, xr=False, before=slow)
+
+    def waits():
+        pg.wait_for_function("window.__vr?.ui?.panel('landing')?.visible", timeout=30000)
+        text = ops(pg, "landing")
+        expect("Initializing…" in text and "The first time can take a minute" not in text, text)
+        expect(not run(pg, "cypher.open") and said(pg) == "Initializing…", said(pg))
+        run(pg, "dialog", name="budget", args={})
+        pg.wait_for_function("__vr.ui.isOpen('budget')")
+        js(pg, "__vr.ui.close('budget')")
+        pg.wait_for_function("__vr.app.data.slow || __vr.S.ready", timeout=15000)
+        pg.wait_for_timeout(200)
+        late = ops(pg, "landing")
+        shot(pg, "startup")
+        expect("The first time can take a minute" in late, late)
+        ready(pg)
+        expect("Queries" in ops(pg, "landing") and "Initializing…" not in ops(pg, "landing"), ops(pg, "landing"))
+        return "Initializing, the note after 3 s, Cypher blocked, budget open"
+    check("P-130 a slow start", waits, pg)
+    pg.context.close()
+
+
+GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, views, views_hand, export, export_hand, desk, desk_hand, writes]
+
+
+def main():
+    T.SHOTS.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="gx-desk-"))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(port), "QUIET": "1", "CYPHER_ROW_LIMIT": "1000",
+           "GX_CONFIG": str(folder / "gx.local.json"), "GX_QUERIES": str(folder / "gx.queries.json"), "GX_CACHE_DIR": str(folder / "cache")}
+    with open(folder / "server.log", "w") as log:
+        srv = subprocess.Popen([sys.executable, "-c", T.quest.START, str(T.ROOT / "server.py")], env=env, cwd=T.ROOT, stdout=log, stderr=subprocess.STDOUT)
+    url = f"http://localhost:{port}/vr-next.html"
+    try:
+        for _ in range(120):
+            try:
+                urllib.request.urlopen(url, timeout=2)
+                break
+            except OSError:
+                time.sleep(0.5)
+        with sync_playwright() as p:
+            gpu = ["--use-angle=metal", "--enable-gpu"] if sys.platform == "darwin" else ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+            b = p.chromium.launch(headless=True, args=gpu)
+            for g in GROUPS:
+                if len(sys.argv) < 2 or any(o in g.__name__ for o in sys.argv[1:]):
+                    try:
+                        g(b, url)
+                    except Exception as e:  # noqa: BLE001
+                        T.RESULTS.append((g.__name__, False))
+                        print(f"FAIL {g.__name__} stopped: {e}", flush=True)
+                        traceback.print_exc(limit=4)
+            b.close()
+    finally:
+        srv.terminate()
+        srv.wait(timeout=10)
+    ok = sum(r[1] for r in T.RESULTS)
+    print(f"\n{ok}/{len(T.RESULTS)} passed")
+    return 0 if T.RESULTS and ok == len(T.RESULTS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

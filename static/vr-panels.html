@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Shows one in-world panel alone with made-up data. For people who write panels, and for tests/run_vr_panel_tests.py.
+     /vr-panels.html?panel=filters   &theme=light &select=node|edge|many|none &empty=1 &args={"ids":["..."]} &open=validate,source
+     &frame=1 the whole workspace     &low=1 &mirror=1 &hands=1 &stage=head|screen|eyes     &fov=60
+     The mouse is the ray, the wheel scrolls, the right button is A (menu), Escape is B (Close). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A panel alone</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+@font-face { font-family: GXRoboto; src: url(/fonts/Roboto.ttf); font-weight: 100 900; }
+html, body { margin: 0; height: 100%; background: #1d1f24; overflow: hidden; } body.light { background: #f8f8f8; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#log { position: fixed; left: 12px; bottom: 10px; max-width: 46%; color: #a0a4ab; font: 13px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; pointer-events: none; } #log b { color: #f0957d; font-weight: 400; }
+</style>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+<script src="/icons.js"></script>
+</head>
+<body>
+<canvas tabindex="0" aria-label="One panel of the VR explorer"></canvas><div id="log" aria-live="polite"></div>
+<script type="module">
+import * as THREE from 'three';
+import { createUi } from '/vr/ui.js';
+import { createInput } from '/vr/input.js';
+import { createSample } from '/vr/panels/_sample.js';
+
+const q = new URLSearchParams(location.search), name = q.get('panel'), theme = q.get('theme') === 'light' ? 'light' : 'dark', whole = q.has('frame'), DEG = Math.PI / 180, lines = [];
+const say = (text, bad) => { lines.push([text, bad]); const el = document.querySelector('#log'); el.replaceChildren(...lines.slice(-7).map(([t, b]) => { const d = document.createElement(b ? 'b' : 'span'); d.textContent = t + '\n'; return d; })); };
+await Promise.all([400, 500, 600].map(w => document.fonts.load(`${w} 20px GXRoboto`)));
+const canvas = document.querySelector('canvas'), gl = new THREE.WebGLRenderer({ canvas, antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.05, 60), rig = new THREE.Group(); scene.add(camera, rig); rig.position.y = 1.6; camera.position.y = 1.6; document.body.classList.toggle('light', theme === 'light');
+const sample = createSample({ icons: window.ICONS, select: q.get('select') === 'none' ? null : q.get('select') || 'node', empty: q.has('empty'), open: (q.get('open') || '').split(',').filter(Boolean), onChange: () => ui?.refresh(sample.model()) }); sample.theme = theme;
+let ui = null; const run = (c, ctx) => { say(`${ctx?.panel ? ctx.panel + '/' + ctx.control + '  ' : ''}${c.cmd} ${JSON.stringify(c.args || {}).slice(0, 160)}`); return sample.run(c, ctx).then(known => { if (!known) say('  the harness does not do this one, it only writes it down'); }, e => say(String(e.stack || e), true)); };
+const SHORT = { undo: 'X', redo: 'Y', close: 'B', commands: 'Hold Y', locate: 'Stick click', minimap: 'Left stick click', 'expand.default': 'Double tap' };
+ui = createUi({ rig, icons: window.ICONS, theme, frame: whole, run, menu: sample.openMenu, sub: sample.sub, clip: () => sample.store.text(), shortcut: c => SHORT[c] || null, chipColor: c => c.kind === 'category' ? sample.style.cat(c.name).color : sample.style.edge(c.name).color, pulled: (what, i) => { if (i.phase !== 'move') say(`pulled ${JSON.stringify(what)} ${i.phase}`); }, closed: n => say(`closed ${n}`) }); sample.ui = ui;
+if (name) { try { ui.register((await import(`/vr/panels/${name}.js`)).default); } catch (e) { say(`panels/${name}.js: ${e.message}`, true); } } else if (!whole) say('Which one? Add ?panel=_example, ?panel=_gallery, or ?frame=1');
+ui.arrange({ stage: q.get('stage') || 'head', low: q.has('low'), mirror: q.has('mirror'), hands: q.has('hands') }); ui.refresh(sample.model());
+let shownName = name; if (name) { const p = ui.panel(name) || ui.panels.find(x => x.def.name && !['toast', 'keyboard', 'echo', 'menu', 'confirm'].includes(x.name)); shownName = p?.name; if (p?.slot === 'dialog') ui.ask(p.name, JSON.parse(q.get('args') || '{}')).then(a => say('answer ' + JSON.stringify(a))); else if (p) { ui.open(p.name, JSON.parse(q.get('args') || '{}')); if (p.slot === 'tool') sample.panel = p.name; ui.refresh(sample.model()); } }
+
+function look() { // one panel fills the picture, a whole workspace needs a wide lens
+  const w = innerWidth, h = innerHeight, p = shownName && !whole ? ui.panel(shownName) : null; gl.setPixelRatio(devicePixelRatio); gl.setSize(w, h, false); camera.aspect = w / h; const flat = q.get('stage') === 'screen'; let fov = +q.get('fov') || (whole ? flat ? 59 : 72 : 50); camera.rotation.set(whole ? -5 * DEG : 0, 0, 0, 'YXZ');
+  if (p?.pw && !q.has('fov')) { const s = p.where; let tall = p.ph / 36 + 4, el = s.el; if (ui.typing() || name && ['search', 'center'].includes(p.slot)) { tall = Math.max(tall, 62); el = -8; } fov = Math.max(tall, (p.pw / 36 + 5) / camera.aspect) * 1.04; camera.rotation.set(el * DEG, ui.typing() ? 0 : -s.az * DEG, 0, 'YXZ'); }
+  camera.fov = Math.min(100, fov); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+} addEventListener('resize', look);
+
+// The mouse as an input source, through the same input.js and the same hit, target and handle as the headset.
+const input = createInput(), mouse = { x: 9, y: 9, down: false }, ray = new THREE.Raycaster(), v = new THREE.Vector2(), slot = {}, EMPTY = { on: 'empty', key: 'empty', id: null, ids: [], kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: [0, 0, 0] }; let seen = null;
+const at = e => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = 1 - e.clientY / innerHeight * 2; }, push = type => input.push({ type, source: 2, t: performance.now() });
+canvas.addEventListener('pointermove', at); canvas.addEventListener('pointerdown', e => { at(e); if (e.button) return; canvas.setPointerCapture(e.pointerId); mouse.down = true; push('selectstart'); }); canvas.addEventListener('pointerup', e => { at(e); if (e.button) return; mouse.down = false; push('select'); push('selectend'); });
+canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (seen?.on === 'panel') ui.handle({ type: 'menu', hit: seen, src: 2, kind: 'mouse' }); }); canvas.addEventListener('wheel', e => { e.preventDefault(); if (seen?.on === 'panel') { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) ui.handle({ type: 'stick', verb: 'columns', phase: 'start', x: e.deltaX, y: 0, hit: seen, src: 2, kind: 'mouse' }); else ui.panel(seen.panel)?.scrollBy(e.deltaY); } }, { passive: false });
+addEventListener('keydown', e => { const k = ui.fromKeyboard(e); if (ui.key(k)) e.preventDefault(); else if (e.key === 'Escape') ui.closeOne(ui.panel(shownName)); });
+let last = performance.now(), typing = false; const cost = { update: 0, n: 0 };
+gl.setAnimationLoop(() => {
+  const t = performance.now(), dt = Math.min(0.1, (t - last) / 1000); last = t; ray.setFromCamera(v.set(mouse.x, mouse.y), camera); const r = { o: ray.ray.origin.toArray(), d: ray.ray.direction.toArray() }, h = ui.hit(r, slot); seen = h ? { ...ui.target(h), dist: h.dist, point: [...h.point] } : EMPTY;
+  const open = ui.menuOpen(), ctx = { typing: !!ui.typing(), dialog: !!ui.dialog(), menu: !!open, tool: 'point', peel: false, selection: 1, path: false, busy: false, ready: true, blocked: ui.dialog() ? 'graph' : null };
+  for (const i of input.update({ t, dt, head: { p: camera.position.toArray(), q: camera.quaternion.toArray() }, ctx, sources: [{ id: 2, hand: 'right', kind: 'mouse', profile: '', tracked: true, ray: r, grip: null, buttons: [{ pressed: mouse.down, touched: mouse.down, value: +mouse.down }], axes: [], joints: null, hit: seen, near: null, poke: null }] })) { if (i.type === 'tap' && i.hit.on !== 'panel' && ui.closeMenu()) continue; ui.handle({ ...i, dt }); }
+  if (!!ui.typing() !== typing) { typing = !typing; look(); } const a = performance.now(); ui.update(dt); cost.update += performance.now() - a; cost.n++; canvas.style.cursor = seen.control && !seen.off ? 'pointer' : 'default'; gl.setClearColor(sample.theme === 'light' ? 0xeceef1 : 0x14161a); gl.render(scene, camera);
+}); look(); setTimeout(look, 60);
+window.__panel = { ui, sample, input, camera, look, gl, cost, name: shownName, ready: true, screen(panel, id) { const w = ui.buttonWorld(panel, id); if (!w) return null; const p = new THREE.Vector3(...w).project(camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; } };
+</script>
+</body>
+</html>

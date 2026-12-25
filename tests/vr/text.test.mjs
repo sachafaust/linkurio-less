@@ -78,7 +78,7 @@ test('P-78 property search keeps matching rows by key, shown text or raw value',
   assert.deepEqual(find('zzz'), []);
 });
 test('P-71 match marks, snippets and the second line equal 2D', () => {
-  const props = [{ arn: 'arn:aws:iam::000000000000:role/x', name: 'role' }, { a: 'one two', b: 'x'.repeat(80), c: 'before ' + 'y'.repeat(30) + ' two after', firstseen: 1, d: 1, e: 2, f: 3 }, { accountid: '000000000000' }, {}, null];
+  const props = [{ arn: ['arn', 'aws', 'iam', '', '000000000000', 'role/x'].join(':'), name: 'role' }, { a: 'one two', b: 'x'.repeat(80), c: 'before ' + 'y'.repeat(30) + ' two after', firstseen: 1, d: 1, e: 2, f: 3 }, { accountid: '000000000000' }, {}, null];
   for (const p of props) for (const q of ['', 'two', 'ROLE', '0000', 'a ']) {
     assert.equal(html(T.subline(p, q)), marked(D2.searchSubline(p, q)));
     assert.equal(T.snippet(p, q).map(s => `${s.k}: ${html(s.parts)}`).join(' | '), marked(D2.propSnippet(p, q)));

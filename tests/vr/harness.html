@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- A small VR page for tests/test_emulate.py: some nodes, a link, a panel far away and one within reach. It turns three
+     objects into the frames of input.js, as main.js has to, and writes down every intent. -->
+<html lang="en"><meta charset="utf-8"><title>harness</title>
+<style>@font-face { font-family: GXRoboto; src: url(/fonts/Roboto.ttf); font-weight: 100 900; } html, body { margin: 0; height: 100%; background: #1d1f24; } canvas { width: 100%; height: 100%; }</style>
+<canvas></canvas><button id="enter">in</button>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+<script type="module">
+if (new URLSearchParams(location.search).has('emulate')) await import('/vr/emulate.js');
+const THREE = await import('three'), { createInput } = await import('/vr/input.js'), H = await import('/vr/help.js');
+await document.fonts.load('500 20px GXRoboto');
+const q = new URLSearchParams(location.search), main = q.get('main') || 'right', input = createInput({ main, probe: { micro: q.has('micro') } });
+const r = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true }); r.setClearColor(0x1d1f24); r.xr.enabled = true; r.xr.setReferenceSpaceType('local-floor');
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), labels = H.createLabels({ scene, input, theme: q.get('theme') || 'dark' }); scene.add(new THREE.HemisphereLight(0xffffff, 0x50545c, 3));
+const ball = new THREE.SphereGeometry(0.03, 20, 14), add = (name, geometry, x, y, z, color) => { const m = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color })); m.name = name; m.position.set(x, y, z); scene.add(m); return m; };
+const nodes = [add('near', ball, -0.12, 1.55, -0.6, 0x148f8a), add('far', ball, 0.4, 1.8, -2, 0xe07a5f), add('mid', ball, -0.4, 1.7, -1.4, 0x148f8a)];
+const panels = [add('dock', new THREE.PlaneGeometry(0.3, 0.2), 0.62, 1.5, -1.1, 0x2a2d34), add('keys', new THREE.PlaneGeometry(0.16, 0.1), 0.06, 1.38, -0.5, 0x3b3f47)];
+const cast = new THREE.Raycaster(), log = [], raw = [], slots = [null, null], v = new THREE.Vector3(), w = new THREE.Vector3(), Q = new THREE.Quaternion(), RAD = Math.PI / 180;
+const EMPTY = { on: 'empty', key: 'empty', id: null, ids: [], kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: [0, 0, 0] };
+const nodeHit = (m, dist) => ({ ...EMPTY, on: 'node', key: `node/${m.name}`, id: m.name, kind: 'node', dist, point: m.position.toArray() }), panelHit = (m, dist, point) => ({ ...EMPTY, on: 'panel', key: `panel/${m.name}/a`, panel: m.name, control: 'a', drag: 'scroll', dist, point });
+function hit(ray, cone = 1.5) {
+  let best = null; for (const m of nodes) { v.subVectors(m.position, ray.origin); const d = v.length(); if (v.angleTo(ray.direction) < Math.max(cone * RAD, 0.03 / d) && (!best || d < best.dist)) best = nodeHit(m, d); }
+  if (best) return best; cast.ray.copy(ray); const p = cast.intersectObjects(panels, false)[0]; return p ? panelHit(p.object, p.distance, p.point.toArray()) : EMPTY;
+}
+const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 1, path: false, busy: false, ready: true, blocked: null };
+window.__vr = { ready: false, presenting: false, log, raw, ctx, input, labels, help: H, S: { nodes, links: [] }, labelOptions: {}, typed: '', field: false,
+  world: i => nodes[i].getWorldPosition(new THREE.Vector3()), radius: () => 0.03, at: name => scene.getObjectByName(name).position.toArray(), typing: () => __vr.field, typeKey: k => { if (k === 'Escape') __vr.field = false; else __vr.typed += k; return true; },
+  target: ray => { const h = hit(ray); return { key: h.key, node: nodes.findIndex(m => h.key === 'node/' + m.name), far: h.dist, panel: h.on === 'panel' }; } };
+for (const i of [0, 1]) {
+  const c = r.xr.getController(i), grip = r.xr.getControllerGrip(i), hand = r.xr.getHand(i); scene.add(c, grip, hand); let body = null; const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xcfc6b4 }), 25); dots.frustumCulled = false; dots.count = 0; scene.add(dots);
+  c.addEventListener('connected', e => {
+    const s = e.data, bare = !!s.hand; slots[i] = { source: s, c, grip, hand, dots }; if (!bare) { body = H.controllerModel(s.handedness); grip.add(body); }
+    const go = () => { if (slots[i]?.source !== s) return; const at = bare ? hand.joints.wrist : grip; if (!at) return void setTimeout(go, 50); labels.attach(i, { id: i, kind: bare ? 'hand' : 'controller', hand: s.handedness, at, body: bare ? undefined : body }); }; go();
+  });
+  c.addEventListener('disconnected', () => { slots[i] = null; labels.detach(i); dots.count = 0; if (body) { grip.remove(body); body = null; } });
+  for (const type of ['selectstart', 'select', 'selectend', 'squeezestart', 'squeezeend']) c.addEventListener(type, () => { raw.push([slots[i]?.source.handedness, type]); input.push({ type, source: i, t: performance.now() }); });
+}
+const vec = o => { o.getWorldPosition(v); return v.toArray(); };
+function sample(s, id) {
+  const { source, c, grip, hand } = s, bare = !!source.hand, pad = source.gamepad, ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, 0, -1)); c.getWorldPosition(ray.origin); ray.direction.transformDirection(c.matrixWorld);
+  let joints = null, near = null, poke = null; const tip = hand.joints['index-finger-tip'], thumb = hand.joints['thumb-tip'], wrist = hand.joints.wrist;
+  if (bare && tip && thumb && wrist) {
+    const a = new THREE.Vector3(...vec(tip)), pinch = new THREE.Vector3(...vec(thumb)).add(a).multiplyScalar(0.5), palm = new THREE.Vector3(0, -1, 0).applyQuaternion(wrist.getWorldQuaternion(Q)); joints = { pinch: pinch.toArray(), indexTip: a.toArray(), palm: palm.toArray() };
+    for (const m of nodes) { const d = m.position.distanceTo(pinch) - 0.03; if (!near || d < near.dist) near = nodeHit(m, d); }
+    const p = panels[1]; w.copy(a); p.worldToLocal(w); if (Math.abs(w.x) < 0.08 && Math.abs(w.y) < 0.05 && Math.abs(w.z) < 0.08) { s.start = w.z > 0 ? null : s.start || w.clone(); poke = { hit: panelHit(p, 0, a.toArray()), depth: -w.z, side: s.start ? Math.hypot(w.x - s.start.x, w.y - s.start.y) : 0 }; }
+  }
+  return { id, hand: source.handedness, kind: bare ? 'hand' : 'controller', profile: source.profiles[0], tracked: c.visible, ray: { o: ray.origin.toArray(), d: ray.direction.toArray() }, grip: { p: vec(grip), q: grip.getWorldQuaternion(Q).toArray() },
+    buttons: [...(pad?.buttons || [])].map(b => ({ pressed: b.pressed, touched: b.touched, value: b.value })), axes: [...(pad?.axes || [])], joints, hit: hit(ray, bare ? 2.5 : 1.5), near, poke };
+}
+const m4 = new THREE.Matrix4(), one = new THREE.Vector3(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(); let last = 0;
+r.setAnimationLoop(t => {
+  const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; if (!__vr.presenting) return r.render(scene, camera);
+  scene.updateMatrixWorld(); r.xr.updateCamera(camera); camera.matrixWorld.decompose(pos, quat, one); const list = slots.map((s, i) => s && sample(s, i)).filter(Boolean); __vr.sources = list;
+  slots.forEach(s => { if (!s?.source.hand) return; let n = 0; for (const j of Object.values(s.hand.joints)) if (j.visible) { j.getWorldPosition(v); m4.makeScale(j.jointRadius, j.jointRadius, j.jointRadius).setPosition(v); s.dots.setMatrixAt(n++, m4); } s.dots.count = n; s.dots.instanceMatrix.needsUpdate = true; });
+  for (const it of input.update({ t: now, dt, head: { p: pos.toArray(), q: quat.toArray() }, ctx, sources: list })) { labels.saw(it); log.push({ type: it.type, hand: it.hand, role: it.role, key: it.hit?.key, verb: it.verb, phase: it.phase, add: it.mods.add, near: it.mods.near, count: it.count, via: it.via, x: it.x, y: it.y, on: it.on, steps: it.steps, event: it.event, stroke: it.stroke, why: it.why, travel: it.travel, by: it.by }); }
+  labels.update(dt, { now, ctx, head: { pos, quat }, ...__vr.labelOptions }); r.render(scene, camera); __vr.calls = r.info.render.calls; __vr.triangles = r.info.render.triangles;
+});
+window.enterVR = async () => {
+  const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
+  s.addEventListener('end', () => { __vr.presenting = false; }); s.addEventListener('visibilitychange', () => { raw.push(['session', s.visibilityState]); input.push({ type: 'visibility', state: s.visibilityState, t: performance.now() }); }); await r.xr.setSession(s); __vr.presenting = true;
+};
+__vr.ready = true;
+</script></html>

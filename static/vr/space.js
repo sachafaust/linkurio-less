@@ -1,0 +1,122 @@
+// Where the graph stands: turning, carrying, scaling, and fitting it into the free part of the view between the panels.
+// The wearer never moves, only the graph does. Everything here is a view change, so nothing of it can be undone.
+// The numbers (distance, size, clearance) were set on the headset for comfort. Change them there, not at a desk.
+import * as THREE from 'three';
+import { TILT } from './sim.js';
+
+export const DEG = Math.PI / 180, EYE = 1.5, NEAREST = 0.4;
+const DIST = 1.8, DIST_SCREEN = 2.05, HEIGHT = 0.02, SCALE = [0.3, 3];
+const KEEP = { one: 0.85, two: 0.62, screen: 0.8 }; // how much of its size the graph keeps at least when panels open at one side, at both, or on a flat screen
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * env: { rest() positions the nodes come to rest at, count(), hidden() bytes, radius(i), floors() or null, free() degrees between the
+ * panels, lens() [half width, half height as tangents, radians it looks down], screen() one flat picture, live() panels are shown,
+ * still() Reduce motion }
+ */
+export function createSpace(env) {
+  const place = () => new THREE.Vector3(0, HEIGHT, env.screen() ? -DIST_SCREEN : -DIST);
+  const pose = { yaw: 0, pitch: 0, scale: 1, spin: 0, pos: place(), to: null }; // relative to the head as it was at the start
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3(1, 0, 0), q0 = new THREE.Quaternion(), e0 = new THREE.Euler();
+  let framed = true, size = 0.85;   // framed: the page keeps the graph fitted, until the wearer carries or scales it. size: radius that holds nearly every node
+
+  /** How far the shown nodes reach. Call it when the positions they come to rest at have changed. */
+  function measure() {
+    const p = env.rest(), off = env.hidden(), d = []; for (let i = 0; i < env.count(); i++) if (!off[i]) d.push(Math.hypot(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])); d.sort((a, b) => a - b);
+    size = Math.max(0.1, d[Math.ceil((d.length - 1) * 0.95)] || 0, (d.at(-1) || 0) * 0.9);
+  }
+  const goal = () => ({ yaw: pose.to?.yaw ?? pose.yaw, pitch: pose.to?.pitch ?? pose.pitch, scale: pose.to?.scale ?? pose.scale, pos: (pose.to?.pos ?? pose.pos).clone() });
+  /** Nothing comes nearer than 40 cm or gets behind the head. whole: the ball round the graph keeps out, not only its nodes. */
+  function keepClear(p = pose, whole = false) {
+    p.scale = clamp(p.scale, ...SCALE); const d = p.pos.length(); if (d < 1e-3) { p.pos.set(0, 0, -size * p.scale - NEAREST); return; } let near = d - size * p.scale; if (d > 6) p.pos.multiplyScalar(6 / d); if (near >= NEAREST) return;
+    if (!whole) { // the way to the graph, seen by its nodes
+      const ux = p.pos.x / d, uy = p.pos.y / d, uz = p.pos.z / d, c = Math.cos(p.pitch), s = Math.sin(p.pitch), y = uy * c + uz * s, z = uz * c - uy * s, cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), x = ux * cy - z * sy, z2 = ux * sy + z * cy, at = env.rest(), hid = env.hidden(); let least = 0;
+      for (let i = 0, n = env.count(); i < n; i++) if (!hid[i]) least = Math.min(least, x * at[i * 3] + y * at[i * 3 + 1] + z2 * at[i * 3 + 2]); near = d + least * p.scale;
+    }
+    if (near < NEAREST) p.pos.multiplyScalar((d + NEAREST - near) / d);
+  }
+  const tilt = (p, g) => { const c = Math.cos(g), s = Math.sin(g), y = p.y * c - p.z * s; p.z = p.y * s + p.z * c; p.y = y; return p; };
+  /** The free part of the view as tangents, seen along the middle of the picture: { l, r, b, t, g }. */
+  function room(f = env.free()) {
+    const [W, H, g] = env.lens(), r = { l: -W * 0.94, r: W * 0.94, b: -H * 0.9, t: H * 0.9, g }; if (!env.live()) { r.b = -H * 0.5; return r; }
+    const up = d => Math.tan(clamp(d * DEG + g, -1.2, 1.2));
+    r.l = Math.max(r.l, Math.tan(f.left * DEG) + 0.03); r.r = Math.min(r.r, Math.tan(f.right * DEG) - 0.03); r.b = Math.max(r.b, up(f.bottom) + 0.03); r.t = Math.min(r.t, up(f.top) - 0.015); return r;
+  }
+  const spin = t => q0.setFromEuler(e0.set(t.pitch, t.yaw, 0, 'XYZ'));
+  const turned = (i, t, q, g, out) => tilt(out.fromArray(env.rest(), i * 3).multiplyScalar(t.scale).applyQuaternion(q).add(t.pos), g);
+  /** The size and place at which these nodes, or all that are shown, fill the free part of the view. */
+  function fitPose(yaw, pitch, ids = null, most = 2, R = room(), least = 0) {
+    const far = place().length(), q = spin({ yaw, pitch }), pts = [], off = env.hidden(), rest = env.rest();
+    const put = r => { tilt(v.applyQuaternion(q), R.g); pts.push(v.x, v.y, v.z, r); };
+    for (const i of ids || Array(env.count()).keys()) if (!off[i]) { v.fromArray(rest, i * 3); put(env.radius(i) * 1.2); }
+    if (!ids) for (const f of env.floors() || []) for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { v.set(a * f.rx, f.y, b * f.rz).applyAxisAngle(axis, TILT); put(0); }
+    let front = 0.01; for (let i = 0; i < pts.length; i += 4) front = Math.max(front, pts[i + 2] + pts[i + 3]); const cap = clamp((far - NEAREST - 0.1) / front, 0.3, most), low = clamp(least, 0.3, cap), W = R.r - R.l; // what is nearest to the wearer stays half a metre away
+    let k = Math.min(1, cap), x = (R.l + R.r) / 2 * far, y = (R.t + R.b) / 2 * far;
+    for (let round = 0; round < 24 && pts.length; round++) {
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (let i = 0; i < pts.length; i += 4) { const z = Math.max(0.3, far - pts[i + 2] * k), a = (x + pts[i] * k) / z, b = (y + pts[i + 1] * k) / z, r = pts[i + 3] * k / z; x0 = Math.min(x0, a - r); x1 = Math.max(x1, a + r); y0 = Math.min(y0, b - r - 0.025); y1 = Math.max(y1, b + r + 0.02); }
+      k = clamp(k * Math.min(W / (x1 - x0), (R.t - R.b) / (y1 - y0)) ** 0.8, low, cap); const over = x1 - x0 > W + 0.01 ? R.open || 0 : 0; // too wide: it stays clear of the panel and runs out at the free side
+      x += (over > 0 ? R.l - x0 : over < 0 ? R.r - x1 : ((R.l + R.r) - (x0 + x1)) / 2) * far * 0.9; y += ((R.t + R.b) - (y0 + y1)) / 2 * far * 0.9;
+    }
+    return { yaw, pitch, scale: k, pos: tilt(new THREE.Vector3(x, y, -far), -R.g) };
+  }
+  /** The pose beside the open panels. The graph moves over and keeps nearly the size it has without them. */
+  function beside(yaw, pitch) {
+    const f = env.free(), left = f.left > -40, right = f.right < 40; if (!left && !right) return fitPose(yaw, pitch); const whole = fitPose(yaw, pitch, null, 2, room({ ...f, left: -45, right: 45 }));
+    return fitPose(yaw, pitch, null, 2, { ...room(f), open: left && right ? 0 : left ? 1 : -1 }, whole.scale * (left && right ? KEEP.two : env.screen() ? KEEP.screen : KEEP.one));
+  }
+  /** What these nodes take of the view in pose t, with room for their captions: left, bottom, right, top, and the depth of the last. */
+  function span(ids, t, R, q) {
+    const b = [9, 9, -9, -9, 1]; for (const i of ids) { turned(i, t, q, R.g, v); const z = b[4] = Math.max(0.3, -v.z), a = v.x / z, c = v.y / z; b[0] = Math.min(b[0], a - 0.085); b[1] = Math.min(b[1], c - 0.075); b[2] = Math.max(b[2], a + 0.085); b[3] = Math.max(b[3], c + 0.07); } return b;
+  }
+  function clearOf(ids, t) { // slides the graph until these nodes are clear of the panels
+    const R = room(), b = span(ids, t, R, spin(t)), depth = b[4];
+    const slide = (a, z, lo, hi) => z - a > hi - lo ? (lo + hi - a - z) / 2 : a < lo ? lo - a : z > hi ? hi - z : 0; t.pos.x += slide(b[0], b[2], R.l, R.r) * depth; t.pos.y += slide(b[1], b[3], R.b, R.t) * depth;
+  }
+  function go(t) {
+    if (env.still()) { Object.assign(pose, { yaw: t.yaw, pitch: t.pitch, scale: t.scale, spin: 0, to: null }); pose.pos.copy(t.pos); return; }
+    if (Math.abs(t.yaw - pose.yaw) + Math.abs(t.pitch - pose.pitch) + Math.abs(t.scale - pose.scale) + t.pos.distanceTo(pose.pos) < 1e-3) { pose.to = null; return; } pose.spin = 0; pose.to = t;
+  }
+  /** Moves the graph as little as it takes. ids: nodes that must be easy to see. face: they may not be at the back. */
+  function settle(ids = [], { face = false, refit = framed, pose: t = goal() } = {}) {
+    if (face && ids.length) { v.set(0, 0, 0); for (const i of ids) v.add(w.fromArray(env.rest(), i * 3)); v.divideScalar(ids.length); const a = wrap(Math.atan2(v.x, v.z) + t.yaw), most = 55 * DEG; if (Math.hypot(v.x, v.z) > 0.12 && Math.abs(a) > most) t.yaw -= a - Math.sign(a) * most; }
+    if (refit && framed && env.count()) Object.assign(t, beside(t.yaw, t.pitch)); if (ids.length) clearOf(ids, t); keepClear(t); go(t);
+  }
+  /** Fit: everything, seen from the front. */
+  function fit(animate = true) {
+    framed = true; pose.spin = 0; measure(); const n = env.count() ? fitPose(animate ? pose.yaw - wrap(pose.yaw) : 0, 0) : { yaw: 0, pitch: 0, scale: 1, pos: place() }; keepClear(n); if (animate) go(n); else Object.assign(pose, n, { to: null });
+  }
+  /** Locate: these nodes fill the view, as far as nothing comes too close. */
+  function locate(ids) {
+    const t = fitPose(goal().yaw, goal().pitch, ids, Math.max(1.6, Math.min(goal().scale, 3))), R = room(), q = spin(t); framed = false;
+    for (let k = 0; k < 14; k++) { // what else is near the wearer pushes the graph away, and moving it aside can bring something near
+      keepClear(t); clearOf(ids, t); const [a, b, c, d] = span(ids, t, R, q); if (a >= R.l - 0.01 && c <= R.r + 0.01 && b >= R.b - 0.01 && d <= R.t + 0.01) break; t.scale = Math.max(SCALE[0], t.scale * 0.93);
+    }
+    keepClear(t); go(t);
+  }
+  /** Brings the middle of these nodes to the front, at eye height and about a metre away. */
+  function centre(ids, near = 1) {
+    if (!ids.length) return; const p = new THREE.Vector3(); for (const i of ids) p.add(w.fromArray(env.rest(), i * 3)); p.divideScalar(ids.length);
+    const yaw = Math.hypot(p.x, p.z) < 0.02 ? pose.yaw : pose.yaw + wrap(-Math.atan2(p.x, p.z) - pose.yaw), scale = clamp(Math.max(pose.scale, 1.2), ...SCALE), t = { yaw, pitch: 0, scale, pos: new THREE.Vector3(0, -0.04 - p.y * scale, -(near + Math.hypot(p.x, p.z) * scale)) };
+    keepClear(t); clearOf(ids, t); framed = false; go(t);
+  }
+  function turn(yaw, pitch) { pose.yaw += yaw; pose.pitch = clamp(pose.pitch + pitch, -1.2, 1.2); pose.to = null; keepClear(); }
+  /** Scales about a point of the rig, so what was pointed at stays where it is. Without one, about the middle of the graph. */
+  function zoom(f, about = null, eased = false) {
+    const t = eased ? goal() : pose, s = clamp(t.scale * f, ...SCALE), k = s / t.scale; if (about) t.pos.sub(about).multiplyScalar(k).add(about); t.scale = s; framed = false; keepClear(t); if (eased) go(t); else pose.to = null;
+  }
+  function move(d) { pose.pos.add(d); pose.to = null; framed = false; keepClear(); }
+  /** One frame of easing or of the last of a turn. True while the graph moves. */
+  function step(dt, held) {
+    if (pose.to) {
+      const k = 1 - Math.exp(-dt * 7), g = pose.to; let left = g.pos.distanceTo(pose.pos); pose.pos.lerp(g.pos, k); for (const key of ['yaw', 'pitch', 'scale']) { const d = g[key] - pose[key]; pose[key] += d * k; left = Math.max(left, Math.abs(d)); }
+      if (left < 0.002) { pose.yaw = g.yaw; pose.pitch = g.pitch; pose.scale = g.scale; pose.pos.copy(g.pos); pose.to = null; } return true;
+    }
+    if (Math.abs(pose.spin) > 0.02 && !held && !env.still()) { pose.spin = clamp(pose.spin, -1.5, 1.5); pose.yaw += pose.spin * dt; keepClear(); pose.spin *= Math.exp(-2.5 * dt); return true; } if (!held) pose.spin = 0; return false;
+  }
+  const camera = () => { const g = goal(); return { yaw: g.yaw, pitch: g.pitch, scale: g.scale, pos: g.pos.toArray() }; };
+  return { pose, measure, goal, room, fitPose, settle, fit, locate, centre, turn, zoom, move, step, keepClear, go, camera,
+    /** A stored camera or an earlier goal(). */
+    restore(c, animate = true) { const t = { yaw: c.yaw, pitch: c.pitch, scale: c.scale, pos: Array.isArray(c.pos) ? new THREE.Vector3(...c.pos) : c.pos.clone() }; framed = !!c.framed; keepClear(t); if (animate) go(t); else { Object.assign(pose, t, { spin: 0, to: null }); } },
+    get framed() { return framed; }, set framed(on) { framed = on; }, get size() { return size; } };
+}

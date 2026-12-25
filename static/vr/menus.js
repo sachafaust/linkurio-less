@@ -134,9 +134,10 @@ function node(env, target) {
   if (group) return items;
   const { id } = target, path = S.path;
   return [...items, ...inVr([
+    ...(apiIds.length === 2 ? [item('path-two', 'Find path', 'VectorPolyline', cmd('path.find', { from: apiIds[0], to: apiIds[1] }))] : []),
     path && path.from === id
-      ? item('path', 'End path', 'VectorPolyline', cmd('path.end'))
-      : item('path', 'Path from here', 'VectorPolyline', cmd('path.from', { id })),
+      ? item('path', 'Close path', 'VectorPolyline', cmd('path.end'))
+      : item('path', 'Find path from here', 'VectorPolyline', cmd('path.from', { id })),
     item('focus', 'Focus on neighbors', 'CrosshairsGps', cmd('focus.neighbors', { ids: apiIds })),
     item('hide', 'Hide', 'EyeOff', cmd('hide', { ids: members })),
     item('bring', 'Bring closer', 'Magnify', cmd('bring', { id })),
@@ -191,6 +192,7 @@ function main(env) {
     item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')),
     item('help', 'Keyboard shortcuts & help', 'KeyboardOutline', cmd('help')),
     ...inVr([
+      item('settings', 'Settings…', 'Cog', cmd('dialog', { name: 'settings' })),
       item('hand', 'Handedness', 'SwapHorizontal', cmd('pref', { key: 'mainHand', value: left ? 'right' : 'left' }), { right: left ? 'Left' : 'Right', keep: true }),
       // null follows the source: low for hands, high for controllers.
       item('low', 'Low layout', null, cmd('pref', { key: 'low', value: !prefs.low }), { right: prefs.low == null ? 'Auto' : prefs.low ? 'On' : 'Off', keep: true }),
@@ -291,6 +293,9 @@ export function commandList(env) {
     row('Undo', past?.labels[past.at - 1] ?? null, cmd('undo'), off(past && !past.at, 'Nothing to undo')),
     row('Redo', past?.labels[past.at] ?? null, cmd('redo'), off(past && past.at >= past.labels.length, 'Nothing to redo')),
     ...steps,
+    row('Advanced search', null, cmd('search.advanced')),
+    row('Find path', null, cmd('path.find'), off(real(G, [...sel.nodes]).length > 2, 'Select two nodes')),
+    row('Close path', null, cmd('path.end'), off(!env.S.path, 'No path is open')),
     row('Walk back', null, cmd('walk', { by: -1 })),
     row('Walk forward', null, cmd('walk', { by: 1 })),
   ];

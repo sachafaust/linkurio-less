@@ -75,13 +75,16 @@ test('P-08 the drag thresholds: 2 and 4 degrees for a controller, 4 and 6 for a 
   for (const [kind, target, under, over] of [['controller', node(), 1.8, 2.3], ['controller', empty(), 3.8, 4.3], ['hand', node(), 3.8, 4.3], ['hand', empty(), 5.8, 6.3]]) for (const [deg, n] of [[under, 0], [over, 1]]) {
     const w = world({ kind }); w.r.hit = target; w.run(200); assert.equal(drags([...w.press(w.r), ...w.turnBy(w.r, deg)], 'start').length, n, `${kind} ${target.on} ${deg}`);
   }
-  for (const [kind, m, n] of [['controller', 0.018, 0], ['controller', 0.022, 1], ['hand', 0.028, 0], ['hand', 0.032, 1]]) { const w = world({ kind }); w.r.hit = node(); w.run(200); w.press(w.r); w.r.pos[0] += m; assert.equal(drags(w.frame(), 'start').length, n); }
+  for (const [kind, m, n] of [['controller', 0.018, 0], ['controller', 0.022, 1], ['hand', 0.028, 0], ['hand', 0.032, 1]]) { const w = world({ kind }); w.r.hit = node(); w.run(200); w.press(w.r); w.run(110); w.r.pos[0] += m; assert.equal(drags(w.frame(), 'start').length, n); }
 });
 kinds('P-11 a drag on empty or on a link turns, and moves no node', (kind, main) => {
   for (const target of [empty(), link()]) { const w = world({ kind, main }); w.tool.hit = target; w.run(200); const got = [...w.press(w.tool), ...w.turnBy(w.tool, 12), ...w.release(w.tool)]; assert.deepEqual(names(got), ['turn:start', 'turn:move', 'turn:end']); }
 });
 test('P-11 the Move handle carries the graph with a pinch', () => {
   const w = world({ kind: 'hand' }); w.r.hit = hit('handle', 'handle', { drag: 'move' }); w.run(200); assert.deepEqual(names([...w.press(w.r), ...w.turnBy(w.r, 9), ...w.release(w.r)]), ['carry:start', 'carry:move', 'carry:end']);
+});
+test('P-12 the second grip joins the first although its ray meets a panel', () => {
+  const w = world(); w.grip(w.tool, true); w.run(50); w.off.hit = panel('bar'); const got = [...w.grip(w.off, true), ...w.run(50)]; assert.equal(drags(got, 'start', 'both').length, 1); assert.equal(drags(got, 'start', 'panel').length, 0);
 });
 both('P-12 grip carries at once; both grips become one gesture and fall back to one', main => {
   const w = world({ main }), got = [...w.grip(w.tool, true), ...w.run(50)]; assert.deepEqual(names(got), ['carry:start', 'carry:move']);
@@ -219,8 +222,11 @@ test('3.3 panel drags follow what the spot offers; a disabled slider does not sl
   for (const [drag, verb] of [['scroll', 'scroll'], ['slide', 'slide'], ['move', 'panel']]) { const w = world(); w.r.hit = panel('p', { drag }); w.run(50); assert.equal(drags([...w.press(w.r), ...w.turnBy(w.r, 5)], 'start')[0].verb, verb); }
   const w = world(); w.r.hit = panel('p', { drag: 'slide', off: true }); w.run(50); assert.equal(drags([...w.press(w.r), ...w.turnBy(w.r, 9)]).length, 0); w.release(w.r); w.r.hit = panel('one'); w.run(50); w.press(w.r); w.r.hit = panel('two'); assert.equal(of(w.release(w.r), 'tap').length, 0);
 });
+test('the fingers may still close for 100 ms after a pinch counts: that is no drag', () => {
+  const w = world({ kind: 'hand' }); w.r.hit = node(); w.run(200); w.press(w.r); w.r.pos[0] += 0.04; const got = [...w.run(300), ...w.release(w.r)]; assert.equal(drags(got, 'start').length, 0); assert.equal(of(got, 'tap').length, 1);
+});
 test('P-72 a row: 6 cm toward the wearer pulls it out, along the panel scrolls', () => {
-  for (const kind of ['hand', 'controller']) for (const [axis, verb] of [[2, 'row'], [0, 'scroll']]) { const w = world({ kind }); w.r.pos = [0, 1.6, -0.5]; w.r.hit = panel('r1', { drag: 'row' }); w.run(200); const got = w.press(w.r); for (let i = 0; i < 8; i++) { w.r.pos[axis] += 0.01; got.push(...w.frame()); } assert.equal(drags(got, 'start')[0].verb, verb); }
+  for (const kind of ['hand', 'controller']) for (const [axis, verb] of [[2, 'row'], [0, 'scroll']]) { const w = world({ kind }); w.r.pos = [0, 1.6, -0.5]; w.r.hit = panel('r1', { drag: 'row' }); w.run(200); const got = w.press(w.r); w.run(110); for (let i = 0; i < 8; i++) { w.r.pos[axis] += 0.01; got.push(...w.frame()); } assert.equal(drags(got, 'start')[0].verb, verb); }
 });
 kinds('P-20 P-129 a held panel control repeats after 400 ms, every 90 ms, and the tap says how often', (kind, main) => {
   const w = world({ kind, main }); w.tool.hit = panel('back', { panel: 'keyboard' }); w.run(200); const got = [...w.press(w.tool), ...w.run(380)]; assert.equal(of(got, 'repeat').length, 0); got.push(...w.run(400)); const n = of(got, 'repeat').length; assert.ok(n >= 3 && n <= 5, String(n)); assert.equal(of(w.release(w.tool), 'tap')[0].repeated, n);

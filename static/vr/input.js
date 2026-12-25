@@ -5,8 +5,8 @@
 export const TUNE = {
   nodeConeDeg: { controller: 1.5, hand: 2.5, mouse: 0.6 }, linkConeDeg: { controller: 0.9, hand: 1.5, mouse: 0.45 }, badgeConeDeg: 1.25,
   hoverMs: 80, dwellMs: 400, doubleMs: 450, latchMs: { controller: 0, hand: 100, mouse: 0 },
-  dragNodeDeg: { controller: 2, hand: 4, mouse: 0.5 }, dragEmptyDeg: { controller: 4, hand: 6, mouse: 0.5 }, dragPanelDeg: { controller: 3, hand: 6, mouse: 0.5 },
-  dragM: { controller: 0.02, hand: 0.03, mouse: Infinity }, rowPullM: 0.06,
+  dragNodeDeg: { controller: 2, hand: 4, mouse: 0.5 }, dragEmptyDeg: { controller: 4, hand: 6, mouse: 0.5 }, dragLoopDeg: { controller: 1.2, hand: 2.5, mouse: 0.5 }, dragPanelDeg: { controller: 3, hand: 6, mouse: 0.5 },
+  pinchSettleMs: 100, dragM: { controller: 0.02, hand: 0.03, mouse: Infinity }, rowPullM: 0.06,
   peekOn: 0.10, peekOff: 0.05, peekLockDeg: 1,
   faceTapMs: 500, historyMs: 400, commandsMs: 500, historyStepM: 0.04, historySlackM: 0.005,
   holdMs: 600, holdShowMs: 250, holdM: 0.015, holdDeg: 2, menuRunDeg: 3,
@@ -265,6 +265,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     if (p.polled && isDown(s) === false) return onEnd(s, now, true);
     if (p.g) { if (p.g.srcs[0] === s && p.g.srcs.every(o => o.lostAt === null && o.press?.up == null) && p.g.since !== now) emitDrag(p.g, 'move'); return; }
     if (p.open || p.outside) return;
+    if (s.kind === 'hand' && now - p.t0 < T.pinchSettleMs) p.at0 = spot(s); // the fingers still close after the pinch counts, and the point between them moves
     const k = s.kind, turn = p.via === 'near' ? 0 : angle(p.ray0.d, s.ray.d) / RAD, move = sub(spot(s), p.at0), dist = len(move), age = now - p.t0;
     if (p.hold === 'wait' || p.hold === 'fill') {
       if (turn >= T.holdDeg || dist >= T.holdM) dropHold(s);
@@ -274,7 +275,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     if (p.spent) return;
     const r = acts(s, 'drag', context(s, p.hit, p.mods));
     if (r) {
-      const deg = p.hit.on === 'panel' ? T.dragPanelDeg : p.hit.on === 'empty' || p.hit.on === 'link' ? T.dragEmptyDeg : T.dragNodeDeg, limit = T.dragM[k];
+      const deg = p.hit.on === 'panel' ? T.dragPanelDeg : r.act === 'stroke' ? T.dragLoopDeg : p.hit.on === 'empty' || p.hit.on === 'link' ? T.dragEmptyDeg : T.dragNodeDeg, limit = T.dragM[k];
       if (r.act === 'row') { // toward the wearer pulls the row out, along the panel scrolls
         const to = sub(head.p, p.at0), pull = dot(move, to) / (len(to) || 1), along = Math.sqrt(Math.max(0, dist * dist - pull * pull));
         if (pull >= T.rowPullM) return startDrag(s, r); if (turn > deg[k] || along > limit) return startDrag(s, { act: 'scroll' });
@@ -286,7 +287,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   // ---------- grip ---------------------------------------------------------------------
   function startGrip(s) {
     if (s.lostAt !== null || history) return; const hit = s.hit, r = acts(s, 'grip', context(s, hit)); if (!r) return;
-    const other = r.act === 'carry' && [...srcs.values()].find(o => o !== s && o.gripG?.verb === 'carry' && o.lostAt === null);
+    const other = (r.act === 'carry' || r.act === 'panel') && [...srcs.values()].find(o => o !== s && o.gripG?.verb === 'carry' && o.lostAt === null); // with the graph in one hand, the other takes hold of it too, whatever its ray meets
     if (other) { stop(other.gripG, 'cancel', 'second'); begin('both', 'grip', [other, s], { hit }); } else if (r.act !== 'carry' || !editingBothBusy()) begin(r.act, 'grip', [s], { hit });
   }
   const editingBothBusy = () => [...gestures].some(g => g.verb === 'both');
