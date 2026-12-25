@@ -181,6 +181,17 @@ function separate(p, n, need, { iters = 80, after = null, weight = null, reach =
     if (worst < 0.01) break;
   }
 }
+/** Moves nodes aside, only across the view, until few of those near each other in depth hide one another from the front. */
+function unveil(p, g, { iters = 60, clear = 2.2 } = {}) { // 2.2: the view draws a node up to 1.9 times as large
+  const { n } = g, r = g.radius, deep = n > MANY ? 0.4 : 3, reach = Math.max(deep, reachOf(g));
+  for (let it = 0; it < iters; it++) {
+    let moved = 0; const part = (i, j) => {
+      const min = (r[i] + r[j]) * clear, dx = p[i * 3] - p[j * 3], dy = p[i * 3 + 1] - p[j * 3 + 1]; if (Math.abs(dx) >= min || Math.abs(dy) >= min || Math.abs(p[i * 3 + 2] - p[j * 3 + 2]) > deep) return; let d = Math.hypot(dx, dy); if (d >= min) return;
+      const a = GOLDEN * (i * 7 + j), ux = d > 1e-5 ? dx / d : Math.cos(a), uy = d > 1e-5 ? dy / d : Math.sin(a), f = (min - d) * 0.4; p[i * 3] += ux * f; p[i * 3 + 1] += uy * f; p[j * 3] -= ux * f; p[j * 3 + 1] -= uy * f; moved++;
+    };
+    if (n > MANY) near(p, n, reach, part); else for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) part(i, j); if (!moved) break;
+  }
+}
 const needOf = g => (i, j) => g.radius[i] + g.radius[j] + GAP;
 const reachOf = g => { let r = 0; for (const x of g.radius) if (x > r) r = x; return 2 * r + GAP; };
 
@@ -207,13 +218,13 @@ function force(g, root, tick = null) {
   fanLeaves(g, p, root, hub);
   return p;
 }
-// Leaves of a node spread over the half sphere that faces away from the graph.
+// Leaves of a node spread over the half sphere that faces away from the graph. A node that is the whole graph with its leaves has no such side.
 function fanLeaves(g, p, root, hub) {
   for (let i = 0; i < g.n; i++) {
     if (hub[i]) continue; const leaves = g.adj[i].filter(j => g.deg[j] === 1); if (leaves.length < 2) continue;
     const d = [0, 1, 2].map(q => { let s = 0, k = 0; for (const j of g.adj[i]) if (g.deg[j] > 1) { s += p[j * 3 + q]; k++; } return p[i * 3 + q] - (k ? s / k : p[root * 3 + q]); });
-    const l = Math.hypot(...d) || 1, axis = d.map(x => x / l), R = Math.max(0.95, 0.5 * Math.sqrt(leaves.length));
-    cap(axis, Math.min(1.35, 0.45 + 0.16 * leaves.length), leaves.length).forEach((u, r) => { for (let q = 0; q < 3; q++) p[leaves[r] * 3 + q] = p[i * 3 + q] + u[q] * R; });
+    const l = Math.hypot(...d), R = Math.max(0.95, 0.5 * Math.sqrt(leaves.length));
+    (l > 1e-6 ? cap(d.map(x => x / l), Math.min(1.35, 0.45 + 0.16 * leaves.length), leaves.length) : leaves.map((_, r) => fib(r, leaves.length))).forEach((u, r) => { for (let q = 0; q < 3; q++) p[leaves[r] * 3 + q] = p[i * 3 + q] + u[q] * R; });
   }
 }
 // m directions evenly over the cap of half angle t around axis, middle first.
@@ -416,6 +427,7 @@ function solve(job, from, onStep) {
     if (!made.floors) { centre(p, n); pullIn(p, n, wide); }
     k *= fit(p, n, wide);
   }
+  if (job.name === 'force') for (let round = 0; round < 3; round++) { unveil(p, g); separate(p, n, need, { iters: 40, reach }); centre(p, n); fit(p, n, wide); if (round === 2) separate(p, n, need, { iters: 60, reach }); }
   if (made.floors) rotateX(p, TILT); // lean the stack toward the wearer
   if (fixed) hold(g, p, from, fixed, true);
   return p;
@@ -464,10 +476,10 @@ function placeNew(job, old, fresh, frozen, pinned) {
   return p;
 }
 
-/** Brings pos a step closer to to, for streamed positions. Returns true while there is some way left. */
+/** Brings pos a step closer to to, for streamed positions. Returns true while there is some way left. A place that is no number is replaced at once. */
 export function chase(pos, to, dt, rate = 9) {
   const k = 1 - Math.exp(-dt * rate); let far = 0;
-  for (let i = 0; i < to.length; i++) { const d = to[i] - pos[i]; if (d > far) far = d; else if (-d > far) far = -d; pos[i] = d < 2e-4 && d > -2e-4 ? to[i] : pos[i] + d * k; }
+  for (let i = 0; i < to.length; i++) { const d = to[i] - pos[i]; if (d !== d) { if (to[i] === to[i]) pos[i] = to[i]; continue; } if (d > far) far = d; else if (-d > far) far = -d; pos[i] = d < 2e-4 && d > -2e-4 ? to[i] : pos[i] + d * k; }
   return far > 2e-4;
 }
 

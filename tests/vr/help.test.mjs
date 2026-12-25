@@ -90,6 +90,6 @@ test('P-113: the status table leaves secrets out', () => {
 test('P-113: the redaction rule is the one of app.js', () => { const rule = s => [...s.matchAll(/\.replace\((\/.+?\/gi), '([^']+)'\)/g)].map(m => [m[1], m[2]]), a = rule(text('static/app.js').match(/function redactSecrets[\s\S]*?\n}/)[0]), b = rule(text('static/vr/help.js')); assert.equal(a.length, 6); assert.deepEqual(b, a); });
 test('P-113: the panel has the text of 2D, both pictures, the main hand and the switches', () => {
   const c = H.helpContent({ kind: 'hand', prefs: { mainHand: 'left', sound: false, coached: true }, status: { ok: 1 } }); assert.ok(text('static/app.js').includes(H.ABOUT)); assert.equal(c.open, 'hand'); assert.equal(c.shortcuts.length, 21); assert.equal(c.mapOf('controller').length, 2); assert.equal(c.mapOf('hand').length, 1);
-  assert.equal(c.hand.options.find(o => o.on).id, 'left'); assert.deepEqual(c.switches.map(s => [s.id, s.on]), [['mirror', false], ['single', false], ['sound', false], ['haptics', true], ['reduceMotion', false]]); assert.equal(c.actions[0].label, 'Repeat the eight steps');
+  assert.equal(c.hand.options.find(o => o.on).id, 'left'); assert.deepEqual(c.switches.map(s => [s.id, s.on]), [['mirror', false], ['single', false], ['sound', false], ['haptics', true], ['reduceMotion', false]]); assert.equal(c.actions[0].label, 'Repeat the lesson');
   const known = text('static/vr/store.js'); for (const s of c.switches) assert.match(known, new RegExp(`\\b${s.id}: `)); assert.equal(H.helpContent({ kind: 'mouse' }).open, 'controller');
 });

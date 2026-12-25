@@ -452,7 +452,7 @@ export function derive(doc, { look, hideGrey = false } = {}) {
 
   let shownNodes = 0; for (let i = 0; i < n; i++) if (!hidden[i]) shownNodes++;
   const c = counts(doc);
-  return { doc, nodes, index, curves, curveIndex, curveOf, pairs, adj, groups, groupOf, pos, hidden, grey: greyed, curveHidden, curveGrey, pinned, badge,
+  return { doc, dull: dull.nodes, hideGrey, nodes, index, curves, curveIndex, curveOf, pairs, adj, groups, groupOf, pos, hidden, grey: greyed, curveHidden, curveGrey, pinned, badge,
     counts: { nodes: c.nodes, edges: c.edges, shownNodes, shownCurves, greyNodes: dull.nodes.size, greyEdges: dull.edges.length } };
 }
 

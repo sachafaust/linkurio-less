@@ -213,6 +213,18 @@ def suite(pg):
         return r
     check("P-39 badges, and pickBadge on the hovered and the selected only", badges)
 
+    def digits():
+        # The drawn badge itself, compared pixel by pixel: over 999 every number looks the same, below that each its own.
+        r = js("""() => { const { view, G, camera, THREE } = X, i = G.index.get('role'), gl = document.querySelector('#c').getContext('webgl2'); view.labelBudget(0); const w = view.badgePoint(i); camera.position.set(w.x, w.y, w.z + 0.16); camera.rotation.set(0, 0, 0); camera.updateMatrixWorld();
+          const S = 220, shot = v => { const badge = Float32Array.from(G.badge); badge[i] = v; view.setState({ badge }); X.frames(30); X.pixel(w); const b = new Uint8Array(S * S * 4), c = gl.canvas; gl.readPixels((c.width - S) / 2, (c.height - S) / 2, S, S, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+          const off = (a, b) => { let k = 0; for (let q = 0; q < a.length; q += 4) if (Math.abs(a[q] - b[q]) + Math.abs(a[q + 1] - b[q + 1]) + Math.abs(a[q + 2] - b[q + 2]) > 60) k++; return k; };
+          const p = Object.fromEntries([7, 12, 13, 999, 1000, 1200, 54321, 0].map(v => [v, shot(v)])); return { same: [off(p[1000], p[1200]), off(p[1200], p[54321])], other: [off(p[12], p[13]), off(p[7], p[12]), off(p[999], p[1000]), off(p[0], p[7])] }; }""")
+        shot("badge")
+        js("() => { X.camera.position.set(0, 1.5, 0); X.camera.rotation.set(0, 0, 0); X.mark(); X.frames(30); }")
+        expect(max(r["same"]) <= 12 and min(r["other"]) > 60, r)
+        return r
+    check("P-39 the badge as it is drawn: 7, 12, 999 and 999+", digits)
+
     def states():
         js(SPECIAL)
         r = js("""() => { const { view, G, Q, D } = X, at = id => G.index.get(id), body = id => X.pixel(X.nodeAt(at(id)).add(new X.THREE.Vector3(-0.016, -0.012, 0)), 5), out = {}; view.labelBudget(0); X.frames(60); const ids = ['account', 'role', 'bucket', 'self', 'grey'], plain = ids.map(body);

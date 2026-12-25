@@ -228,7 +228,7 @@ export function menu(kind, env, target) {
 
 // The answer of /api/neighbors as rows. ops.expandBranch picks the branch for a count over the limit.
 export function expandItems(ids, summary, env) {
-  const all = right => item('all', 'All neighbors', null, cmd('expand.branch', { ids }), right == null ? {} : { right });
+  const all = right => item('all', 'All neighbors', null, cmd('expand.branch', { ids }), right == null ? {} : { right, ...off(right === '0', 'All neighbors are already displayed') });
   if (!summary) return settle(env, [all()]);
   return settle(env, [
     all(String(summary.total)),

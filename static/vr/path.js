@@ -73,3 +73,18 @@ export function straighten(at, route, pos, { yaw = 0, gap = 0.3, most = 1.8 } = 
   for (const id of had) for (const w of at.get(id)?.keys() || []) { if (on.has(w) || out.has(w) || !pos.has(w) || at.get(w).size > 1) continue; const p = pos.get(w), was = pos.get(id), to = out.get(id); out.set(w, p.map((v, i) => v - was[i] + to[i])); }
   return out;
 }
+
+/**
+ * Places for the nodes of a route at which their names do not cover each other, seen by someone who looks along yaw. at: [x, y, z][] in the
+ * order of the route. Each moves as little as it takes, and only across the view. Only the picture changes, not the document.
+ */
+export function apart(at, { yaw = 0, wide = 0.3, high = 0.17 } = {}) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), a0 = at.map(p => p[0] * c + p[2] * s), b0 = at.map(p => p[1]), a = [...a0], b = [...b0], next = at.length < 5 ? 2.1 : at.length < 6 ? 1.75 : 1.45; // room for the name of the relationship between two that follow each other
+  for (let round = 0; round < 200; round++) {
+    let moved = 0; for (let i = 0; i < at.length; i++) for (let j = i + 1; j < at.length; j++) {
+      const k = j === i + 1 ? next : 1, W = wide * k, H = high * k; let x = (a[j] - a[i]) / W, y = (b[j] - b[i]) / H, q = Math.hypot(x, y); if (q >= 0.999) continue; if (q < 1e-3) { x = 1; y = 0.3 * (j - i); q = Math.hypot(x, y) * 1e3; }
+      const by = (1 - Math.min(q, 1)) / 2 / (Math.hypot(x, y) || 1); a[i] -= x * by * W; a[j] += x * by * W; b[i] -= y * by * H; b[j] += y * by * H; moved++;
+    } if (!moved) break;
+  }
+  return at.map((p, i) => { const d = a[i] - a0[i]; return [p[0] + d * c, p[1] + b[i] - b0[i], p[2] + d * s]; });
+}

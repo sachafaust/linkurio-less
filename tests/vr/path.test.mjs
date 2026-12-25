@@ -1,7 +1,7 @@
 // node --test tests/vr/path.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_ROUTES, findRoutes, hubsOf, links, routeQuery, stepsOf, straighten } from '../../static/vr/path.js';
+import { apart, MAX_ROUTES, findRoutes, hubsOf, links, routeQuery, stepsOf, straighten } from '../../static/vr/path.js';
 
 let n = 0; const E = (source, target, type = 'KNOWS') => ({ id: 'e' + n++, source, target, type, props: {} }), few = () => 3, run = (es, a, b, o, deg = few) => findRoutes(links(es), deg, a, b, o);
 
@@ -37,4 +37,13 @@ test('the query reads, is bounded, and takes no other ids', () => {
 test('straighten: a level line, evenly spaced, leaves come along, others stay', () => {
   const es = [E('a', 'b'), E('b', 'c'), E('b', 'leaf'), E('a', 'x'), E('c', 'x')], pos = new Map([['a', [0, 0, 0]], ['b', [1, 3, 0]], ['c', [2, 0, 0]], ['leaf', [1, 4, 0]], ['x', [1, -1, 0]]]), to = straighten(links(es), ['a', 'b', 'c'], pos);
   assert.deepEqual([...to.keys()].sort(), ['a', 'b', 'c', 'leaf']); const [a, b, c] = ['a', 'b', 'c'].map(k => to.get(k)); assert.ok(Math.abs(a[1] - c[1]) < 1e-9 && Math.abs(b[0] - a[0] - 0.3) < 1e-9 && Math.abs(c[0] - b[0] - 0.3) < 1e-9); assert.ok(Math.abs(to.get('leaf')[1] - b[1] - 1) < 1e-9);
+});
+
+test('apart: every pair can be read, nothing moves in depth or without need, whatever way the wearer looks', () => {
+  const far = [[0, 0, 0], [1, 0, 0], [2, 0.5, 0]]; assert.deepEqual(apart(far), far);
+  for (const yaw of [0, 1.1]) for (const n of [2, 3, 5, 7]) {
+    const at = Array.from({ length: n }, (_, i) => [Math.sin(i * 7) * 0.05, Math.cos(i * 5) * 0.05, i * 0.01]), to = apart(at, { yaw }), c = Math.cos(yaw), s = Math.sin(yaw), side = p => p[0] * c + p[2] * s, deep = p => p[2] * c - p[0] * s;
+    for (let i = 0; i < n; i++) { assert.ok(Math.abs(deep(at[i]) - deep(to[i])) < 1e-9); for (let j = i + 1; j < n; j++) assert.ok(Math.hypot((side(to[i]) - side(to[j])) / 0.3, (to[i][1] - to[j][1]) / 0.17) > 0.95, `${n} ${i} ${j}`); }
+  }
+  assert.ok(apart([[1, 1, 1], [1, 1, 1], [1, 1, 1]]).flat().every(Number.isFinite));
 });

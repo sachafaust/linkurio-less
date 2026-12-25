@@ -82,6 +82,6 @@ test('P-29 a hidden node gives no neighbours, no light and no path', () => {
   const p = S.masks(G, { path: ['a', 'nowhere', 'c', 'd'] }); assert.equal(litC(G, p.pathCurves), '3'); assert.equal(litC(G, S.masks(G, { path: ['a', 'b', 'c'] }).pathCurves), '');
 });
 test('P-31 P-34 all, add all and invert take hubs too; leaf and isolated do not', () => {
-  const doc = D.addHubs(chain(), 'a', [['C', 'T', 7]]).doc, G = D.derive(doc), hub = [...doc.hubs.keys()][0]; assert.ok(S.all(G).nodes.has(hub)); assert.ok(S.addAll(G, S.EMPTY).nodes.has(hub));
+  const doc = D.addHubs(chain(), 'a', [['C', 'T', 7]]).doc, G = D.derive(doc), hub = [...doc.hubs.keys()][0]; assert.ok(S.all(G).nodes.has(hub)); assert.equal(S.facts(G).all, S.all(G).nodes.size - 1); /* as in 2D: the number is that of the real nodes */ assert.ok(S.addAll(G, S.EMPTY).nodes.has(hub));
   assert.ok(S.invert(G, S.only({ nodes: ['a'] })).nodes.has(hub)); assert.equal(S.invert(G, S.only({ nodes: ['a'] })).nodes.size, 5); assert.ok(!S.leaf(G).nodes.has(hub)); assert.ok(!S.isolated(G).nodes.has(hub));
 });

@@ -174,8 +174,8 @@ const selection = {
     'inspect.pulse'({ ids }, a) { a.view.pulse(a.indexes(ids)); },
     'inspect.retry'({ id }, a) { const done = a.ops.retryProps(id); a.touch(); return done.then(a.touch); },
     'inspect.jump'({ key }, a) { const p = a.ui.panel('selection'), y = p?.state.marks.get(key); if (y === undefined) return false; p.scrollBy(y * U - p.window.scroll); a.touch(); },
-    /** The rows of Expand beside the button: "Counting…" first, then all neighbours and each category. */
-    'inspect.expand'({ ids, item }, a, ctx) { a.ui.openMenu({ items: [item], at: ctx.at }); const p = a.ui.panel('menu'); a.ui.handle({ type: 'tap', hit: { on: 'panel', panel: 'menu', control: item.id, dist: 0 }, src: ctx.src, kind: ctx.kind, count: 1 }); return !!p; },
+    /** The rows of Expand, straight from the button: "Counting…" first, then all neighbours and each category. */
+    'inspect.expand'({ load }, a, ctx) { a.ui.openMenu({ load, title: 'Expand', at: ctx.at }); return true; },
     /** A web page needs the browser: the link is kept and the session ends, so that it stands on the page outside. */
     async 'inspect.leave'({ url, label }, a) { const r = a.store.addLink(url, label); if (!r.ok) return a.refuse(r.message); if (a.data.kind === 'mouse') { const w = window.open(url, '_blank', 'noopener'); if (!w) a.say('The link is on the list at the right.'); return true; } return a.run({ cmd: 'exit' }); },
   },
@@ -183,7 +183,7 @@ const selection = {
     const it = subject(m); if (!it) return; const s = l.state; if (s.seen !== it.key) { s.seen = it.key; s.allChips = false; s.full.clear(); s.shut.clear(); }
     const side = 3.6, x = l.x + l.w - side + 0.9; l.box(x - 0.35, 1.2, 0.05, l.ph - 2.4, { r: 0, fill: l.C.line }); let y = 0.9;
     for (const i of m.strip) {
-      const act = i.id === 'expand' ? cmd('inspect.expand', { ids: i.sub?.ids, item: { ...i, type: 'item', disabled: false } }) : Array.isArray(i.sub) ? () => ({ menu: i.sub }) : i.run;
+      const act = i.id === 'expand' ? cmd('inspect.expand', { load: i.sub }) : Array.isArray(i.sub) ? () => ({ menu: i.sub }) : i.run;
       l.iconKey({ id: i.id, icon: i.icon, tip: i.label, off: offOf(i), do: act, size: 2 }, x, y, 3.3); y += 3.3; if (i.id === 'close') { l.box(x + 0.4, y + 0.25, 2.5, 0.05, { r: 0, fill: l.C.line }); y += 0.5; }
     }
     l.within(l.x, l.w - side, () => VIEWS[it.kind](l, m, it)); l.zone('title', 0, 0, l.pw - side - 1, 3.6, { move: true });

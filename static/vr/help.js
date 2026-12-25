@@ -222,7 +222,7 @@ export function createCoach({ done = false, onEnd = () => {} } = {}) {
     view({ kind = 'controller', main = 'right' } = {}) {
       if (at < 0) return null; const s = STEPS[at], c = { kind, main, tap: hands(kind) ? 'Pinch' : kind === 'mouse' ? 'Click' : 'Tap the trigger on', key: (r, l) => main === 'right' ? r : l }, call = s.control(c);
       const button = (id, label, disabled = false) => ({ id, label, disabled, run: { cmd: 'help.coach', args: { do: id } } });
-      return { step: at + 1, of: STEPS.length, id: s.id, title: s.title, text: s.text(c), call: call ? { control: call, hand: s.id === 'undo' ? other(main) : main } : null, praise: told ? `Done: ${told}` : null, finished: STEPS.map(x => finished.has(x.id)), buttons: [button('back', 'Back', at === 0), button('skip', at === STEPS.length - 1 ? 'Finish' : 'Skip this step'), button('stop', 'Close')] };
+      return { step: at + 1, of: STEPS.length, id: s.id, title: s.title, text: s.text(c), call: call ? { control: call, hand: s.id === 'undo' ? other(main) : main } : null, praise: told ? `Done: ${told}` : null, finished: STEPS.map(x => finished.has(x.id)), buttons: [button('back', 'Back', at === 0), button('skip', at === STEPS.length - 1 ? 'Finish' : 'Skip'), button('stop', 'Close')] };
     },
     /** Handles { cmd: 'help.coach', args: { do } }. */
     run(what) { ({ start: () => this.start(), back: () => this.back(), skip: () => this.skip(), stop: () => this.stop() })[what]?.(); },
@@ -320,46 +320,41 @@ export function helpContent({ kind = 'controller', prefs = {}, status = null } =
   const flip = (id, label, value) => ({ id, label, on: !!value, run: { cmd: 'pref', args: { key: id } } });
   return {
     title: 'Help', about: ABOUT,
-    tabs: [{ id: 'shortcuts', label: 'Keyboard shortcuts' }, { id: 'controller', label: 'Controllers' }, { id: 'hand', label: 'Hands' }, { id: 'connection', label: 'Connection' }], open: kind === 'hand' ? 'hand' : 'controller',
-    shortcuts: shortcutRows(main), map: maps.get(key), mapOf: k => { const id = `${k}|${main}`; if (!maps.has(id)) maps.set(id, inputMap(k, main)); return maps.get(id); },
+    tabs: [{ id: 'shortcuts', label: 'Shortcuts' }, { id: 'controller', label: 'Controllers' }, { id: 'hand', label: 'Hands' }, { id: 'connection', label: 'Connection' }], open: kind === 'hand' ? 'hand' : 'controller',
+    shortcuts: shortcutRows(main), moves: HAND_MOVES(main), map: maps.get(key), mapOf: k => { const id = `${k}|${main}`; if (!maps.has(id)) maps.set(id, inputMap(k, main)); return maps.get(id); },
     hand: { label: 'Main hand', value: main, options: ['left', 'right'].map(h => ({ id: h, label: cap1(h), on: h === main, run: { cmd: 'pref', args: { key: 'mainHand', value: h } } })) },
     switches: [flip('mirror', 'Mirror the panels', prefs.mirror), flip('single', 'Use one controller', prefs.single), flip('sound', 'Sound', prefs.sound !== false), flip('haptics', 'Haptics', prefs.haptics !== false), flip('reduceMotion', 'Reduce motion', prefs.reduceMotion)],
-    actions: [{ id: 'coach', label: prefs.coached ? 'Repeat the eight steps' : 'Learn it in eight steps', run: { cmd: 'help.coach', args: { do: 'start' } } }],
+    actions: [{ id: 'coach', label: prefs.coached ? 'Repeat the lesson' : 'Learn in 8 steps', run: { cmd: 'help.coach', args: { do: 'start' } } }],
     status: statusRows(status),
   };
 }
 
+/** Moves that take more than one press: hands only, after the table of single gestures. */
+export const HAND_MOVES = main => [
+  ['Turn', `Pinch empty space with either hand and move it sideways.`],
+  ['Zoom and turn', 'Pinch empty space with both hands. Move them apart, together, or around each other.'],
+  ['Carry', 'Pinch the bar below the graph and move it.'],
+  ['Select several', `Hold a pinch on empty space with the ${other(main)} hand and pinch nodes with the ${main} one. Or press Add below the graph.`],
+  ['Draw a loop', 'Press Lasso or Edge lasso below the graph, then pinch and draw.'],
+  ['Look closer', 'Rest the ray on a node or a relationship for a moment.'],
+  ['Press and scroll', 'Point at a button and pinch. Pinch a list and move to scroll it.'],
+  ['Type', 'The keyboard and the search come close to your hands: press the keys with a fingertip, or point and pinch.'],
+  ['Close, Undo, Redo', 'They are buttons below the graph.'],
+];
+
 /**
- * The picture of both controllers, or of a hand, for the Help panel: outlines, the controls, lines and their words.
- * g: a 2D context. box: { x, y, w, h } in pixels. map: from inputMap(). C: { text, muted, line, card, teal, cream }.
+ * The picture of one controller, or of a hand that pinches, for the Help panel. The letters on it are those of the list beside it.
+ * g: a 2D context. box: { x, y, w, h } in pixels. m: one entry of inputMap(). C: { teal }.
  */
-export function drawInputMap(g, box, map, C, size = 40) {
-  const { x, y, w, h } = box, both = map.length > 1, part = w / map.length; g.save(); g.textBaseline = 'middle';
-  const clip = (s, max) => { if (g.measureText(s).width <= max) return s; let t = s; while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t.trimEnd() + '…'; };
-  const wrap = (s, max, n) => { const out = []; let line = ''; for (const word of s.split(' ')) { const next = line ? line + ' ' + word : word; if (line && g.measureText(next).width > max) { out.push(line); line = word; } else line = next; } out.push(line); return out.length > n ? [...out.slice(0, n - 1), clip(out.slice(n - 1).join(' '), max)] : out.map(s => clip(s, max)); };
-  [...map].sort((p, q) => (p.hand === 'left' ? 0 : 1) - (q.hand === 'left' ? 0 : 1)).forEach((m, k) => {
-    const bare = m.controls.some(c => HAND.includes(c.control)), left = x + k * part, out = m.hand === 'left' ? 1 : -1, r = Math.min(part * 0.15, h * 0.15), cx = left + part / 2 + (both ? -out : 0) * (part / 2 - r * 1.5), cy = y + h * 0.42, spot = {};
-    g.lineWidth = Math.max(2, size / 12); g.strokeStyle = C.line; g.fillStyle = C.card; g.lineJoin = 'round';
-    if (bare) hand(g, cx - (both ? 0 : part * 0.33), cy, r * 1.35, m.hand === 'left' ? -1 : 1, C, spot);
-    else {
-      g.beginPath(); g.ellipse(cx, cy - r * 0.35, r * 1.18, r * 1.3, 0, 0, 7); g.stroke();
-      g.beginPath(); g.roundRect(cx - r * 0.42, cy + r * 0.3, r * 0.84, r * 2.1, r * 0.4); g.fill(); g.stroke(); g.beginPath(); g.arc(cx, cy, r * 0.82, 0, 7); g.fill(); g.stroke();
-      const dot = (id, dx, dy, s) => { spot[id] = [cx + dx * r * out, cy + dy * r]; g.beginPath(); g.arc(...spot[id], r * s, 0, 7); g.fillStyle = C.cream; g.fill(); }; // out: the side the thumb buttons are on, as seen by the wearer
-      dot('stick', -0.36, -0.2, 0.25); spot.stickClick = spot.stick; dot('secondary', 0.42, -0.3, 0.16); dot('primary', 0.2, 0.28, 0.16); dot('trigger', 0.1, -0.98, 0.17); dot('grip', 0.42, 0.95, 0.15);
-    }
-    const order = bare ? HAND : ['trigger', 'stick', 'stickClick', 'secondary', 'primary', 'grip'], rows = order.map(id => m.controls.find(c => c.control === id)).filter(Boolean), step = h / rows.length;
-    const tx = bare ? cx - (both ? 0 : part * 0.33) + r * 2.6 : out > 0 ? cx + r * 1.7 : left + size * 0.3, tw = bare ? left + part - tx : part - r * 3.3;
-    rows.forEach((c, i) => {
-      const ty = y + step * (i + 0.5), from = spot[c.control], edge = out > 0 || bare ? tx - size * 0.3 : tx + tw + size * 0.3; g.strokeStyle = C.teal; g.lineWidth = Math.max(1.5, size / 16);
-      if (from) { g.beginPath(); g.moveTo(...from); g.lineTo(edge + (from[0] - edge) * 0.12, ty); g.lineTo(edge, ty); g.stroke(); }
-      const text = c.does.map(d => (d.on ? `${d.on}: ${d.label[0].toLowerCase() + d.label.slice(1)}` : d.label)).join('. ') + (c.held ? '. ' + c.held : ''); g.textAlign = 'left';
-      const lines = []; g.font = `400 ${Math.round(size * 0.86)}px ${FONT}`; lines.push(...wrap(text, tw, Math.max(1, Math.floor(step / size / 1.15) - 1)));
-      let ly = ty - (lines.length * size * 1.08) / 2; g.font = `600 ${size}px ${FONT}`; g.fillStyle = C.text; g.fillText(c.name, tx, ly); g.font = `400 ${Math.round(size * 0.86)}px ${FONT}`; g.fillStyle = C.muted; for (const s of lines) { ly += size * 1.08; g.fillText(s, tx, ly); }
-    });
-  });
-  g.restore();
+export function drawInputMap(g, box, m, C) {
+  const { x, y, w, h } = box, bare = m.controls.some(c => HAND.includes(c.control)), out = m.hand === 'left' ? 1 : -1, r = Math.min(w * 0.2, h * 0.2), cx = x + w / 2, cy = y + h * 0.42; g.save(); g.textBaseline = 'middle'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = Math.max(3, r / 16);
+  g.strokeStyle = '#8f98a3'; g.fillStyle = '#c3c9d0'; if (bare) { hand(g, cx, cy, r * 1.25, m.hand === 'left' ? -1 : 1, C); g.restore(); return; }
+  g.beginPath(); g.ellipse(cx, cy - r * 0.45, r * 1.5, r * 1.32, 0, 0, 7); g.lineWidth = r * 0.24; g.strokeStyle = '#aab2bc'; g.stroke(); g.lineWidth = Math.max(3, r / 16); g.strokeStyle = '#8f98a3';
+  g.beginPath(); g.roundRect(cx - r * 0.46, cy + r * 0.3, r * 0.92, r * 2.1, r * 0.42); g.fill(); g.stroke(); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = '#dde1e6'; g.fill(); g.stroke();
+  const cap = (id, dx, dy, s, label) => { if (!m.controls.some(c => c.control === id)) return; const px = cx + dx * r * out, py = cy + dy * r; g.beginPath(); if (label.length > 1) g.roundRect(px - r * s * label.length * 0.36 - r * 0.12, py - r * s, r * s * label.length * 0.72 + r * 0.24, r * s * 2, r * 0.12); else g.arc(px, py, r * s, 0, 7); g.fillStyle = '#f3ead7'; g.fill(); g.strokeStyle = '#5d6670'; g.stroke(); g.fillStyle = '#1d1f24'; g.font = `600 ${Math.round(r * s * 1.25)}px ${FONT}`; g.fillText(label, px, py + r * 0.02); }; // out: the side the thumb buttons are on, as seen by the wearer
+  cap('stick', -0.4, -0.12, 0.3, 'S'); cap('secondary', 0.42, -0.38, 0.24, controlName('secondary', m.hand)); cap('primary', 0.3, 0.32, 0.24, controlName('primary', m.hand)); cap('trigger', 0, -1.32, 0.23, 'Trigger'); cap('grip', 0.75, 1.15, 0.23, 'Grip'); g.restore();
 }
-function hand(g, cx, cy, r, side, C, spot) { // a hand that pinches, seen from the side of the thumb
+function hand(g, cx, cy, r, side, C) { // a hand that pinches, seen from the side of the thumb
   const p = (x, y) => [cx + x * r * side, cy + y * r]; g.beginPath(); g.moveTo(...p(-0.55, 1.5)); g.lineTo(...p(-0.6, 0.35)); g.quadraticCurveTo(...p(-0.75, -0.6), ...p(-0.1, -0.95)); g.quadraticCurveTo(...p(0.55, -1.15), ...p(0.78, -0.5)); g.lineTo(...p(0.6, -0.36)); g.quadraticCurveTo(...p(0.35, -0.75), ...p(0.05, -0.45)); g.quadraticCurveTo(...p(0.1, -0.1), ...p(0.55, -0.24)); g.lineTo(...p(0.68, -0.02)); g.quadraticCurveTo(...p(0.4, 0.35), ...p(0.12, 0.45)); g.lineTo(...p(0.15, 1.5)); g.closePath(); g.fill(); g.stroke();
-  const tip = p(0.69, -0.27); g.beginPath(); g.arc(...tip, r * 0.11, 0, 7); g.fillStyle = C.teal; g.fill(); for (const id of HAND) spot[id] = tip; spot.otherHand = null;
+  g.beginPath(); g.arc(...p(0.69, -0.27), r * 0.13, 0, 7); g.fillStyle = C.teal; g.fill();
 }

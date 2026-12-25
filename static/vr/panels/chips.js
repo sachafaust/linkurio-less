@@ -15,7 +15,7 @@ const DEEP = 3, SHALLOW = 0.2;
 
 // passing: it comes and goes, so the graph does not make room for it. Brush and peel stay on, and get room.
 export const chip = {
-  name: 'chip', passing: m => !['brush', 'peel'].includes(m.S.chip?.kind), slot: 'status', look: 'bar', size: m => [m.S.chip?.kind === 'loop' ? 44 : m.S.chip?.kind === 'peek' ? 40 : m.S.chip?.kind === 'draw' ? 22 : 36, 4.2], pad: 0.5, close: false, at: { az: 0, el: -18.9, bottom: null, flank: 0, above: null, dist: 0.96, order: 18, side: false }, show: m => !!m.S.chip && !!PARTS[m.S.chip.kind],
+  name: 'chip', passing: m => !['brush', 'peel'].includes(m.S.chip?.kind), slot: 'status', look: 'bar', size: m => [m.S.chip?.kind === 'loop' ? 44 : m.S.chip?.kind === 'peek' ? 40 : m.S.chip?.kind === 'draw' ? 22 : 36, 4.2], pad: 0.5, close: false, at: { az: 0, el: -16.4, bottom: null, flank: 0, above: null, dist: 0.96, order: 18, side: false }, show: m => !!m.S.chip && !!PARTS[m.S.chip.kind],
   layout(l, m) {
     const c = m.S.chip; if (!c) return; const [text, ...rest] = PARTS[c.kind](c), h = 3.4, y = 0.4; let x = l.pw - 0.5;
     for (const o of rest.reverse()) {
@@ -39,10 +39,10 @@ export const past = {
 };
 
 export const coach = {
-  name: 'coach', slot: 'status', aside: true, title: m => m.data.coach ? `Step ${m.data.coach.step} of ${m.data.coach.of}` : 'Learn', icon: 'HelpCircleOutline', size: [24, 'auto'], close: false, at: { az: 35, el: 6, bottom: null, flank: 0, above: null, dist: 1, order: 9, side: true, level: false }, show: m => !!m.data.coach && !m.S.mode?.dialog && !m.panel,
+  name: 'coach', slot: 'status', aside: true, title: m => m.data.coach ? `Step ${m.data.coach.step} of ${m.data.coach.of}` : 'Learn', icon: 'HelpCircleOutline', size: [20.5, 'auto'], close: false, at: { az: 29.7, el: 7, bottom: null, flank: 0, above: null, dist: 1, order: 9, side: true, level: false }, show: m => !!m.data.coach && !m.S.mode?.dialog && !m.panel,
   layout(l, m) {
     const c = m.data.coach; if (!c) return; if (c.praise) l.note(c.praise); l.heading(c.title); l.text(c.text, { lines: 6 }); l.gap(0.4);
-    for (const b of [c.buttons.slice(0, 2), c.buttons.slice(2)]) if (b.length) l.buttons(b.map(q => ({ id: q.id, label: q.label, off: q.disabled ? 'This is the first step' : null, tone: q.id === 'skip' ? 'primary' : 'plain', do: q.run })), { align: 'fill' });
+    l.buttons(c.buttons.map(q => ({ id: q.id, label: q.label, off: q.disabled ? 'This is the first step' : null, tone: 'link', do: q.run })), { align: 'fill' });
   },
 };
 

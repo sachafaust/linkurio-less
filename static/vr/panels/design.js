@@ -32,12 +32,12 @@ function nodeStyles(b, m, s, cats) {
   const { style } = m, edit = (kind, at) => () => { s.edit = s.edit === kind + '/' + at ? null : kind + '/' + at; };
   for (const c of cats) {
     const open = s.open.has(c), at = s.edit?.slice(s.edit.indexOf('/') + 1), mine = at === c; if (!open && !mine && skip(b)) continue;
-    const st = style.cat(c), icon = style.node({ kind: 'node', category: c, labels: [c], props: {} }).icon, patch = p => cmd('style.cat', { category: c, patch: p });
+    const st = style.cat(c), icon = style.node({ kind: 'node', category: c, labels: [c], props: {} }).icon, own = !(icon && style.guessed?.(c)), patch = p => cmd('style.cat', { category: c, patch: p });
     b.row({ id: 'cat/' + c, label: c, caps: true, wrap: true, open, on: mine || s.at === c, do: () => flip(s.open, c), end: [
-      { id: 'icon/' + c, icon: icon || 'Plus', tip: 'Icon', color: b.C.text, on: mine && s.edit.startsWith('icon/'), do: edit('icon', c) }, { id: 'color/' + c, swatch: st.color, tip: 'Color', do: edit('color', c) },
+      { id: 'icon/' + c, icon: icon || 'Plus', tip: own ? 'Icon' : 'Icon: automatic', color: own ? b.C.text : b.C.muted, on: mine && s.edit.startsWith('icon/'), do: edit('icon', c) }, { id: 'color/' + c, swatch: st.color, tip: 'Color', do: edit('color', c) },
       { id: 'size/' + c, text: st.sizeRule ? '↗' + short(st.sizeRule.prop) : st.size + '%', tip: 'Size', do: edit('size', c) }] });
     if (mine && s.edit.startsWith('color/')) colors(b, 'pick', st.color, color => patch({ color }));
-    if (mine && s.edit.startsWith('icon/')) b.card(() => { b.heading('Icons library', { size: 1.32 }); b.icons('glyph', ICON_CHOICES(m.icons), icon, name => patch({ icon: name }), { color: st.color }); });
+    if (mine && s.edit.startsWith('icon/')) b.card(() => { b.heading('Icons library', { size: 1.32 }); if (!own) b.hint('Automatic: picked by the name of the category. The 2D page shows no icon here until you choose one.', { lines: 3 }); b.icons('glyph', ICON_CHOICES(m.icons), own ? icon : null, name => patch({ icon: name }), { color: st.color }); });
     if (mine && s.edit.startsWith('size/')) b.card(() => {
       b.hint('Static size'); b.buttons(SIZES.map(v => ({ id: 'percent/' + v, label: v + '%', on: st.size === v && !st.sizeRule, do: patch({ size: v, sizeRule: null }) })));
       rule(b, 'size', 'Dynamic size by property', numbersFor(m, c), st.sizeRule, sizeRule => patch({ sizeRule }));
@@ -85,7 +85,7 @@ const styled = app => app.run({ cmd: 'style.changed' });
 const colored = (p, app) => p.color == null || parseColor(p.color) ? null : app.refuse('That is not a color. Use #hex, rgb() or a name.');
 
 export default {
-  name: 'design', slot: 'tool', title: 'Design', icon: 'Brush', size: [24, 40],
+  name: 'design', slot: 'tool', title: 'Design', icon: 'PaletteOutline', size: [24, 40],
   state: () => ({ tab: 'styles', sub: 'nodes', open: new Set(), edit: null, at: null, args: null }),
   commands: {
     async 'style.cat'({ category, patch }, app) { if (colored(patch, app) === false) return false; app.style.setCat(category, patch); return styled(app); },

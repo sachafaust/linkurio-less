@@ -101,7 +101,7 @@ export const invert = (G, sel) => bulk(pick(G, n => !sel.nodes.has(n.id), false)
 
 const tally = names => { const c = new Map(); for (const n of names) c.set(n, (c.get(n) || 0) + 1); return [...c].sort(byName).map(([name, count]) => ({ name, count })); };
 export function facts(G) {
-  return { all: all(G).nodes.size, leaf: leaf(G).nodes.size, isolated: isolated(G).nodes.size, categories: tally([...pick(G, () => true)].map(id => G.doc.nodes.get(id).category)) };
+  return { all: pick(G, () => true).size, /* the number leaves hub groups out, as in 2D; the command takes them too */ leaf: leaf(G).nodes.size, isolated: isolated(G).nodes.size, categories: tally([...pick(G, () => true)].map(id => G.doc.nodes.get(id).category)) };
 }
 export function neighborFacts(G, ids) {
   const near = [...neighborIds(G, ids)]; return { total: near.length, categories: tally(near.map(id => G.nodes[G.index.get(id)].category)) };

@@ -489,11 +489,24 @@ def layout(b, url, hand=False):
         settle(pg)
         expect(js(pg, SNAP) == before, "undo")
         run(pg, "pin", ids=[pin], on=False)
+        look = """async () => { const { TILT } = await import('/vr/sim.js'), { G, rest: P } = __vr.S, n = G.nodes.length, at = i => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+          let own = [0, 0], other = [0, 0]; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const s = G.nodes[i].category === G.nodes[j].category ? own : other; s[0] += gap(at(i), at(j)); s[1]++; }
+          const xs = [...Array(n).keys()].map(at), mid = [0, 1, 2].map(c => (Math.min(...xs.map(p => p[c])) + Math.max(...xs.map(p => p[c]))) / 2);
+          const r = xs.map(p => [p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]]), half = [0, 1, 2].map(c => Math.max(...r.map(p => Math.abs(p[c])))), on = r.map(p => Math.hypot(p[0] / half[0], p[1] / half[1], p[2] / half[2])).sort((a, b) => a - b);
+          return { ratio: own[0] / own[1] / (other[0] / other[1]), floors: Math.min(...[1, -1].map(q => new Set(xs.map(p => Math.round((p[1] * Math.cos(TILT) + q * p[2] * Math.sin(TILT)) * 25))).size)), n, shell: [on[Math.floor(n * 0.1)], on[n - 1]], P: Array.from(P) }; }"""
+        last, seen = js(pg, look), {}
         for k in ("families", "layers", "sphere"):
             press(pg, "layout", "layout/" + k)
             press(pg, "layout", "run")
             settle(pg)
             expect(js(pg, "__vr.S.doc.layout.name") == k, k)
+            now = js(pg, look)
+            moved = sum(1 for i in range(0, len(now["P"]), 3) if max(abs(now["P"][i + c] - last["P"][i + c]) for c in range(3)) > 0.01)
+            expect(moved > now["n"] * 0.8, (k, "hardly anything moved", moved, now["n"]))
+            last, seen[k] = now, {x: y for x, y in now.items() if x != "P"}
+        expect(seen["families"]["ratio"] < 0.7, ("a family is not together", seen))
+        expect(seen["layers"]["floors"] < seen["layers"]["n"] / 3, ("no floors", seen))
+        expect(seen["sphere"]["shell"][0] > 0.8 and seen["sphere"]["shell"][1] < 1.2, ("not on a sphere", seen))
         shot(pg, f"layout-extra-{who}")
         return f"{steps} steps seen, the pinned node stayed, one undo; Families, Layers and Sphere run"
     check(f"P-63 P-67 force and the extras, {who}", force, pg)

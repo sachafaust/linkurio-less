@@ -18,7 +18,7 @@ function world({ kind = 'controller', main = 'right', ctx = {}, probe, kinds = [
     down: false, value: 0, squeeze: false, stick: [0, 0], b: {} });
   const w = { input, all, t: 1000, ctx: { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, ...ctx }, r: make(0, 'right', kinds[1]), l: make(1, 'left', kinds[0]) };
   const sample = s => {
-    const buttons = Array.from({ length: s.kind === 'hand' ? 10 : 7 }, (_, i) => ({ pressed: i === 0 ? s.down : i === 1 ? s.squeeze : !!s.b[i], touched: false, value: i === 0 ? (s.down ? 1 : s.value) : 0 }));
+    const buttons = Array.from({ length: s.kind === 'hand' ? 10 : 7 }, (_, i) => ({ pressed: i === 0 ? s.down : i === 1 ? s.squeeze : !!s.b[i], touched: false, value: i === 0 ? (s.down ? 1 : s.value) : i === 1 && s.squeeze ? s.firm ?? 1 : 0 }));
     return { id: s.id, hand: s.hand, kind: s.kind, profile: s.profile, tracked: s.tracked, ray: { o: [...s.pos], d: dir(s.yaw) }, grip: { p: [...s.pos], q: [0, 0, 0, 1] }, buttons, axes: [0, 0, ...s.stick], joints: s.kind === 'hand' ? { pinch: [...s.pos], indexTip: [...s.pos], palm: s.palm } : null, hit: s.hit, near: s.near, poke: s.poke };
   };
   w.frame = () => { w.t += STEP; const got = input.update({ t: w.t, dt: STEP / 1000, head: { p: [0, 1.6, 0], q: [0, 0, 0, 1] }, ctx: w.ctx, sources: [w.r, w.l].filter(s => s.there).map(sample) }); all.push(...got); return got; };
@@ -27,7 +27,7 @@ function world({ kind = 'controller', main = 'right', ctx = {}, probe, kinds = [
   w.press = s => { s.down = true; ev('selectstart', s); return w.frame(); };
   w.release = s => { s.down = false; ev('select', s); ev('selectend', s); return w.frame(); };
   w.cut = s => { s.down = false; ev('selectend', s); return w.frame(); };
-  w.grip = (s, on) => { s.squeeze = on; ev(on ? 'squeezestart' : 'squeezeend', s); return w.frame(); };
+  w.grip = (s, on) => { s.squeeze = on; ev(on ? 'squeezestart' : 'squeezeend', s); const got = w.frame(); if (on && s.kind === 'controller') { s.pos[0] += 0.011; got.push(...w.frame()); } return got; }; // a firm grip and a hand that moves
   w.see = state => { input.push({ type: 'visibility', state, t: w.t + STEP }); return w.frame(); };
   w.tap = (s, ms = 60) => [...w.press(s), ...w.run(ms), ...w.release(s)];
   w.button = (s, i, ms = 80) => { s.b[i] = true; const got = w.run(ms); s.b[i] = false; return [...got, ...w.frame()]; };
@@ -61,10 +61,10 @@ kinds('P-03 P-04 a short press is one tap on what was hit', (kind, main) => {
   const w = world({ kind, main }); w.tool.hit = node(); w.run(200); const got = w.tap(w.tool); const [t] = of(got, 'tap'); assert.deepEqual([t.hit.key, t.count, t.via, t.role, t.mods], ['node/a', 1, 'ray', 'tool', { add: false, near: false }]);
   w.tool.hit = empty(); w.run(600); assert.equal(of(w.tap(w.tool), 'tap')[0].hit.on, 'empty');
 });
-kinds('P-07 double tap within 450 ms on the same key only', (kind, main) => {
+kinds('P-07 double tap within 650 ms on the same key only', (kind, main) => {
   const w = world({ kind, main }); w.tool.hit = node(); w.run(200); const got = [...w.tap(w.tool), ...w.run(150), ...w.tap(w.tool)]; assert.deepEqual(of(got, 'tap').map(t => t.count), [1, 2]);
   assert.deepEqual(of([...w.run(50), ...w.tap(w.tool)], 'tap').map(t => t.count), [1], 'a third tap starts again');
-  w.run(600); assert.equal(of(w.tap(w.tool), 'tap')[0].count, 1); w.tool.hit = node('b'); w.run(150); assert.equal(of(w.tap(w.tool), 'tap')[0].count, 1);
+  w.run(700); assert.equal(of(w.tap(w.tool), 'tap')[0].count, 1); w.run(500); assert.equal(of(w.tap(w.tool), 'tap')[0].count, 2, 'a slow second press counts'); w.run(100); w.tap(w.tool); w.tool.hit = node('b'); w.run(150); assert.equal(of(w.tap(w.tool), 'tap')[0].count, 1);
 });
 kinds('P-08 a drag on a node: start, moves, one end, no tap', (kind, main) => {
   const w = world({ kind, main }); w.tool.hit = node(); w.run(200); const got = [...w.press(w.tool), ...w.turnBy(w.tool, 1.5)]; assert.equal(drags(got).length, 0, 'below the threshold');
@@ -96,7 +96,7 @@ test('P-12 both hands pinch empty, any time apart: move, scale, turn', () => {
   got.push(...w.release(w.r), ...w.turnBy(w.l, 20), ...w.release(w.l)); assert.equal(drags(got, 'end', 'both').length, 1); assert.equal(drags(got, 'start', 'turn').length, 0); assert.equal(of(got, 'tap').length, 0); assert.equal(balanced(got), 0);
 });
 test('2.2 a grip on a panel carries that panel; the trigger is dead while the grip is held', () => {
-  const w = world(); w.r.hit = panel('x'); w.run(50); const got = [...w.grip(w.r, true), ...w.run(30), ...w.tap(w.r), ...w.grip(w.r, false)]; assert.deepEqual(names(got), ['panel:start', 'panel:move', 'panel:end']);
+  const w = world(); w.r.hit = panel('x'); w.run(50); const got = [...w.grip(w.r, true), ...w.run(30), ...w.tap(w.r), ...w.grip(w.r, false)]; assert.deepEqual(names(got), ['panel:start', 'panel:move', 'gripped', 'panel:end']);
 });
 test('2.4 near pinch takes the node at 6 cm and lets go at 9 cm; via is near', () => {
   const w = world({ kind: 'hand' }); w.r.hit = node('far'); w.r.near = { ...node('close'), dist: 0.07 }; assert.equal(of(w.run(30), 'hover').at(-1).hit.key, 'node/far');
@@ -130,6 +130,36 @@ test('P-05 a running turn stops with the second pinch and does not resume', () =
 test('2.4 one hand drags a node, the other pinches empty: it turns, and its tap clears nothing', () => {
   const w = world({ kind: 'hand' }); w.r.hit = node(); w.run(200); const got = [...w.press(w.r), ...w.turnBy(w.r, 8), ...w.press(w.l), ...w.turnBy(w.l, 12)]; assert.equal(drags(got, 'start', 'turn').length, 1); assert.equal(drags(got, 'cancel').length, 0);
   got.push(...w.release(w.l), ...w.tap(w.l)); assert.equal(of(got, 'tap').length, 0); got.push(...w.release(w.r)); assert.equal(drags(got, 'end', 'node').length, 1); assert.equal(balanced(got), 0);
+});
+test('2.2 the light squeeze that comes with a trigger press takes nothing from the press', () => {
+  for (const [firm, when] of [[0.3, 'before'], [1, 'before'], [0.3, 'during'], [1, 'during']]) {
+    const w = world(); w.r.hit = node(); w.run(100); w.r.firm = firm; const squeeze = on => { w.r.squeeze = on; w.input.push({ type: on ? 'squeezestart' : 'squeezeend', source: 0, t: w.t + STEP }); return w.frame(); };
+    const got = when === 'before' ? [...squeeze(true), ...w.run(60), ...w.tap(w.r), ...w.run(60), ...squeeze(false)] : [...w.press(w.r), ...squeeze(true), ...w.run(40), ...w.release(w.r), ...squeeze(false)];
+    assert.equal(of(got, 'tap').length, 1, `${firm} ${when}`); assert.equal(drags(got).length, 0);
+  }
+});
+test('2.2 a second hand that holds still joins the one that has the graph', () => {
+  for (const first of ['still', 'moves']) {
+    const w = world(), close = s => { s.squeeze = true; w.input.push({ type: 'squeezestart', source: s.id, t: w.t + STEP }); }; w.run(100); const got = [];
+    if (first === 'still') { close(w.l); got.push(...w.run(400)); assert.equal(drags(got).length, 0); got.push(...w.grip(w.r, true)); } else { got.push(...w.grip(w.r, true)); close(w.l); }
+    got.push(...w.run(50)); assert.equal(drags(got, 'start', 'both').length, 1, first);
+  }
+});
+test('2.2 two hands that close at once take the graph, also with both rays on a panel; one after the other they do not', () => {
+  for (const [apart, both] of [[0, 1], [40, 0]]) {
+    const w = world(); w.r.hit = w.l.hit = { on: 'panel', key: 'panel/top/bar', panel: 'top', id: 'bar', point: [0, 1, -1], dist: 1 }; w.run(100);
+    const got = w.grip(w.r, true); got.push(...w.run(apart * 10)); got.push(...w.grip(w.l, true)); assert.equal(drags(got, 'start', 'both').length, both, `${apart}`);
+  }
+});
+test('2.2 a grip counts when it is firm and the hand moves by a centimetre', () => {
+  const w = world(), hold = (firm, move) => { w.r.firm = firm; w.r.squeeze = true; w.input.push({ type: 'squeezestart', source: 0, t: w.t + STEP }); const got = w.run(100); w.r.pos[1] += move; got.push(...w.run(50)); w.r.squeeze = false; w.input.push({ type: 'squeezeend', source: 0, t: w.t + STEP }); got.push(...w.frame()); return drags(got, 'start', 'carry').length; };
+  assert.deepEqual([hold(0.4, 0.05), hold(1, 0.004), hold(1, 0.02)], [0, 0, 1]);
+});
+test('2.2 the trigger says why it does nothing while the grip carries the graph', () => {
+  const w = world(); w.r.hit = node(); w.grip(w.r, true); assert.equal(of(w.press(w.r), 'gripped').length, 1); w.release(w.r); w.grip(w.r, false);
+});
+test('P-28 a double tap is one with the Add tool too', () => {
+  const w = world({ ctx: { tool: 'add' } }); w.r.hit = node(); w.run(100); assert.deepEqual(of([...w.tap(w.r), ...w.run(120), ...w.tap(w.r)], 'tap').map(t => t.count), [1, 2]);
 });
 test('2.3 a grip moves the graph while the other hand holds a node', () => {
   const w = world(); w.r.hit = node(); w.run(100); const got = [...w.press(w.r), ...w.turnBy(w.r, 8), ...w.grip(w.l, true), ...w.run(50)]; assert.equal(drags(got, 'start', 'carry').length, 1); assert.equal(drags(got, 'cancel').length, 0);
@@ -316,7 +346,7 @@ test('5.6 shortcut() follows the main hand and the kind of source', () => {
 });
 test('5.1 one table: every binding has words or is a stated nothing, and every shortcut names its command', () => {
   for (const b of BINDINGS) { assert.ok(b.on && typeof b.when === 'function'); if (b.cmd) assert.ok(b.keys, b.on); }
-  assert.equal(TUNE.doubleMs, 450); assert.equal(createInput({ tune: { nodeConeDeg: { hand: 9 } } }).aimFor(0).node / RAD, 1.5);
+  assert.equal(TUNE.doubleMs, 650); assert.equal(createInput({ tune: { nodeConeDeg: { hand: 9 } } }).aimFor(0).node / RAD, 1.5);
 });
 kinds('any mess of events keeps one end for each start', (kind, main) => {
   const w = world({ kind, main }); let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n, hits = [empty, node, link, () => panel('p', { drag: 'scroll' }), () => panel('q'), () => hit('badge', 'badge/a', { id: 'a', kind: 'node' })];

@@ -10,6 +10,7 @@ Captures go to tests/screenshots/vr2-*.png (gitignored).
 """
 import hashlib
 import json
+import math
 import os
 import re
 import socket
@@ -56,8 +57,11 @@ window.gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 def check(name, fn, pg=None):
     t0 = time.time()
+    old = len(getattr(pg, "errors", []))
     try:
         detail = fn()
+        new = [e for e in getattr(pg, "errors", [])[old:] if e.startswith("thrown: ")]
+        expect(not new, new[:3])
         RESULTS.append((name, True))
         print(f"PASS {name}: {detail} ({time.time() - t0:.1f}s)", flush=True)
     except Exception as e:  # noqa: BLE001
@@ -133,7 +137,7 @@ def new_page(b, url, xr=True, touch=False, before=None, size=(1440, 900), prefs=
     pg.errors, pg.sent = [], []
     wait = pg.wait_for_function  # IWER replaces requestAnimationFrame, which Playwright polls on by default
     pg.wait_for_function = lambda js, **kw: wait(js, polling=60, **kw)
-    pg.on("pageerror", lambda e: pg.errors.append(str(e)))
+    pg.on("pageerror", lambda e: pg.errors.append("thrown: " + str(e)))
     pg.on("console", lambda m: pg.errors.append(m.text) if m.type == "error" else None)
     pg.on("request", lambda r: pg.sent.append((r.method, r.url, r.post_data)))
     if before:
@@ -143,9 +147,14 @@ def new_page(b, url, xr=True, touch=False, before=None, size=(1440, 900), prefs=
 
 
 def settle(pg):
-    pg.wait_for_function(IDLE, timeout=60000)
+    try:
+        pg.wait_for_function(IDLE, timeout=60000)
+    except Exception as e:  # noqa: BLE001
+        why = pg.evaluate("() => { const v = window.__vr; if (!v) return 'no page'; const S = v.S, out = { ready: v.ready, moving: S.moving, busy: S.busy?.label, to: !!v.view.to, sim: v.sim.active, gestures: v.gestures.size, chip: S.chip?.kind, dialog: v.ui.dialog(), menu: v.ui.menuOpen(), hidden: document.hidden, said: v.said, scale: v.view.scale, goal: v.goal().scale }; return JSON.stringify(out); }")
+        raise AssertionError(f"never at rest: {why}") from e
     pg.wait_for_timeout(560)  # the graph moves over for a panel 450 ms after a press
     pg.wait_for_function(IDLE, timeout=60000)
+    expect(pg.evaluate("[...__vr.S.pos, __vr.view.scale, __vr.view.yaw, __vr.view.pos.x, __vr.view.pos.y, __vr.view.pos.z].every(Number.isFinite)"), "a place in the graph is not a number")
 
 
 def ready(pg):
@@ -911,12 +920,23 @@ def look(b, url):
             aim(pg, empty_spot(pg))
             pg.wait_for_function("__vr.ui.folded('legend') && __vr.ui.folded('status') && __vr.ui.folded('zoom')", timeout=15000)
             free = pg.evaluate("__vr.ui.free()")
-            for name, bid in (("legend", "family/compute"), ("zoom", "fit")):
+            for name, bid, grip in (("legend", "family/compute", "open"), ("zoom", "fit", "zoom-in")):
                 expect(not pg.evaluate("([p, b]) => !!__vr.buttonAt(p, b)", [name, bid]), "open before it was pointed at")
-                w = pg.evaluate("p => { const w = __vr.buttonAt(p, 'open'); return [w.x, w.y, w.z]; }", name)
+                w = pg.evaluate("([p, b]) => { const w = __vr.buttonAt(p, b); return [w.x, w.y, w.z]; }", [name, grip])
                 aim(pg, w)
                 pg.wait_for_function("([p, b]) => !!__vr.buttonAt(p, b)", arg=[name, bid], timeout=5000)
                 expect(pg.evaluate("__vr.ui.free()") == free, "a fold takes room from the graph")
+                if name == "zoom":  # what the ray points at is still there after it opened, and does what it says
+                    pg.wait_for_timeout(700)
+                    now = pg.evaluate("p => { const w = __vr.buttonAt(p, 'zoom-in'); return [w.x, w.y, w.z]; }", name)
+                    expect(math.dist(w, now) < 0.004 and pg.evaluate("__vr.hovers()")[0]["key"].endswith("zoom-in"), (w, now, pg.evaluate("__vr.hovers()")))
+                    was = pg.evaluate("__vr.view.scale")
+                    pg.evaluate("trigger('right', 1)")
+                    pg.wait_for_timeout(120)
+                    pg.evaluate("trigger('right', 0)")
+                    pg.wait_for_function("s => __vr.space.goal().scale > s * 1.2", arg=was, timeout=5000)
+                    run(pg, "fit")
+                    settle(pg)
                 shot(pg, f"look-fold-{name}")
                 aim(pg, empty_spot(pg))
                 pg.wait_for_function("p => __vr.ui.folded(p)", arg=name, timeout=5000)
@@ -1397,9 +1417,9 @@ def graph(b, url):
         ok = run(q, "view.new")
         said = q.evaluate("__vr.said")
         ready(q)
-        empty = nodes(q)
+        empty = nodes(q)  # the opening graph came by itself
         q.context.close()
-        expect(ok is False and said == "Initializing…" and empty == 0 and not q.errors, (ok, said, q.errors[:3]))
+        expect(ok is False and said == "Initializing…" and empty >= 100 and not q.errors, (ok, said, q.errors[:3]))
         return "refused with Initializing…"
     check("P-130 before the data is there", early, pg)
     pg.context.close()
@@ -1535,6 +1555,7 @@ def hands(b, url):
         expect(len(sel(pg)["nodes"]) == 2, sel(pg))
         press(pg, "strip", "close")
         expect(pg.evaluate("__vr.S.mode.tool") == "point" and len(sel(pg)["nodes"]) == 2, "Close ends Add first")
+        settle(pg)
         press(pg, "strip", "lasso")
         ring = loop_around(pg, 0.08)
         aim(pg, ring[0])
@@ -1685,7 +1706,7 @@ def flat(b, url):
     q.context.close()
 
     def landing():
-        t = page("")
+        t = page("?scene=none")
         shot(t, "35-flat-start")
         t.evaluate("([p,b]) => __vr.reveal(p,b)", ["landing", "scene/keycloak"])
         t.wait_for_timeout(200)
@@ -1741,6 +1762,7 @@ def emulator(b, url):
         pg.wait_for_function("__vr.presenting", timeout=20000)
         settle(pg)
         run(pg, "help.coach", do="stop")
+        settle(pg)  # the graph moves over to where the card was
         pg.mouse.move(760, 330)
         shot(pg, "41-emulator")
         edge = [where("__vr.buttonAt('strip', a)", x) for x in ("point", "exit")]
@@ -1750,13 +1772,17 @@ def emulator(b, url):
 
     def play():
         hit = tried = 0
+        miss = []
         for i in pg.evaluate("__vr.pickable().slice(0, 40).filter((_, k) => k % 5 === 0)"):
             if pg.evaluate("i => __vr.pickable().includes(i)", i):
                 tried += 1
                 click(where("__vr.world(a)", i))
                 settle(pg)
-                hit += sel(pg)["nodes"] == [nid(pg, i)]
-        expect(tried >= 4 and hit == tried, f"{hit} of {tried} clicks selected the node under the mouse")
+                got = sel(pg)["nodes"]
+                hit += got == [nid(pg, i)]
+                if got != [nid(pg, i)]:
+                    miss.append((nid(pg, i), got, pg.evaluate("__vr.hovers()"), pg.evaluate("a => __vr.world(a).toArray()", i)))
+        expect(tried >= 4 and hit == tried, f"{hit} of {tried} clicks selected the node under the mouse: {miss}")
         clear(pg)
         i = pg.evaluate("__vr.pickable()[0]")
         p0, xy = pg.evaluate("i => at(i)", i), where("__vr.world(a)", i)

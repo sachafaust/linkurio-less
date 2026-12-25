@@ -180,16 +180,19 @@ test('P-106 CSV and JSON equal the 2D export of the same canvas, with a merged e
   compare(doc, null, [...raws, ends]);
   compare(D.setCategory(doc, 'AWSRole', false), null, [...raws, ends]);                         // greyed items stay in
   const merged = D.setEdgeGroup(doc, 'T', true);
-  compare(merged, null, [raws[2], ends]);                                                       // 2D leaves merged ones out
+  compare(merged, null, [...raws, ends]);                                                       // a merged one stands for those in it
   compare(merged, { nodes: new Set(['a']), edges: new Set(['e1', 'e2']) }, raws.slice(0, 2));    // a selected merged one gives them
   const names = f => graphFiles({ nodes: [], edges: [] }, f, new Date(Date.UTC(2026, 0, 2, 3, 4, 5))).map(x => x.name);
   assert.deepEqual([...names('csv'), ...names('json')], ['nodes-2026-01-02-03-04-05.csv', 'edges-2026-01-02-03-04-05.csv', 'graph-2026-01-02-03-04-05.json']);
   assert.equal(toCsv([{ a: 1, c: 3, b: 2 }], ['c']), 'c,a,b\n3,1,2');
 });
-test('P-106 members of a collapsed group and hidden nodes are not in "all visible data"', () => {
-  let doc = D.merge(D.emptyDoc(), { nodes: [N('a', { region: 'x' }), N('b', { region: 'x' }), N('c'), N('d')], edges: [{ id: 'e', type: 'T', source: 'a', target: 'c', props: {} }] }, BUDGET).doc;
+test('P-106 a collapsed group gives its members and their relationships; only what the user hid stays out', () => {
+  let doc = D.merge(D.emptyDoc(), { nodes: [N('a', { region: 'x' }), N('b', { region: 'x' }), N('c'), N('d')], edges: [{ id: 'e', type: 'T', source: 'a', target: 'c', props: {} }, { id: 'in', type: 'T', source: 'a', target: 'b', props: {} }, { id: 'gone', type: 'T', source: 'c', target: 'd', props: {} }] }, BUDGET).doc;
   doc = D.setRule(D.setGone(doc, ['d'], true), { id: 'r', title: 'R', prop: 'region', categories: ['AWSRole'] });
-  const rows = exportGraph(D.derive(doc), null, style); assert.deepEqual([rows.nodes.map(n => n.id), rows.edges], [['c'], []]);
+  const G = D.derive(doc), ids = rows => [rows.nodes.map(n => n.id), rows.edges.map(e => e.id)], group = G.groups[0].id; assert.equal(G.groups[0].open, false);
+  assert.deepEqual(ids(exportGraph(G, null, style)), [['a', 'b', 'c'], ['e', 'in']]);
+  assert.deepEqual(ids(exportGraph(G, { nodes: new Set([group]), edges: new Set() }, style)), [['a', 'b'], []]);
+  const grey = D.derive(D.setCategory(doc, 'AWSRole', false), { hideGrey: true }); assert.deepEqual(ids(exportGraph(grey, null, style)), [[], []]);
 });
 test('P-100 exported queries are the own ones without id, builtin, editable and replaces', () => {
   const own = { id: 'q1', name: 'A', description: '', tags: ['t'], kind: 'cypher', cypher: 'RETURN 1', variables: {}, replaces: 'b', created: 'c', updated: 'u', builtin: false, editable: true };

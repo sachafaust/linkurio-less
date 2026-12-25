@@ -535,6 +535,16 @@ def export(b, url, hand=False):
             (T.SHOTS / f"desk-png-{area}-{who}.png").write_bytes(base64.b64decode(got.pop("data")))
             expect(got["ink"] > 50 and got["corner"] == (255 if bg else 0) and re.fullmatch(r"graph-\d+\.png", got["name"]), got)
             out.append(got)
+            if area == "full":  # every node, relationship and arrow of the graph is on it, where it belongs and in its colour
+                miss = js(pg, """async () => { const P = await import('/vr/panels/_picture.js'), all = __vr.store.queue().filter(f => f.type === 'image/png'), f = all.reduce((a, b) => (b.name > a.name ? b : a)), m = await createImageBitmap(await (await fetch(__vr.store.exportUrl(f.id))).blob()), c = new OffscreenCanvas(m.width, m.height), g = c.getContext('2d'); g.drawImage(m, 0, 0);
+                  const s = P.photograph(__vr.app).whole, k = P.sizeOf(s, 2).k, D = g.getImageData(0, 0, m.width, m.height).data, px = (x, y) => { const q = (Math.round(y * k) * m.width + Math.round(x * k)) * 4; return [D[q], D[q + 1], D[q + 2]]; }, bg = [D[0], D[1], D[2]], far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]), rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+                  const near = (x, y, r = 2) => { let best = 0; for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) best = Math.max(best, far(px(x + a / k, y + b / k), bg)); return best; }, tip = c => { const t = c.pts[10], b = c.pts[9], d = Math.hypot(t[0] - b[0], t[1] - b[1]) || 1, e = c.end + 3 * c.k; return [t[0] - (t[0] - b[0]) / d * e, t[1] - (t[1] - b[1]) / d * e]; };
+                  const nodes = s.nodes.filter((n, i) => !n.dim && !n.grey && ![0, 1, 2, 3, 4, 5, 6, 7].some(q => far(px(n.x + Math.cos(q * 0.785) * n.r * 0.76, n.y + Math.sin(q * 0.785) * n.r * 0.76), rgb(n.color)) < 40)).length;
+                  const plain = s.curves.filter(c => !c.dim && !c.grey && !c.loop), mid = plain.filter(c => !c.dashed && near(c.pts[5][0], c.pts[5][1]) < 25).length, tips = plain.filter(c => near(...tip(c)) < 25).length, names = s.nodes.filter(n => n.caption && !n.grey).length;
+                  let words = 0; for (const n of s.nodes) if (n.caption && !n.grey) { let ink = 0; for (let x = -20; x <= 20; x += 0.5) for (let y = 5; y <= 14; y += 1) if (far(px(n.x + x, n.y + n.r + y), bg) > 200) ink++; if (ink > 12) words++; }
+                  return { of: [s.nodes.length, __vr.S.G.nodes.filter((_, i) => !__vr.S.G.hidden[i]).length, plain.length], nodes, mid, tips, words, names }; }""")
+                expect(miss["of"][0] == miss["of"][1] and miss["of"][2] > 0 and miss["nodes"] <= miss["of"][0] * 0.03 and miss["mid"] <= miss["of"][2] * 0.02 and miss["tips"] <= miss["of"][2] * 0.02 and miss["words"] > miss["names"] * 0.4, miss)
+                got["missing"] = miss
         expect(out[1]["w"] == 1440 and looks[0] != looks[1] and len(looks[0]) > 4, (looks, out))
         quiet(pg)
         return out
@@ -848,8 +858,11 @@ def startup(b, url):
         shot(pg, "startup")
         expect("The first time can take a minute" in late, late)
         ready(pg)
+        expect(nodes(pg) >= 100 and not js(pg, "!!__vr.ui.panel('landing')?.visible"), nodes(pg))
+        run(pg, "view.new")
+        settle(pg)
         expect("Queries" in ops(pg, "landing") and "Initializing…" not in ops(pg, "landing"), ops(pg, "landing"))
-        return "Initializing, the note after 3 s, Cypher blocked, budget open"
+        return "Initializing, the note after 3 s, Cypher blocked, budget open, then the opening graph by itself"
     check("P-130 a slow start", waits, pg)
     pg.context.close()
 

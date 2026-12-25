@@ -5,9 +5,9 @@ const cmd = (name, args) => ({ cmd: name, args }), CLOSE = { close: true }, UNTI
 const when = iso => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); };
 
 export const open = {
-  name: 'views', slot: 'dialog', title: 'Open visualization', icon: 'FolderOpenOutline', size: [44, 34],
+  name: 'views', slot: 'dialog', title: 'Open visualization', icon: 'FolderOpenOutline', size: m => (m.data.views?.length ? [44, Math.min(34, 17 + m.data.views.length * 4)] : [38, 15]),
   layout(l, m) {
-    const list = m.data.views || [], now = m.S.view?.id; if (!list.length) { l.empty('No saved visualization in this browser yet.'); l.buttons([{ id: 'close', label: 'Close', do: CLOSE }], { align: 'right' }); return; }
+    const list = m.data.views || [], now = m.S.view?.id; if (!list.length) { l.footer(3.2, () => l.buttons([{ id: 'close', label: 'Close', do: CLOSE }, { id: 'save', label: 'Save this view', tone: 'primary', off: m.G.nodes.length ? null : 'The canvas is empty', do: () => [CLOSE, cmd('view.save')] }], { align: 'right' })); l.empty('No saved visualization in this browser yet.'); return; }
     if (list.length > 6) l.search('q', { placeholder: 'Name' }); const q = l.value('q').trim().toLowerCase(), hits = list.filter(v => String(v.title).toLowerCase().includes(q));
     l.footer(1.8, () => l.hint('Saved in this headset only. Views saved on the Mac stay on the Mac.', { lines: 1 }));
     l.scroll('views' + q, b => {

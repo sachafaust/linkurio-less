@@ -120,7 +120,7 @@ export class List {
    */
   zone(id, x, y, w, h, o = {}) {
     const n = (this.ids.get(id) || 0) + 1; this.ids.set(id, n);
-    const z = { id: n > 1 ? `${id}#${n}` : id, x: px(x), y: px(y), w: px(w), h: px(h), r: px(o.shape ?? 0.4), do: o.do ?? null, off: o.off || null, tip: o.tip || null, repeat: !!o.repeat, menu: o.menu || null, pull: o.pull || null, danger: !!o.danger, slide: o.slide || null, move: !!o.move, inside: this.inside, target: null };
+    const z = { id: n > 1 ? `${id}#${n}` : id, x: px(x), y: px(y), w: px(w), h: px(h), r: px(o.shape ?? 0.4), do: o.do ?? null, off: o.off || null, tip: o.tip || null, repeat: !!o.repeat, live: !!o.live, menu: o.menu || null, pull: o.pull || null, danger: !!o.danger, slide: o.slide || null, move: !!o.move, inside: this.inside, target: null };
     this.zones.push(z); return z;
   }
 
@@ -444,9 +444,9 @@ export function frame(def, host, m, w, h) {
   const C = host.C, bar = def.look === 'bar', l = new List(host, w, h, { pad: def.pad ?? (bar ? 0.4 : PAD) }); if (def.look !== 'none') l.box(0.06, 0.06, w - 0.12, h - 0.12, { r: 0.6, fill: bar ? BAR.bg : C.card, line: bar ? BAR.line : C.edge });
   const title = typeof def.title === 'function' ? def.title(m, host.args || {}) : def.title;
   if (title) {
-    let x = l.x, right = w - 0.5; if (def.close !== false) { right -= 3.1; l.iconKey({ id: 'close', icon: 'Close', color: C.muted, tip: 'Close', do: { close: true } }, right, 0.6); }
+    let x = l.x, right = w - 0.5; if (def.close !== false) { const first = host.inner === 'left', at = first ? 0.5 : right -= 3.1; l.iconKey({ id: 'close', icon: 'Close', color: C.muted, tip: 'Close', do: { close: true } }, at, 0.6); if (first) x = 3.9; } // at the corner that is nearer the middle of the view
     for (const a of [...(def.actions?.(m, host) || [])].filter(Boolean).reverse()) { right -= 3.1; l.iconKey(a, right, 0.6); } if (def.icon) { l.glyph(def.icon, x + 1, 2.15, 2, C.teal); x += 2.7; }
-    l.put(String(title).toUpperCase(), x, 2.15, { size: T.head, weight: 500, w: right - x - 0.3 }); l.zone('title', 0, 0, right, 4, { move: true }); l.y = 4.3;
+    l.put(String(title).toUpperCase(), x, 2.15, { size: T.head, weight: 500, w: right - x - 0.3 }); l.zone('title', x - 0.3, 0, right - x + 0.3, 4, { move: true }); l.y = 4.3;
   }
   def.layout(l, m); if (!l.body) l.need = l.y + l.foot + l.pad; if (bar && !def.passing) l.zone('bar', 0, 0, w, h, { move: true }); return l;
 }

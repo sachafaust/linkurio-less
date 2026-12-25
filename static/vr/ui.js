@@ -19,25 +19,26 @@ const DEG = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), px 
  * of it, with above = the panel it stands on. level = a wide bar that keeps one height all along. order = drawing order.
  */
 export const PLACE = {
-  top: { az: 0, el: 17.4, dist: 1.02, level: true, low: { el: -24.2 }, flat: { el: 26.4 } },
-  toast: { az: 0, el: -14.2, dist: 0.93, order: 30, over: true },
-  left: { az: -32.6, el: -1.6, dist: 1.05, side: true, high: { el: -3.6 }, flat: { az: -42, el: -3 } },
-  tool: { az: 33.4, el: -1.6, dist: 1.05, side: true, high: { el: -3.6 }, flat: { az: 42, el: -3 } },
+  top: { az: 0, el: 17.4, dist: 1.02, level: true, low: { el: -21.6 }, flat: { el: 26.4 } },
+  toast: { az: 0, el: -11.7, dist: 0.93, order: 30, over: true },
+  left: { az: -27, el: 0.7, dist: 1.05, side: true, high: { el: -3.6 }, flat: { az: -42, el: -3 } },
+  tool: { az: 27, el: 0.7, dist: 1.05, side: true, high: { el: -3.6 }, flat: { az: 42, el: -3 } },
   // The dock: strip and toolbar side by side in one row, small folded panels at its two ends.
-  strip: { az: 0, el: -29.6, dist: 1.02, level: true, side: true, row: 0, flat: { el: -37.4 } },
-  toolbar: { az: 0, el: -29.6, dist: 1.02, level: true, side: true, row: 1, flat: { el: -37.4 } },
-  legend: { az: 0, bottom: -32.2, dist: 0.99, order: 9, level: true, side: true, flank: -1, flat: { bottom: -38 } },
-  status: { az: 0, bottom: -32.2, dist: 0.99, order: 9, level: true, side: true, flank: -1, above: 'legend', flat: { bottom: -38 } },
-  zoom: { az: 0, bottom: -32.2, dist: 0.99, order: 9, level: true, side: true, flank: 1, flat: { bottom: -38 } },
-  minimap: { az: 0, bottom: -32.2, dist: 1.0, side: true, flank: 1, above: 'zoom', flat: { bottom: -38 } },
-  center: { az: 0, el: -1, dist: 1.05, order: 8 },
+  strip: { az: 0, el: -27, dist: 1.02, level: true, side: true, row: 0, flat: { el: -37.4 } },
+  toolbar: { az: 0, el: -27, dist: 1.02, level: true, side: true, row: 1, flat: { el: -37.4 } },
+  legend: { az: 0, bottom: -29.6, dist: 0.99, order: 9, level: true, side: true, flank: -1, flat: { bottom: -38 } },
+  status: { az: 0, bottom: -29.6, dist: 0.99, order: 9, level: true, side: true, flank: -1, above: 'legend', flat: { bottom: -38 } },
+  zoom: { az: 0, bottom: -29.6, dist: 0.99, order: 9, level: true, side: true, flank: 1, flat: { bottom: -38 } },
+  minimap: { az: 0, bottom: -29.6, dist: 1.0, side: true, flank: 1, above: 'zoom', flat: { bottom: -38 } },
+  center: { az: 0, el: 1.4, dist: 1.05, order: 8, flat: { el: -4 } },
   dialog: { az: 0, el: 0, dist: 0.95, order: 14, over: true },
-  search: { az: 0, bottom: -18.4, dist: 1.0, order: 14, near: true },
-  keyboard: { az: 0, el: -29.6, dist: 1.0, order: 16, near: true },
-  echo: { az: 0, bottom: -20.2, dist: 1.0, order: 16, near: true },
+  search: { az: 0, bottom: -15.1, dist: 1.0, order: 14, near: true, flat: { bottom: -18.4 } },
+  keyboard: { az: 0, el: -25.2, dist: 1.0, order: 16, near: true, flat: { el: -29.6 } },
+  echo: { az: 0, bottom: -15.1, dist: 1.0, order: 16, near: true, flat: { bottom: -20.2 } },
   menu: { az: 0, el: 0, dist: 0.9, order: 22, over: true },
 };
-const HIGH = 35.6, MENU_EL = [-21.4, 18.8], ROW_GAP = 0.7, FLANK_GAP = 1.2, POINTED = 120, STAYS = 650, SETTLES = 260; // folds: ms a ray rests before one opens, how long it stays, and how long presses wait
+const EDGE = 40, BOTH = 0.84; // no panel reaches further to the side than EDGE; with a panel at each side both are this much smaller
+const HIGH = 35.6, MENU_EL = [-19, 21.2], ROW_GAP = 0.7, FLANK_GAP = 0.6, POINTED = 120, STAYS = 650, SETTLES = 260; // folds: ms a ray rests before one opens, how long it stays, and how long presses wait
 const NEAR = { dist: 0.45, pitch: 34 / 450 / DEG, el: -33 };   // the keyboard for fingers: 34 mm from key to key
 const ONE_AT_A_TIME = new Set(['tool', 'search', 'center', 'left']);
 
@@ -83,7 +84,7 @@ class Panel {
     const base = this.base = { ...PLACE[this.slot], ...def.at }; this.R = this.dist = base.dist; this.m = base.dist * DEG / U; this.E = 0; this.order = base.order || 5; this.inv = new THREE.Matrix4(); this.w = this.h = 0;
     const over = base.over ? { depthTest: false } : {}; this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ alphaTest: 0.01, ...over })); this.over = over;
     this.mesh.name = 'ui-' + this.name; this.mesh.renderOrder = this.order; this.mesh.visible = false; this.mesh.userData.panel = this; this.rest = new THREE.Vector3(); this.yaw = 0;
-    const p = this; this.host = { name: this.name, get C() { return ui.C; }, get theme() { return ui.theme; }, get icons() { return ui.icons; }, get state() { return p.state; }, get args() { return p.args; }, fields: this.fields, columns: this.columns, get focus() { return ui.typing?.panel === p ? ui.typing.id : null; }, get low() { return ui.low; }, get folded() { return !!def.fold && !ui.unfolded(def.fold); },
+    const p = this; this.host = { name: this.name, get C() { return ui.C; }, get theme() { return ui.theme; }, get icons() { return ui.icons; }, get state() { return p.state; }, get args() { return p.args; }, fields: this.fields, columns: this.columns, get focus() { return ui.typing?.panel === p ? ui.typing.id : null; }, get low() { return ui.low; }, get inner() { return (p.slot === 'left' || p.slot === 'tool') && ui.tight() && !ui.moved.has(p.slot === 'tool' ? 'tool' : p.name) && (p.slot === 'tool') !== ui.mirror ? 'left' : null; }, get folded() { return !!def.fold && !ui.unfolded(def.fold); },
       shortcut: c => ui.opts.shortcut?.(c, ui.kind) || null, chipColor: c => ui.opts.chipColor?.(c) || null, field: (id, o) => this.fieldFor(id, o), body: (...a) => this.bodyFor(...a) };
   }
   // ----- layout -----
@@ -144,16 +145,19 @@ class Panel {
   // ----- place -----
   /** Around the head in a headset. A flat screen is narrower, and a panel turned to the viewer looks skewed there. */
   spot() {
-    const { ui, base } = this, moved = ui.moved.get(this.slot === 'tool' || this.slot === 'dialog' ? this.slot : this.name), low = { ...base, ...(ui.low ? base.low : ui.stage === 'screen' && base.flat || base.high) }, fingers = ui.near() && base.near, d = fingers ? NEAR.dist : base.dist, hh = this.ph / U / 2; let { az } = low, el = low.bottom != null ? low.bottom + hh : low.top != null ? low.top - hh : low.el;
+    const { ui, base } = this, moved = ui.moved.get(this.slot === 'tool' || this.slot === 'dialog' ? this.slot : this.name), low = { ...base, ...(ui.low ? base.low : ui.stage === 'screen' && base.flat || base.high) }, fingers = ui.near() && base.near, d = fingers ? NEAR.dist : base.dist, hh = this.ph / U / 2; let { az } = low, fit = 1, el = low.bottom != null ? low.bottom + hh : low.top != null ? low.top - hh : low.el;
     if (this.at0) ({ az, el } = this.at0); else if (this.slot === 'toast' && ui.dialog?.()) el = -22.6; // under a dialog, not over its title
-    else if (this.slot === 'toast') el = ui.chipUp?.() ? -14.2 : -18.8;
+    else if (this.slot === 'toast') { el = ui.chipUp?.() ? -11.7 : -16.4; const m = ui.seen?.('minimap'); if (m && Math.abs(m.where.az) - m.pw / U / 2 < this.pw / U / 2) el = Math.max(el, m.where.el + m.ph / U / 2 + 0.3 + hh); }
     else if (fingers) el = this.slot === 'keyboard' ? NEAR.el : NEAR.el + 5 * NEAR.pitch / 2 + 1.6 + hh; else {
       if (base.above) { const q = ui.seen?.(base.above); if (q) el += q.ph / U + 0.4; }
-      const wide = this.pw / U / 2 / Math.cos(el * DEG); if (base.row != null) az = ui.rowAt(this).az; else if (base.flank) az = base.flank * (ui.rowAt(null).half + FLANK_GAP + wide); if (ui.mirror && base.side) az = -az;
+      const wide = this.pw / U / 2 / Math.cos(el * DEG); if (base.row != null) az = ui.rowAt(this).az; else if (base.flank) az = base.flank * Math.min(ui.rowAt(null).half + FLANK_GAP + wide, (ui.tight() ? EDGE : 54) - wide); if (ui.mirror && base.side) az = -az;
+      if (ui.tight() && (this.slot === 'left' || this.slot === 'tool')) { fit = ui.both() ? BOTH : 1; az = Math.sign(az) * (EDGE - this.pw / U / 2 * fit); }
+      if (base.above === 'zoom') { const bar = ui.seen(ui.low ? 'top' : 'toolbar'), s = ui.beside(Math.sign(az)); if (bar) el = Math.max(el, bar.where.el + bar.ph / U / 2 + 0.4 + hh); if (s) az = Math.sign(az) * (Math.abs(s.where.az) - s.pw / U / 2 * s.where.fit - 0.6 - wide); }
+      if (ui.typing && !ui.near() && ui.tight() && ['left', 'tool', 'dialog', 'center'].includes(this.slot)) el = Math.max(el, hh * fit - 15.1); // clear of the keys
     }
     if (!this.at0 && !moved && this.base.az === 0 && (this.slot === 'toast' && !ui.dialog?.() || this.name === 'chip')) az = ui.middle?.() || 0; // between the panels at the sides
     if (moved) return { az: moved.az, el: moved.el, dist: moved.dist, fit: 1, turn: 1 };
-    if (ui.stage === 'screen') return { az: az * 0.86, el: el * 0.83, dist: d, fit: 0.82, turn: 0.3 }; if (ui.stage === 'eyes') return { az: az * 0.85, el: el * 0.88, dist: d, fit: 0.85, turn: 1 }; return { az, el, dist: d, fit: 1, turn: 1 };
+    if (ui.stage === 'screen') return { az: az * 0.86, el: el * 0.83, dist: d, fit: 0.82 * fit, turn: 0.3 }; if (ui.stage === 'eyes') return { az: az * 0.85, el: el * 0.88, dist: d, fit: 0.85 * fit, turn: 1 }; return { az, el, dist: d, fit, turn: 1 };
   }
   stand() {
     if (!this.pw) return; const s = this.spot(), a = s.az * DEG, e = s.el * DEG; this.where = s;
@@ -211,12 +215,17 @@ export function createUi(opts) {
   const all = new Map(), list = [], dialogs = [], waits = new Map(), hovers = new Map(), drags = new Map(); let menus = [], note = null, waitId = 0;
 
   // ----- places that depend on other panels -----
+  /** A headset, or a picture of one: the sides are short. A plain screen has room for everything. */
+  ui.tight = () => ui.low || ui.stage !== 'screen';
+  const atSide = p => p.slot === 'left' || p.slot === 'tool' || p.name === 'coach';
+  ui.both = () => { const on = list.filter(p => atSide(p) && p.visible); return on.some(p => p.slot === 'left') && on.some(p => p.slot !== 'left'); };
+  ui.beside = way => list.find(p => atSide(p) && p.visible && p.pw && p.where && Math.sign(p.where.az) === way) || null;
   ui.seen = name => { const p = all.get(name); return p?.visible && p.pw ? p : null; }; ui.chipUp = () => !!ui.seen('chip');
   ui.middle = () => { const f = free(), l = f.left > -40, r = f.right < 40; return l === r ? 0 : l ? Math.min(12, (f.left + 45) / 2) : Math.max(-12, (f.right - 45) / 2); };
   /** The dock row: where p stands in it, and half its width, both in degrees of azimuth. */
   ui.rowAt = p => { const row = list.filter(q => q.base.row != null && (q === p || q.visible) && q.pw).sort((a, b) => a.base.row - b.base.row), k = 1 / Math.cos(PLACE.strip.el * DEG), all_ = row.reduce((a, q) => a + q.pw / U, 0) + ROW_GAP * Math.max(0, row.length - 1); let x = -all_ / 2, az = 0; for (const q of row) { const w = q.pw / U; if (q === p) az = (x + w / 2) * k; x += w + ROW_GAP; } return { az, half: Math.max(all_ / 2, 27) * k }; };
-  const moves = p => p.base.row != null || p.base.flank || p.slot === 'toast' || p.name === 'chip';
-  function line() { for (const p of list) if (p.visible && p.pw && p.where && moves(p)) { const s = p.spot(), w = p.where; if (Math.abs(s.az - w.az) + Math.abs(s.el - w.el) > 0.01) p.stand(); } }
+  const moves = p => p.base.row != null || p.base.flank || p.slot === 'toast' || p.name === 'chip' || atSide(p) || p.slot === 'dialog' || p.slot === 'center';
+  function line() { for (const p of list) if (p.visible && p.pw && p.where && moves(p)) { const s = p.spot(), w = p.where; if (Math.abs(s.az - w.az) + Math.abs(s.el - w.el) + Math.abs(s.fit - w.fit) > 0.01) p.stand(); } }
   // ----- folded panels: small until a ray rests on them. Panels with the same fold name open together -----
   const folds = new Map(), under = new Map(); // fold name -> { open, since, until }, source -> panel
   const foldOf = name => { let f = folds.get(name); if (!f) folds.set(name, f = { open: false, since: 0, opened: 0, until: 0 }); return f; };
@@ -238,8 +247,9 @@ export function createUi(opts) {
   const always = p => ['top', 'toolbar', 'strip', 'zoom', 'status', 'legend', 'minimap', 'left', 'center'].includes(p.slot);
   const dialog = () => dialogs[dialogs.length - 1] || null; ui.dialog = dialog;
   function shown(p) {
-    const m = ui.model; if (!m) return false; if (p.name === 'keyboard') return !!ui.typing; if (p.name === 'echo') return !!ui.typing && (ui.near() ? ui.typing.panel.slot !== 'search' : !['search', 'dialog', 'center'].includes(ui.typing.panel.slot)); if (p.slot === 'menu') return menus.some(q => q.panel === p); if (p.name === 'toast') return !!note;
-    if (p.slot === 'dialog') return dialog()?.panel === p; if (ui.typing && (p.def.typing === 'hide' || ['minimap', 'legend', 'toolbar'].includes(p.slot))) return false; if (ui.typing && ui.low && p.slot === 'top') return false; if (p.def.show) return !!p.def.show(m); return always(p) ? p.def.auto !== false || p.open : p.open;
+    const m = ui.model; if (!m) return false; if (p.name === 'keyboard') return !!ui.typing; if (p.name === 'echo') return !!ui.typing && (ui.near() ? ui.typing.panel.slot !== 'search' : !['search', 'dialog', 'center'].includes(ui.typing.panel.slot)); if (p.slot === 'menu') return menus.some(q => q.panel === p); if (p.name === 'toast') return !!note; if (p.name === 'chip' && note && m.S.chip?.kind === 'peek') return false; // one line under the graph, one thing on it
+    if (p.slot === 'dialog') return dialog()?.panel === p; if (atSide(p) && ui.tight() && (dialog() || list.some(q => q.slot === 'search' && q.open))) return false; // a dialog or the search stands where they would show behind it
+    if (ui.typing && (p.def.typing === 'hide' || ['minimap', 'legend', 'toolbar'].includes(p.slot))) return false; if (ui.typing && ui.low && p.slot === 'top') return false; if (p.def.show) return !!p.def.show(m); return always(p) ? p.def.auto !== false || p.open : p.open;
   }
   /** Shows and hides panels as the state says, and lays out the shown ones. */
   function sync() { for (const p of list) { const on = shown(p); if (on !== p.visible) { p.visible = on; if (!on) { p.mesh.visible = false; dropFor(p); } else p.stand(); } if (on) p.relayout(); } line(); tidyHover(); }
@@ -269,15 +279,23 @@ export function createUi(opts) {
     name: i ? 'menu' + i : 'menu', slot: 'menu', pad: 0.5, size: () => [menus[i]?.width || 20, menus[i] ? tall(menus[i]) : 10],
     layout(l) {
       const e = menus[i]; if (!e) return; if (e.title) { l.put(e.title, l.x + 0.5, l.y + 1.2, { size: T.small, weight: 600, color: ui.C.muted, w: l.w - 1 }); l.y += 2.3; }
-      if (e.filter) l.search('filter', { placeholder: 'Filter', change: () => undefined }); const q = e.filter ? l.value('filter').trim().toLowerCase() : '', items = q ? e.items.filter(it => it.type === 'item' && it.label.toLowerCase().includes(q)) : e.items;
-      l.scroll(e.key + q, b => { b.menu(items, it => it.sub ? { do: () => { openSub(i, it); }, on: e.sub === it.id } : { do: ev => runItem(it, ev) }); if (!items.length) b.empty(q ? 'No match' : 'Nothing here'); });
+      if (e.filter) l.search('filter', { placeholder: 'Filter', change: () => undefined }); const q = e.filter ? l.value('filter').trim().toLowerCase() : '', items = q ? e.items.filter(it => it.type === 'item' && it.label.toLowerCase().includes(q)) : e.items, press = it => it.sub ? { do: () => { openSub(i, it); }, on: e.sub === it.id } : { do: ev => runItem(it, ev) }, cut_ = halves(e);
+      if (cut_) return void l.columns([1, 1], [q => (q || l).menu(e.items.slice(0, cut_), press), q => (q || l).menu(e.items.slice(cut_), press)]);
+      l.scroll(e.key + q, b => { b.menu(items, press); if (!items.length) b.empty(q ? 'No match' : 'Nothing here'); });
     },
   });
   const panelOf = i => { const name = i ? 'menu' + i : 'menu'; if (!all.has(name)) register(menuDef(i)); return all.get(name); };
   function wide(items, title, least = 0) { let w = Math.max(MENU_W[0], least, title ? measure(title, px(T.small), 600) / U + 3 : 0); const pic = items.some(i => i.icon) ? 2.5 : 0; for (const it of items) if (it.label) w = Math.max(w, measure(it.label, px(T.body), 400) / U + pic + 2.8 + (it.right ? measure(String(it.right), px(T.small), 500) / U + 0.8 : 0) + (it.sub ? 1.7 : 0) + (it.run ? (ui.opts.shortcut?.(it.run.cmd, ui.kind)?.length || 0) * 0.6 + 0.6 : 0)); return Math.min(MENU_W[1], Math.ceil(w)); }
   /** As high as its rows. One that is too long ends half way down a row, so it is seen to go on. */
-  const TALL = MENU_EL[1] - MENU_EL[0], tall = e => {
-    const head = 1.5 + (e.title ? 2.3 : 0) + (e.filter ? 4 : 0), rows = e.items.map(it => (it.type === 'sep' ? 0.5 : it.type === 'header' ? 2.1 : 3.1)), all_ = head + (rows.reduce((a, h) => a + h, 0) || 2.4); if (all_ <= TALL) return all_;
+  const TALL = MENU_EL[1] - MENU_EL[0], rowsOf = items => items.map(it => (it.type === 'sep' ? 0.5 : it.type === 'header' ? 2.1 : 3.1)), headOf = e => 1.5 + (e.title ? 2.3 : 0) + (e.filter ? 4 : 0), high = items => rowsOf(items).reduce((a, h) => a + h, 0);
+  /** A menu of its own that is too tall for one column stands in two, so that every row is in view. The second begins at a line or a heading where it can. 0: one column. */
+  function halves(e) {
+    if (e.path?.length || e.filter || !e.items.some(it => it.type === 'header' || it.type === 'sep')) return 0; const head = headOf(e), all_ = high(e.items); if (head + all_ <= TALL) return 0; let best = 0, least = Infinity;
+    for (let i = 1; i < e.items.length; i++) { const t = Math.max(high(e.items.slice(0, i)), high(e.items.slice(i))), clean = e.items[i].type === 'header' || e.items[i - 1].type === 'sep'; if (head + t > TALL || e.items[i].type === 'sep' || e.items[i - 1].type === 'header') continue; const cost = t - (clean ? 9 : 0); if (cost < least) { least = cost; best = i; } } return best;
+  }
+  const room = (e, least = 0) => { const at = halves(e); if (!at) return wide(e.items, e.title, least); const one = Math.min(20, Math.max(wide(e.items.slice(0, at)), wide(e.items.slice(at)))); return Math.max(least, one * 2 + 0.6); };
+  const tall = e => {
+    const head = headOf(e), rows = rowsOf(e.items), all_ = head + (high(e.items) || 2.4), two = halves(e); if (two) return head + Math.max(high(e.items.slice(0, two)), high(e.items.slice(two))); if (all_ <= TALL) return all_;
     let h = head, at = head; for (let i = 0; i < rows.length; i++) { if (rows[i] === 3.1 && h + 1.7 <= TALL) at = h + 1.7; h += rows[i]; } return at;
   };
   /**
@@ -285,18 +303,20 @@ export function createUi(opts) {
    * ±38° and MENU_EL. Panel names are menu, menu1, menu2, so input.js knows them.
    */
   const menuEl = (el, h) => clamp(el, MENU_EL[0] + h / 2, Math.max(MENU_EL[0] + h / 2, MENU_EL[1] - h / 2));
-  function openMenu({ items, title = null, at = null, filter = false, width = 0, kind = null, from = null }) {
-    closeMenu(true); const p = panelOf(0), e = { items, title, filter, kind, from, path: [], sub: null, key: 'menu' + ++waitId, width: width || wide(items, title), panel: p }; menus = [e]; reset(p, {}); const h = tall(e), s = at ? sphere(at) : { az: 0, el: 0, dist: 1 }; const k = ui.stage === 'screen' ? [0.86, 0.83, 0.82] : ui.stage === 'eyes' ? [0.85, 0.88, 0.85] : [1, 1, 1];
-    const left = s.az / k[0] + 3 + e.width + 0 > 38 ? -1 : 1; p.at0 = { az: clamp(s.az / k[0] + left * (3 + e.width / 2), -38 + e.width / 2, 38 - e.width / 2), el: menuEl(s.el / k[1] - h / 2 + 2, h) }; p.base.dist = p.R = clamp(s.dist - 0.08, 0.6, 0.92); p.m = p.R * DEG / U; p.dist0 = null; p.shape = null; sync();
+  const WAIT = () => [{ id: 'wait', type: 'item', label: 'Counting…', disabled: true, reason: 'Still counting' }];
+  function openMenu({ items, load = null, title = null, at = null, ray = null, filter = false, width = 0, kind = null, from = null }) { // load: rows that come later, through setSub([], rows)
+    hideTip(); closeMenu(true); if (load) { items = WAIT(); width ||= 20; } const p = panelOf(0), e = { items, load, title, filter, kind, from, path: [], sub: null, key: 'menu' + ++waitId, width: 0, panel: p }; e.width = width || room(e); menus = [e]; reset(p, {}); const h = tall(e), s = at ? sphere(at) : { az: 0, el: 0, dist: 1 }; const k = ui.stage === 'screen' ? [0.86, 0.83, 0.82] : ui.stage === 'eyes' ? [0.85, 0.88, 0.85] : [1, 1, 1];
+    let a0 = s.az, a1 = s.az; if (ray) { toGroup(ray); const D = clamp(s.dist - 0.08, 0.6, 0.92), b = o1.dot(d1), q = b * b - o1.lengthSq() + D * D; if (q > 0) { o1.addScaledVector(d1, Math.sqrt(q) - b); const az = Math.atan2(o1.x, -o1.z) / DEG; if (Math.abs(az - s.az) < 25) { a0 = Math.min(a0, az); a1 = Math.max(a1, az); } } } // where the ray passes the menu: the hand is not at the eye, and no row may open under it
+    const left = a1 / k[0] + 3 + e.width > 38 ? -1 : 1; p.at0 = { az: clamp((left > 0 ? a1 : a0) / k[0] + left * (3 + e.width / 2), -38 + e.width / 2, 38 - e.width / 2), el: menuEl(s.el / k[1] - h / 2 + 2, h) }; p.base.dist = p.R = clamp(s.dist - 0.08, 0.6, 0.92); p.m = p.R * DEG / U; p.dist0 = null; p.shape = null; sync(); if (load) opts.sub?.(load, []);
   }
   function openSub(i, it) {
     const e = menus[i]; if (!e) return; const again = e.sub === it.id; cut(i + 1); if (again) { e.sub = null; sync(); return; } e.sub = it.id;
-    const path = [...e.path, it.id], load = !Array.isArray(it.sub), items = load ? [{ id: 'wait', type: 'item', label: 'Counting…', disabled: true, reason: 'Still counting' }] : it.sub, p = panelOf(i + 1), s = { items, title: null, filter: false, path, sub: null, key: 'menu' + ++waitId, width: Math.max(wide(items), load ? 20 : 0), panel: p, load }; menus.push(s); reset(p, {});
+    const path = [...e.path, it.id], load = !Array.isArray(it.sub), items = load ? WAIT() : it.sub, p = panelOf(i + 1), s = { items, title: null, filter: false, path, sub: null, key: 'menu' + ++waitId, width: Math.max(wide(items), load ? 20 : 0), panel: p, load }; menus.push(s); reset(p, {});
     const a = e.panel.at0, off = (e.width + s.width) / 2 + 0.4, right = a.az + off + s.width / 2 <= 40, h = tall(s), row = e.panel.boxOf(e.panel.zone(it.id) || { x: 0, y: 0, w: 0, h: 0 }), y = row ? a.el + (e.panel.ph / 2 - row[1]) / U : a.el;
     p.at0 = { az: right ? a.az + off : a.az - off, el: menuEl(y - h / 2 + 0.6, h) }; p.base.dist = p.R = Math.max(0.5, e.panel.R - 0.02); p.m = p.R * DEG / U; p.dist0 = null; p.shape = null; sync(); if (load) opts.sub?.(it.sub, path);
   }
   /** The rows of a loaded submenu. A late answer for a closed one is dropped. */
-  function setSub(path, items) { const e = menus.find(q => q.path.join('/') === path.join('/') && q.load); if (!e) return false; e.items = items; e.width = wide(items); e.key = 'menu' + ++waitId; const p = e.panel, h = tall(e), t = p.at0.el + tall({ items: [{ type: 'item' }] }) / 2; p.at0 = { ...p.at0, el: menuEl(t - h / 2, h) }; sync(); return true; }
+  function setSub(path, items) { const e = menus.find(q => q.path.join('/') === path.join('/') && q.load); if (!e) return false; e.items = items; e.width = room(e); e.key = 'menu' + ++waitId; const p = e.panel, h = tall(e), t = p.at0.el + tall({ title: e.title, items: [{ type: 'item' }] }) / 2; p.at0 = { ...p.at0, el: menuEl(t - h / 2, h) }; sync(); return true; }
   /** New rows for the open menu after a `keep` row, with the same submenus open. */
   function setMenu(items) { if (!menus.length) return; menus[0].items = items; for (let i = 1; i < menus.length; i++) { const it = menus[i - 1].items.find(q => q.id === menus[i - 1].sub); if (!it) { cut(i); break; } if (Array.isArray(it.sub)) menus[i].items = it.sub; } sync(); }
   function cut(i) { for (const e of menus.splice(i)) { if (ui.typing?.panel === e.panel) blur(); } }
@@ -364,7 +384,7 @@ export function createUi(opts) {
   function shut(p) { if (p.slot === 'menu') { closeMenu(); return; } if (p.slot === 'dialog') { leave(dialogs.find(d => d.panel === p)); return; } const c = p.def.closeWith; if (c) result(typeof c === 'function' ? c(ui.model) : c, p, {}); else if (p.slot === 'tool') opts.run?.({ cmd: 'panel', args: { name: p.name } }, { panel: p.name, control: 'close', src: null, kind: ui.kind, at: null }); else { close(p.name); opts.closed?.(p.name); } }
   function pressZone(p, z, e) {
     if (menus.length && p.slot !== 'menu' && p.slot !== 'keyboard') { closeMenu(); return { did: 'closed' }; } // a press outside a menu only closes it
-    if (p.def.fold && e.src != null && performance.now() - foldOf(p.def.fold).opened < SETTLES) return { did: 'nothing' }; // it has just opened: what stands under the ray now was not there when the press began
+    if (p.def.fold && e.src != null && !z.live && performance.now() - foldOf(p.def.fold).opened < SETTLES) return { did: 'nothing' }; // it has just opened: what stands under the ray now was not there when the press began
     if (z.off) { opts.cue?.('refused', e); p.shake = 0.22; if (typeof z.off === 'string') showTip(p, z, z.off); return { did: 'refused', refused: z.off }; }
     if (ui.typing && p.slot !== 'keyboard' && !(ui.typing.panel === p) && p.slot !== 'menu') blur(); if (!z.do) return { did: 'nothing' }; hideTip(); const at = e.at || place(p, z), ev = { count: 1, repeated: 0, x: 0.5, y: 0.5, ...e, at, control: z.id }, r = typeof z.do === 'function' ? z.do(ev) : z.do; opts.cue?.('press', e); result(r, p, ev); relay(p); return { did: 'pressed', panel: p.name, control: z.id };
   }
@@ -424,7 +444,7 @@ export function createUi(opts) {
     if (i.type === 'hover') { if (p) under.set(i.src, p); else under.delete(i.src); const z = p && i.hit.control ? i.hit.control : null; if (z) hovers.set(i.src, { panel: p, control: z, down: false }); else hovers.delete(i.src); if (tip.panel && !(p === tip.panel && z === tip.zone)) hideTip(); return on ? { did: 'hover' } : null; }
     if (!p) return null; const z = i.hit.control ? p.zone(i.hit.control) : null;
     if (i.type === 'press') { const h = hovers.get(i.src); if (h) h.down = true; return { did: 'press' }; }
-    if (i.type === 'dwell') { if (z) showTip(p, z, (typeof z.off === 'string' && z.off) || z.tip, z.do?.cmd && !z.off ? opts.shortcut?.(z.do.cmd, ui.kind) : null); return { did: 'tip' }; }
+    if (i.type === 'dwell') { if (z && (!menus.length || p.slot === 'menu')) showTip(p, z, (typeof z.off === 'string' && z.off) || z.tip, z.do?.cmd && !z.off ? opts.shortcut?.(z.do.cmd, ui.kind) : null); return { did: 'tip' }; }
     if (i.type === 'tap' || i.type === 'repeat' || i.type === 'menu-run') {
       const h = hovers.get(i.src); if (h && i.type === 'tap') h.down = false; if (!z) { if (menus.length && p.slot !== 'menu' && p.slot !== 'keyboard') closeMenu(); return { did: 'nothing' }; } if (i.type === 'repeat' && !z.repeat) return { did: 'nothing' }; if (i.type === 'tap' && i.repeated && z.repeat) return { did: 'nothing' }; if (i.type === 'menu-run' && z.danger) return { did: 'nothing' };
       const at = i.hit.point ? spotOn(p, i.hit.point) : null, part = at ? p.part(z, at.x, at.y) : {}; return pressZone(p, z, { ...part, count: i.count || 1, repeated: i.type === 'repeat' ? i.n : 0, src: i.src, kind: i.kind, at: place(p, z) });

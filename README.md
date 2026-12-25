@@ -98,11 +98,49 @@ brew install --cask android-platform-tools     # adb
 .venv/bin/python tools/quest.py --emulate      # an emulated Quest 2, full screen in Chrome
 ```
 
-This opens `static/vr-next.html`, the next version of the VR page, and needs no adb. The mouse aims the right controller, the left button is the trigger, and the wheel is the thumbstick. H lists all keys. In this version you drag nodes and their neighbours follow, select relationships and read their attributes, walk from node to node, filter, trace a path, and pick one of five layouts. The emulator (IWER, MIT) is fetched once from the npm registry into `.cache/test-deps/` and checked against a pinned hash. It shows the look and the controls. Frame rate and comfort need the real headset.
+This opens `static/vr-next.html`, the next version of the page, and needs no adb. The mouse aims the right controller, the left button is the trigger, and the wheel is the thumbstick. H lists all keys. The emulator (IWER, MIT) is fetched once from the npm registry into `.cache/test-deps/` and checked against a pinned hash. It shows the look and the controls. Frame rate and comfort need the real headset.
 
-`tools/quest.py` without `--emulate` still opens the first version, `static/vr.html`, on the headset. While it runs, the headset can also open `http://localhost:8744/vr-next.html`.
+`tools/quest.py` without `--emulate` still opens the first version, `static/vr.html`. While it runs, the headset can also open `http://localhost:8744/vr-next.html`.
 
-`tests/test_quest.py` checks the launcher with a fake adb. `tests/run_vr2_tests.py` drives the next version. `tests/run_vr_tests.py` drives the page on an emulated Quest 2 and needs the running fixture. The top of that file says how to fetch the emulator.
+### The next version: the explorer in the headset
+
+The page opens with a graph on it: the last one you had, or the AWS starter scene. Step inside with one trigger press or pinch, and it stands around you. The first time, a lesson of eight steps starts beside it. If Neo4j is not up yet, the page says so and loads by itself later. The card with the starter scenes comes after New, or with `?scene=none`. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`) opens one of them, and `?viz=<id>` opens a saved view.
+
+It does what the 2D page does with a graph: search, expand by type and amount, collapse, select, pin, hide, filter, group, color and size by a property, six layouts, focus on a query's result, Cypher and saved queries, saved views, export. The menus have the rows of the 2D menus, with the same counts and the same reasons when a row is off.
+
+| | Controllers (right hand is the main one; Settings swaps them) | Hands |
+|---|---|---|
+| Select | trigger on a node or a relationship | pinch |
+| Expand | double tap the trigger on a node | double pinch |
+| Choose what to load | hold the trigger on the number of a node and pull out a strand; stick left or right sets the amount | pinch the number and pull |
+| Menu | A on a node, a relationship, or empty space | pinch a node and hold still |
+| Select more | hold A and tap; hold B and tap adds the neighbors too | hold a pinch on empty space with the other hand, or press Add |
+| Lasso | hold A and draw around nodes, or press Lasso | press Lasso, then pinch and draw |
+| Move a node | drag it; A during the drag pins it when you let go | pinch and drag |
+| Turn | drag empty space, or stick left or right | pinch empty space and move |
+| Zoom | stick up or down, or both grips apart and together | both hands pinch empty space, apart and together |
+| Carry the graph | grip and move | pinch the bar below the graph |
+| Find it again | press the main stick; press the other one for the minimap | zoom buttons, minimap |
+| Undo, redo | X and Y. Hold X for the history, hold Y for all commands | buttons in the top bar |
+| Close or go back | B | Close in the tool strip |
+| Panels | point and press; grip moves a panel | point and pinch; the keyboard comes close enough for a fingertip |
+
+A light squeeze of the grip with the trigger does nothing: a grip counts when it is firm and the hand moves. Two grips that close together always take the graph. While the ray rests on a node the graph stands still, so a second press goes where you point.
+
+**Path** shows the route between two nodes. Pick From and To from a menu, by pointing, or by search. The nodes of the route line up in view with their captions, the rest of the graph steps back, and the panel lists every node with the relationships between them, to read, select or expand. Routes that only run through accounts and other hubs are left out at first and named as such. If the canvas has no route, it asks the database, up to six relationships.
+
+Different from the 2D page on purpose:
+
+- With groups closed, Select counts what is drawn. Open the groups to select their members.
+- Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
+- New also ends grouping by a rule and grouped relationships.
+- An icon marked automatic is a guess from the category name. The 2D page shows a letter there.
+- Downloads and links wait on the page until you take the headset off.
+- The headset cannot change data. Saved queries are read-only there.
+
+### Tests
+
+`tests/test_quest.py` checks the launcher with a fake adb, and `tests/run_vr_tests.py` the first version. For the next version `node --test tests/vr/*.test.mjs` covers the parts without a page. These drive the page in an emulated Quest 2 and start a server of their own: `run_vr_start_tests.py` (the opening graph, the eight steps, the first presses, routes in view), `run_vr2_tests.py` (graph and input), `run_vr_read_tests.py` (selection, path, table), `run_vr_shape_tests.py` (filters, design, layouts), `run_vr_desk_tests.py` (queries, export, settings), `run_vr_panel_tests.py`, `run_vr_view_tests.py`, and `run_vr_parity_tests.py`, which compares the headset with the 2D page row by row. The top of `run_vr2_tests.py` says how to fetch the emulator.
 
 ## Your own Neo4j
 
@@ -267,7 +305,12 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `static/app.js` | UI |
 | `static/render.js` | Canvas2D renderer |
 | `static/vr.html`, `static/vr*.js` | the VR page: data, input, panels, and the 3D layout |
-| `static/vr-next.html`, `static/vr/` | the next VR page: `main.js` state and input, `view.js` drawing, `ui.js` panels, `sim.js` layouts, `emulate.js` mouse and keyboard as a headset |
+| `static/vr-next.html`, `static/vr/main.js` | the next VR page: state, frame loop, and `run()`, the one place where a command is carried out |
+| `static/vr/input.js`, `hands.js`, `flat.js`, `emulate.js` | one table of gestures; controllers and hands; mouse and keyboard; the emulated headset |
+| `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |
+| `static/vr/view.js`, `sim.js`, `space.js`, `tools.js`, `fan.js`, `style.js` | drawing, layouts and physics, fitting the graph between the panels, lasso and strands, colors and icons |
+| `static/vr/ui.js`, `menus.js`, `panels.js`, `panels/`, `text.js` | the curved panels, the menus, one file for each panel, text and keyboard |
+| `static/vr/help.js`, `feedback.js` | labels, the eight steps, the Help panel; sound and haptics |
 | `tools/quest.py` | opens the VR page on a connected Meta Quest, or with `--emulate` in Chrome |
 | `run_local.py` | venv, Docker Neo4j, GraphQL fixture, sample load, server |
 | `docker-compose.yml` | the same two containers, without seeding or starting the explorer |

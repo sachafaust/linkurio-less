@@ -128,13 +128,14 @@ def selection_node(b, url, hand=False):
 
     def opens():
         expect(not visible(pg, "selection"), "open with nothing selected")
-        i = free_node(pg, "n.props && n.category === 'AWSRole'")
+        i = free_node(pg, "n.kind === 'node' && Object.keys(n.props).length > 3")
         tap_node(pg, i)
         settle(pg)
         expect(visible(pg, "selection"), "the panel stays away")
         n = js(pg, "i => __vr.S.nodes[i]", i)
         t = panel_text(pg)
-        expect(js(pg, "i => __vr.app.style.nodeCaption(__vr.S.nodes[i])", i) in t and "#" + n["id"].split(":")[-1] in t and "AWSROLE" in t and "100%" in t, t)
+        solid = "".join(t.split())  # long names and ids run over two lines
+        expect("".join(js(pg, "i => __vr.app.style.nodeCaption(__vr.S.nodes[i])", i).split()) in solid and "#" + n["id"].split(":")[-1] in t and n["category"].upper() in t and "100%" in t, t)
         shot(pg, "node" + ("-hand" if hand else ""))
         return n["category"]
     check("P-75 P-76 a pressed node opens its panel" + tag, opens, pg)
@@ -803,7 +804,7 @@ def paths(b, url, hand=False):
         run(pg, "path.find", **{"from": "pa", "to": "palone"})
         settle(pg)
         t = panel_text(pg, "path").replace("\n", " ")
-        expect("No path" in t and {"avoid", "database", "again", "expand/pa", "expand/palone"} <= set(controls(pg, "path")), (t, controls(pg, "path")))
+        expect("No path" in t and "in the database" in t and {"avoid", "again", "expand/pa", "expand/palone"} <= set(controls(pg, "path")) and "database" not in controls(pg, "path"), (t, controls(pg, "path")))
         shot(pg, "path-none")
         js(pg, "() => __vr.app.history.facts(d => { const raw = new Map(d.raw); raw.set('late', { id: 'late', source: 'pd', target: 'palone', type: 'LATE', props: {} }); return { ...d, raw }; })")
         press(pg, "path", "again")

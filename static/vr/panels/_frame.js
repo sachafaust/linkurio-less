@@ -24,39 +24,44 @@ const top = {
   },
 };
 
-const PANELS = [['filters', 'Filters', 'FilterVariant'], null, ['design', 'Design', 'Brush'], ['layout', 'Layout', 'GraphOutline'], null, ['nodegroup', 'Node grouping', 'SelectGroup'], ['edgegroup', 'Edge grouping', 'VectorLink'], null, ['queries', 'Queries', 'CodeBraces']];
+const PANELS = [['filters', 'Filters', 'FilterVariant'], null, ['design', 'Design', 'PaletteOutline'], ['layout', 'Layout', 'GraphOutline'], null, ['nodegroup', 'Node grouping', 'SelectGroup', 'Groups'], ['edgegroup', 'Edge grouping', 'VectorLink', 'Edges'], null, ['queries', 'Queries', 'CodeBraces']];
 const DOCK = 5.2; // height of the row under the graph
+/** As wide as its name, so none is cut short. */
+const keyW = label => Math.max(3.1, Math.ceil(measure(label, Math.round(T.small * 36), 400) / 3.6 + 2) / 10);
+/** An icon over its name: how every button of the dock looks. */
+function barKey(l, o, x, w) {
+  const ink = o.off ? BAR.off : o.on ? '#ffffff' : BAR.text; if (o.on) l.box(x + 0.1, 0.55, w - 0.2, DOCK - 1.1, { r: 0.4, fill: l.C.tealFill }); l.glyph(o.icon, x + w / 2, 1.95, 1.9, ink); if (o.dot) l.box(x + w / 2 + 0.7, 0.85, 0.7, 0.7, { r: 0.35, fill: l.C.teal }); l.put(o.label, x + w / 2, 3.75, { size: T.small, color: ink, align: 'center', w: w - 0.1 }); l.zone(o.id, x, 0.4, w, DOCK - 0.8, o);
+}
 const toolbar = {
-  name: 'toolbar', slot: 'toolbar', look: 'bar', size: [PANELS.filter(Boolean).length * 3.4 + 0.9 + 0.8, DOCK], pad: 0.4, typing: 'hide',
-  layout(l, m) { let x = l.x; for (const p of PANELS) { if (!p) { l.box(x + 0.12, 1.1, 0.05, DOCK - 2.2, { r: 0, fill: BAR.line }); x += 0.3; continue; } const [name, tip, icon] = p; l.iconKey({ bar: true, id: name, icon, tip, size: 2.1, on: m.panel === name, dot: name === 'filters' && hasFilters(m.G.doc), do: cmd('panel', { name }) }, x, (DOCK - 3.6) / 2, 3.4, 3.6); x += 3.4; } },
+  name: 'toolbar', slot: 'toolbar', look: 'bar', size: () => [PANELS.reduce((a, p) => a + (p ? keyW(p[3] || p[1]) : 0.2), 0.8), DOCK], pad: 0.4, typing: 'hide',
+  layout(l, m) { let x = l.x; for (const p of PANELS) { if (!p) { l.box(x + 0.08, 1.1, 0.05, DOCK - 2.2, { r: 0, fill: BAR.line }); x += 0.2; continue; } const [name, tip, icon, label = tip] = p; barKey(l, { id: name, icon, label, tip, on: m.panel === name, dot: name === 'filters' && hasFilters(m.G.doc), do: cmd('panel', { name }) }, x, keyW(label)); x += keyW(label); } },
 };
 
-// One row: what each trigger press does, then Close and the list of commands. Undo and Redo stand in the top bar; when that bar
-// is far away, over the graph, they are here as well.
+// One row: what each trigger press does, then Close and the list of commands. Undo and Redo stand in the top bar, on
+// X and Y, and nowhere twice.
 const TOOLS = [['point', 'Point', 'CrosshairsGps'], ['add', 'Add', 'PlusBoxMultipleOutline'], ['lasso', 'Lasso', 'Lasso'], ['edge-lasso', 'Edge lasso', 'VectorPolyline'], ['brush', 'Brush', 'Brush']];
-function stripCells(m, low) {
-  const { S, history: h } = m, tool = S.mode?.tool || 'point', undo = low ? [] : [{ id: 'undo', label: 'Undo', icon: 'ArrowLeft', do: cmd('undo'), off: S.busy ? BUSY : h?.canUndo ? null : 'Nothing to undo' }, { id: 'redo', label: 'Redo', icon: 'ArrowRight', do: cmd('redo'), off: S.busy ? BUSY : h?.canRedo ? null : 'Nothing to redo' }];
-  return [...undo, ...TOOLS.map(([name, label, icon]) => ({ id: name, label: name === 'edge-lasso' ? 'Edges' : label, icon, tip: label, on: tool === name, do: cmd('tool', { name }) })), { id: 'peel', label: 'Peel', icon: 'Eye', tip: 'Peel away what is in front', on: !!S.mode?.peel, do: cmd('peel', { depth: S.mode?.peel ? null : 0.2 }) },
-    { id: 'close', label: 'Close', icon: 'Close', tip: 'Close the newest thing: menu, dialog, tool, selection', do: cmd('close') }, { id: 'commands', label: 'Find', icon: 'FormatListBulleted', tip: 'Commands', do: cmd('commands') }, { id: 'exit', label: 'Exit VR', icon: 'Home', w: 4.4, do: cmd('exit') }];
+function stripCells(m) {
+  const { S } = m, plain = m.data?.kind === 'mouse';
+  const tool = S.mode?.tool || 'point';
+  return [...TOOLS.map(([name, label, icon]) => ({ id: name, label, icon, tip: label, on: tool === name, do: cmd('tool', { name }) })), { id: 'peel', label: 'Peel', icon: 'Eye', tip: 'Peel away what is in front', on: !!S.mode?.peel, do: cmd('peel', { depth: S.mode?.peel ? null : 0.2 }) },
+    { id: 'close', label: 'Close', icon: 'Close', tip: 'Close the newest thing: menu, dialog, tool, selection', do: cmd('close') }, { id: 'commands', label: 'Commands', icon: 'FormatListBulleted', tip: 'Every command, by name', do: cmd('commands') }, { id: 'exit', label: plain ? '2D page' : 'Exit VR', icon: 'Home', do: cmd('exit') }];
 }
-const CELL = 3.6;
 const strip = {
-  name: 'strip', slot: 'strip', look: 'bar', size: (m, host) => [0.8 + stripCells(m, host?.low).reduce((a, c) => a + (c.w || CELL), 0), DOCK], pad: 0.4, typing: 'hide',
+  name: 'strip', slot: 'strip', look: 'bar', size: m => [0.8 + stripCells(m).reduce((a, c) => a + keyW(c.label), 0), DOCK], pad: 0.4, typing: 'hide',
   layout(l, m) {
-    let x = l.x; for (const o of stripCells(m, l.host.low)) {
-      const w = o.w || CELL, ink = o.off ? BAR.off : BAR.text; if (o.on) l.box(x + 0.1, 0.55, w - 0.2, DOCK - 1.1, { r: 0.4, fill: l.C.tealFill });
-      l.glyph(o.icon, x + w / 2, 1.95, 1.9, ink); l.put(o.label, x + w / 2, 3.75, { size: T.small, color: ink, align: 'center', w: w - 0.1 }); l.zone(o.id, x, 0.4, w, DOCK - 0.8, o); x += w;
+    let x = l.x; for (const o of stripCells(m)) {
+      const w = keyW(o.label); barKey(l, o, x, w); x += w;
     }
   },
 };
 
-const zoom = {
-  name: 'zoom', slot: 'zoom', look: 'bar', fold: 'zoom', size: (m, host) => (host?.folded ? [6.6, 3.2] : [11.4, 7.6]), pad: 0.4, typing: 'hide',
+// Minus and plus are always there and never move; pointing at them adds the rest above.
+const HALF = 3.1, STEP = 3.4, zoom = {
+  name: 'zoom', slot: 'zoom', look: 'bar', fold: 'zoom', size: (m, host) => [2 * HALF + 0.2, host?.folded ? STEP + 0.2 : 3 * STEP + 0.2], pad: 0.1, typing: 'hide',
   layout(l, m) {
-    if (l.host.folded) { l.glyph('Minus', 2, 1.6, 1.7, BAR.text); l.glyph('Plus', 4.6, 1.6, 1.7, BAR.text); l.box(3.28, 0.9, 0.05, 1.4, { r: 0, fill: BAR.line }); l.zone('open', 0, 0, l.pw, l.ph, { tip: 'Zoom, Locate, Fit and Minimap' }); return; }
-    const key = (o, x, y, w) => l.iconKey({ bar: true, size: 2, ...o }, l.x + x, 0.4 + y, w, 3.4), a = l.w / 2, b = l.w / 3;
-    key({ id: 'zoom-out', icon: 'Minus', tip: 'Zoom out', repeat: true, do: cmd('zoom', { by: 1 / 1.35 }) }, 0, 3.4, a); key({ id: 'zoom-in', icon: 'Plus', tip: 'Zoom in', repeat: true, do: cmd('zoom', { by: 1.35 }) }, a, 3.4, a);
-    key({ id: 'locate', icon: 'CrosshairsGps', tip: 'Locate', do: cmd('locate') }, 0, 0, b); key({ id: 'fit', icon: 'ArrowExpandAll', tip: 'Fit', do: cmd('fit') }, b, 0, b); key({ id: 'minimap', icon: 'MapOutline', tip: 'Minimap', on: !!m.S.prefs?.minimap, do: cmd('minimap') }, 2 * b, 0, b);
+    const key = (o, col, row, w = HALF) => l.iconKey({ bar: true, size: 2, ...o }, l.x + col * HALF, l.ph - 0.1 - (row + 1) * STEP, w, STEP);
+    key({ id: 'zoom-out', icon: 'Minus', tip: 'Zoom out', repeat: true, live: true, do: cmd('zoom', { by: 1 / 1.35 }) }, 0, 0); key({ id: 'zoom-in', icon: 'Plus', tip: 'Zoom in', repeat: true, live: true, do: cmd('zoom', { by: 1.35 }) }, 1, 0); if (l.host.folded) return;
+    key({ id: 'fit', icon: 'ArrowExpandAll', tip: 'Fit', do: cmd('fit') }, 0, 1); key({ id: 'locate', icon: 'CrosshairsGps', tip: 'Locate', do: cmd('locate') }, 1, 1); key({ id: 'minimap', icon: 'MapOutline', tip: 'Minimap', on: !!m.S.prefs?.minimap, do: cmd('minimap') }, 0, 2, 2 * HALF);
   },
 };
 
@@ -75,7 +80,7 @@ export function statusChips(m) {
 /** The status chips of a model, folded into one short line until they are pointed at. What went wrong or is running shows at once. */
 export function statusPanel(chips) {
   const k = Math.round(T.small * 36), wide = c => measure(c.text, k, 400) / 36 + (c.icon ? 1.7 : 0) + 1.3, short = m => {
-    const all = chips(m), n = counts(m.G.doc).nodes, run = all.find(c => c.id === 'busy'), save = all.find(c => c.id === 'save'); return run ? { text: run.text, color: 'teal' } : { text: plural(n, 'node'), icon: n ? save?.icon : null, tone: save?.tone };
+    const all = chips(m), n = counts(m.G.doc).nodes, run = all.find(c => c.id === 'busy'); return run ? { text: run.text, color: 'teal' } : { text: plural(n, 'node') }; // whether it is saved is said in words, one level deeper: a warning sign next to the count read as a warning about the count
   }, shut = (m, host) => host?.folded && m.S.online !== false;
   return {
     look: 'none', fold: 'about', max: 20, pad: 0, typing: 'hide', size: (m, host) => (shut(m, host) ? [Math.max(6, Math.round(wide(short(m)) * 4) / 4), 3.2] : [Math.min(20, Math.max(...chips(m).map(wide))), chips(m).length * 3]),
@@ -89,11 +94,11 @@ export function statusPanel(chips) {
 const status = { name: 'status', slot: 'status', ...statusPanel(statusChips) };
 
 // Colored dots until it is pointed at, then the names and counts.
-const DOT = 1.55, legend = {
+const DOT = 1.4, ACROSS = 4, legend = {
   name: 'legend', slot: 'legend', look: 'bar', fold: 'about', pad: 0.4, typing: 'hide', show: m => m.G.doc.nodes.size > 0 && m.style.families(m.G).length > 0,
-  size(m, host) { const all = m.style.families(m.G), k = Math.round(T.small * 36); if (host?.folded) return [Math.min(12, all.length) * DOT + 1.3, 3.2]; const w = Math.max(...all.map(f => measure(f.label, k, 400) / 36 + measure(num(f.count), k, 400) / 36)) + 3.8; return [w * Math.ceil(all.length / 8) + 0.8, 0.8 + 3 * Math.min(8, all.length)]; },
+  size(m, host) { const all = m.style.families(m.G), k = Math.round(T.small * 36); if (host?.folded) return [ACROSS * DOT + 0.8, Math.ceil(Math.min(12, all.length) / ACROSS) * DOT + 0.7]; const w = Math.max(...all.map(f => measure(f.label, k, 400) / 36 + measure(num(f.count), k, 400) / 36)) + 3.8; return [w * Math.ceil(all.length / 8) + 0.8, 0.8 + 3 * Math.min(8, all.length)]; },
   layout(l, m) {
-    const all = m.style.families(m.G); if (l.host.folded) { all.slice(0, 12).forEach((f, i) => l.box(0.65 + i * DOT + 0.2, 1.02, 1.15, 1.15, { r: 0.58, fill: f.shown ? f.color : null, line: f.shown ? null : BAR.off, lw: 0.1 })); l.zone('open', 0, 0, l.pw, l.ph, { tip: 'Legend: the families on the canvas' }); return; }
+    const all = m.style.families(m.G); if (l.host.folded) { all.slice(0, 12).forEach((f, i) => l.box(0.5 + (i % ACROSS) * DOT, 0.45 + Math.floor(i / ACROSS) * DOT, 1.15, 1.15, { r: 0.58, fill: f.shown ? f.color : null, line: f.shown ? null : BAR.off, lw: 0.1 })); l.zone('open', 0, 0, l.pw, l.ph, { tip: 'Legend: the families on the canvas' }); return; }
     const w = l.w / Math.ceil(all.length / 8); all.forEach((f, i) => {
       const x = l.x + Math.floor(i / 8) * w, y = l.y + (i % 8) * 3; l.box(x + 0.5, y + 0.92, 1.15, 1.15, { r: 0.58, fill: f.shown ? f.color : null, line: f.shown ? null : BAR.off, lw: 0.1 });
       const nw = l.put(num(f.count), x + w - 0.5, y + 1.5, { size: T.small, align: 'right', color: f.shown ? BAR.muted : BAR.off }); l.put(f.label, x + 2.2, y + 1.5, { size: T.small, color: f.shown ? BAR.text : BAR.off, w: w - nw - 2.9 });

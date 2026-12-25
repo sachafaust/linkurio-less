@@ -261,9 +261,9 @@ def test_list_box_opens_a_filtered_menu(page):
 def test_dialogs_answer_ask_first_and_deafen_the_rest(page):
     pg = page("frame=1&panel=_example&low=1")
     r = pg.evaluate("""async () => { ui.register({ name: 'limit', slot: 'dialog', title: 'Limit', size: [30, 'auto'], state: a => ({ n: a.n }), layout(l) { l.stepper('n', { label: 'Limit', value: l.state.n, max: 9, pick: v => { l.state.n = v; l.state.dirty = true; } }); l.footer(3.2, () => l.buttons([{ id: 'ok', label: 'OK', do: () => ({ answer: { n: l.state.n } }) }])); } });
-      const a = ui.ask('limit', { n: 4 }); paint(); tap('limit', 'n/+'); paint(); const side = ui.hit(aim('_example', 'tab/edges')); const deaf = [side.panel.name, side.zone]; tap('limit', 'ok'); const one = await a; const b = ui.ask('limit', { n: 1 }); paint(); const fresh = P('limit').state.n; tap('limit', 'close'); const two = await b;
+      const a = ui.ask('limit', { n: 4 }); paint(); tap('limit', 'n/+'); paint(); const side = ui.hit(aim('zoom', 'zoom-in')); const deaf = [side.panel.name, side.zone, P('_example').visible]; tap('limit', 'ok'); const one = await a; const b = ui.ask('limit', { n: 1 }); paint(); const fresh = P('limit').state.n; tap('limit', 'close'); const two = await b;
       const c = ui.ask('limit', { n: 1 }); paint(); tap('limit', 'n/+'); tap('limit', 'close'); await 0; paint(); const asked = ui.dialog(); tap('confirm', 'cancel'); await new Promise(r => setTimeout(r, 20)); const still = ui.dialog(); paint(); ui.closeOne(); await 0; paint(); tap('confirm', 'ok'); return { deaf, one, fresh, two, asked, still, three: await c, end: ui.dialog() }; }""")
-    expect(r["deaf"] == ["_example", None] and r["one"] == {"n": 5} and r["fresh"] == 1 and r["two"] is None, r)
+    expect(r["deaf"] == ["zoom", None, False] and r["one"] == {"n": 5} and r["fresh"] == 1 and r["two"] is None, r)
     expect(r["asked"] == "confirm" and r["still"] == "limit" and r["three"] is None and r["end"] is None, r)
 
 

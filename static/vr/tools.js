@@ -24,8 +24,8 @@ function basis(normal) {
 export function inPolygon(p, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) inside = !inside;
+    const a = poly[i], b = poly[j];   // by index: taking pairs apart makes garbage, and this runs for every node in every frame of a loop
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
   }
   return inside;
 }
@@ -82,7 +82,7 @@ export function createLasso({ mode, add = false, base, head, centre, stepDeg = 0
   }
   // The count shown while the loop grows. The graph stands still during a stroke, so every point is projected once.
   // A new corner k changes what is inside by the triangle (first corner, k - 1, k), so only that is looked at.
-  let seen = null;
+  let seen = null; const three = [null, null, null], one = [0, 0];
   const still = (where, n) => seen.marks.every(([i, x, y, z]) => { const p = i < n && where(i); return p && p[0] === x && p[1] === y && p[2] === z; });
   function look(G, where, skip) {
     const n = G.nodes.length, m = G.curves.length, u = new Float64Array(n + m), v = new Float64Array(n + m), at = new Float64Array(3 * n), marks = [];
@@ -103,9 +103,9 @@ export function createLasso({ mode, add = false, base, head, centre, stepDeg = 0
     if (!seen || seen.G !== G || seen.skip !== skip || !still(where, G.nodes.length)) look(G, where, skip);
     const { u, v, inside } = seen, n = G.nodes.length;
     for (; seen.corners < poly.length; seen.corners++) {
-      const three = [poly[0], poly[seen.corners - 1], poly[seen.corners]], us = three.map(p => p[0]), vs = three.map(p => p[1]);
-      const u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
-      for (let k = 0; k < u.length; k++) if (v[k] >= v0 && v[k] < v1 && u[k] < u1 && inPolygon([u[k], v[k]], three)) inside[k] ^= 1;
+      three[0] = poly[0]; three[1] = poly[seen.corners - 1]; three[2] = poly[seen.corners]; const [a, b, c] = three;
+      const u1 = Math.max(a[0], b[0], c[0]), v0 = Math.min(a[1], b[1], c[1]), v1 = Math.max(a[1], b[1], c[1]);
+      for (let k = 0; k < u.length; k++) if (v[k] >= v0 && v[k] < v1 && u[k] < u1) { one[0] = u[k]; one[1] = v[k]; if (inPolygon(one, three)) inside[k] ^= 1; }
     }
     const out = { nodes: 0, links: 0 };
     for (let k = 0; k < inside.length; k++) if (inside[k]) { if (k < n) out.nodes++; else out.links++; }
@@ -228,7 +228,7 @@ export function createBrush({ base, erase = false, radius = 0.08, depth }) {
 
 const NEAR_M = 0.04, TIP_M = 0.14, AIM_M = 0.015, STICKY = 5 * RAD;
 
-export function createPull({ id, origin, normal, summary = null, limit, shown = 0 }) {
+export function createPull({ id, origin, normal, summary = null, limit, shown = 0, reach = TIP_M }) { // reach: how far out the words stand, in metres
   if (id == null || !finite(origin) || !finite(normal)) throw new TypeError('createPull needs id, origin and normal');
   origin = origin.slice();
   const top = Math.max(1, Math.floor(limit) || 1), low = Math.min(5, top);
@@ -247,7 +247,7 @@ export function createPull({ id, origin, normal, summary = null, limit, shown = 
     // Clockwise from the top, as the wearer sees it.
     list = all.map((s, i) => {
       const turn = 2 * Math.PI * i / all.length;
-      const tip = along(along(origin, up, Math.cos(turn) * TIP_M), right, Math.sin(turn) * TIP_M);
+      const tip = along(along(origin, up, Math.cos(turn) * reach), right, Math.sin(turn) * reach);
       return { ...s, over: s.count != null && s.count > top, tip, turn };
     });
   }

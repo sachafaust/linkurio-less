@@ -3,7 +3,7 @@
 // data.path = { from, to: node or null, picking: 'from' | 'to' | null, avoid, routes, at, on: row, open, hubs, only, busy, error, asked, shown }.
 // shown is the object main keeps in S.path. When main drops it (B, or a route node that went away), the panel goes too.
 import { counts, hiddenCount } from '../doc.js';
-import { findRoutes, hubsOf, links, routeQuery, stepsOf, straighten } from '../path.js';
+import { apart, findRoutes, hubsOf, links, routeQuery, stepsOf, straighten } from '../path.js';
 import { mark, plain, sections, subline } from '../text.js';
 import { T, num, plural } from './_kit.js';
 import { properties, readPartial } from './selection.js';
@@ -31,14 +31,20 @@ function painter(route, known) {
   };
 }
 /** While a slot waits: a line from the other end to what the ray points at. Main calls it each frame. */
-function follower(id) { const pts = [[0, 0, 0], [0, 0, 0]]; return (view, at, ray, dist) => { const a = at(id); if (!a || !ray) return view.setStroke(null); for (let i = 0; i < 3; i++) { pts[0][i] = a[i]; pts[1][i] = ray.o[i] + ray.d[i] * dist; } view.setStroke(pts); }; }
+function follower(id) { const pts = [[0, 0, 0], [0, 0, 0]]; return (view, at, ray, end) => { // end: the place of the node it points at, or how far the ray goes. 0: as far as the node the line starts from
+  if (!ray) return view.setStroke(null); const to = Array.isArray(end) ? [...end] : null, a = at(id); if (!a) return view.setStroke(null); const far = to ? 0 : end || Math.hypot(a[0] - ray.o[0], a[1] - ray.o[1], a[2] - ray.o[2]);
+  for (let i = 0; i < 3; i++) { pts[0][i] = a[i]; pts[1][i] = to ? to[i] : ray.o[i] + ray.d[i] * far; } view.setStroke(pts); }; }
 
+/** Where the nodes of the route stand while it is on show: far enough apart to read their names. After Straighten they already are. */
+function spread(app, p, route) {
+  const { G } = app.S, from = route.map(id => { const i = G.index.get(id) ?? G.index.get(G.groupOf.get(id)); return [...G.pos.subarray(i * 3, i * 3 + 3)]; }), to = p.plain ? from : apart(from, { yaw: app.space.goal().yaw }); return new Map(route.map((id, k) => [id, { from: from[k], to: to[k] }]));
+}
 function put(app, p, route) {
   const { S } = app, G = S.G, here = [p.from, p.to].find(n => n && S.doc.nodes.has(n.id)); app.view.setStroke?.(null);
-  S.path = p.shown = route ? { from: p.from.id, route, paint: painter(route, new Set(G.nodes.map(n => n.id))) } : { from: here?.id ?? G.nodes[0]?.id, route: null, follow: p.picking && here ? follower(here.id) : null }; app.redraw();
+  S.path = p.shown = route ? { from: p.from.id, route, places: spread(app, p, route), paint: painter(route, new Set(G.nodes.map(n => n.id))) } : { from: here?.id ?? G.nodes[0]?.id, route: null, follow: p.picking && here ? follower(here.id) : null }; app.places(); app.redraw();
 }
 const pathOf = app => (alive(app.S, app.data.path) ? app.data.path : null);
-function close(app) { asked++; const p = app.data.path; if (alive(app.S, p)) app.S.path = null; app.data.path = null; app.data.pathSearch = null; app.capture(null); app.view.setStroke?.(null); app.ui.closeMenu(); app.redraw(); }
+function close(app) { asked++; const p = app.data.path; if (alive(app.S, p)) app.S.path = null; app.data.path = null; app.data.pathSearch = null; app.capture(null); app.view.setStroke?.(null); app.places(); app.ui.closeMenu(); app.redraw(); }
 const slotOf = (app, id) => { const n = app.S.doc.nodes.get(id); return n ? { ...n } : null; };
 
 function pick(app, p, side) {
@@ -55,14 +61,14 @@ function fill(app, p, side, node) {
 }
 /** The canvas first, then the database when nothing was found there. */
 async function find(app, p, look = false) {
-  pick(app, p, null); const { S } = app, at = linksOf(S.G), r = findRoutes(at, degreeOf(S.G, at), p.from.id, p.to.id, { avoidHubs: p.avoid }); Object.assign(p, r, { at: 0, on: 0, open: null, error: null, asked: false }); show(app, p);
+  pick(app, p, null); const { S } = app, at = linksOf(S.G), r = findRoutes(at, degreeOf(S.G, at), p.from.id, p.to.id, { avoidHubs: p.avoid }); Object.assign(p, r, { at: 0, on: 0, open: null, error: null, asked: false, plain: false }); show(app, p);
   if (!r.routes.length && look && S.source?.kind === 'neo4j') await database(app, p);
 }
 /** Fits these nodes into the view, with room for their captions beside the panels. */
-function view(app, ids) { const at = app.indexes(ids); if (!at.length) return; app.ui.refresh?.(); app.space.locate(at); } // the panel stands first, so that the route goes beside it
+function view(app, ids) { const at = app.indexes(ids); if (!at.length) return; app.ui.refresh?.(); app.space.locate(at, 1.3); } // no closer than that, or the nodes around the route swell round the wearer. The panel stands first, so that the route goes beside it
 function show(app, p) { const route = p.routes[p.at] || null; put(app, p, route); if (route) view(app, route); else app.view.setStroke?.(null); }
 /** Again once the layout of what was added has ended, or the route would be somewhere else. */
-async function frame(app, p) { const route = p.routes[p.at], { on } = p; for (let i = 0; i < 60 && (app.S.busy || i < 3); i++) await new Promise(r => setTimeout(r, 120)); if (route && pathOf(app) === p && p.routes[p.at] === route && p.on === on) view(app, route); }
+async function frame(app, p) { const route = p.routes[p.at], { on } = p; for (let i = 0; i < 60 && (app.S.busy || i < 3); i++) await new Promise(r => setTimeout(r, 120)); if (route && pathOf(app) === p && p.routes[p.at] === route) { if (app.S.path === p.shown && p.shown) p.shown.places = spread(app, p, route); app.places(); if (p.on === on) view(app, route); } }
 async function database(app, p) {
   const { S } = app, mine = ++asked, live = () => mine === asked && pathOf(app) === p, had = new Set(p.routes.map(r => r.join('\n'))), b = S.budget, c = counts(S.doc); p.busy = 'Searching the database…'; p.error = null; app.touch();
   const read = query => app.api('/api/cypher', { query, limit: 5, on_screen: { nodes: c.nodes, edges: c.edges }, budget: { nodes: b.nodes, edges: b.edges, expand_limit: b.expand_limit, cypher_limit: b.cypher_limit } }, { ms: 40000 });
@@ -91,6 +97,8 @@ const commands = {
   /** Two ids, or the two selected nodes. */
   'path.find': ({ from, to } = {}, app) => { const ids = from && to ? [from, to] : [...app.S.sel.nodes].filter(id => app.S.doc.nodes.has(id)); if (!ids.length) { void open(app, null, null); return; } if (ids.length > 2) return app.refuse('Select two nodes'); const [a, b] = ids.map(id => slotOf(app, id)); if (!a || (ids[1] && !b)) return app.refuse('That is not on the canvas'); if (!b) { void open(app, a, null); return; } return open(app, a, b); },
   'path.end': (a, app) => close(app),
+  /** The route comes back into view after something was loaded or taken back. */
+  'path.reframe': (a, app) => { const p = pathOf(app); return p?.routes[p.at] ? frame(app, p) : null; },
   'path.search': look,
   'path.fill': withPath((p, { node, side }, app) => { void fill(app, p, side || p.picking || 'to', node); }),
   'path.pick': withPath((p, { side }, app) => { pick(app, p, p.picking === side && p.from && p.to ? null : side); if (p.picking) { p.routes = []; put(app, p, null); } else return find(app, p); }),
@@ -102,18 +110,18 @@ const commands = {
   'path.expand': withPath(async (p, { id }, app) => { await app.ops.expandDefault(id); if (pathOf(app) === p) return find(app, p); }),
   'path.again': withPath((p, a, app) => find(app, p)),
   'path.database': withPath((p, a, app) => database(app, p)),
-  'path.route': withPath((p, { by }, app) => { const to = p.at + by; if (!p.routes[to]) return app.refuse(by < 0 ? 'First route' : 'Last route'); p.at = to; p.on = 0; p.open = null; p.hubs = p.only || !p.avoid ? hubsOf(linksOf(app.S.G), degreeOf(app.S.G, linksOf(app.S.G)), p.routes[to]) : []; show(app, p); }),
+  'path.route': withPath((p, { by }, app) => { const to = p.at + by; if (!p.routes[to]) return app.refuse(by < 0 ? 'First route' : 'Last route'); p.at = to; p.on = 0; p.open = null; p.plain = false; p.hubs = p.only || !p.avoid ? hubsOf(linksOf(app.S.G), degreeOf(app.S.G, linksOf(app.S.G)), p.routes[to]) : []; show(app, p); }),
   'path.go': withPath((p, { k, toggle }, app) => go(app, p, k, toggle)),
   'path.step': withPath((p, { by }, app) => go(app, p, p.on + by)),
   'path.whole': withPath((p, a, app) => { view(app, p.routes[p.at]); }),
-  'path.straighten': withPath(async (p, a, app) => { const route = p.routes[p.at], to = straighten(linksOf(app.S.G), route, app.S.doc.pos, { yaw: app.space.goal().yaw }); await app.ops.move([...to.keys()], to); view(app, route); }),
+  'path.straighten': withPath(async (p, a, app) => { const route = p.routes[p.at], to = straighten(linksOf(app.S.G), route, app.S.doc.pos, { yaw: app.space.goal().yaw }); p.plain = true; put(app, p, route); await app.ops.move([...to.keys()], to); view(app, route); }),
 };
 
 // ---------- the panel --------------------------------------------------------------------
 function slot(l, m, p, side) {
-  const n = p[side], C = l.C, y = l.y, h = n ? 4 : 3.4, on = p.picking === side; if (on) l.box(l.x, y + 0.1, l.w, h - 0.2, { r: 0.35, fill: C.tealSoft, line: C.teal });
+  const n = p[side], C = l.C, y = l.y, h = 3.1, on = p.picking === side; if (on) l.box(l.x, y + 0.1, l.w, h - 0.2, { r: 0.35, fill: C.tealSoft, line: C.teal });
   l.put(side === 'from' ? 'From' : 'To', l.x + 0.5, y + h / 2, { size: T.small, weight: 600, color: on ? C.teal : C.muted });
-  l.within(l.x + 4.2, l.w - 4.2, () => { if (n) l.row({ id: 'slot/' + side, h, label: m.style.nodeCaption(n), sub: n.category, medal: m.style.node(n), tip: 'Press to choose another node', do: cmd('path.pick', { side }), end: [{ id: 'clear/' + side, icon: 'Close', tip: 'Clear', do: cmd('path.clear', { side }) }] }); else l.row({ id: 'slot/' + side, h, label: on ? 'Point at a node, or search' : 'Choose a node', color: C.muted, do: cmd('path.pick', { side }) }); });
+  l.within(l.x + 4.2, l.w - 4.2, () => { if (n) l.row({ id: 'slot/' + side, h, label: m.style.nodeCaption(n), medal: m.style.node(n), tip: `${n.category}. Press to choose another node`, do: cmd('path.pick', { side }), end: [{ id: 'clear/' + side, icon: 'Close', tip: 'Clear', do: cmd('path.clear', { side }) }] }); else l.row({ id: 'slot/' + side, h, label: on ? 'Point at a node, or search' : 'Choose a node', color: C.muted, do: cmd('path.pick', { side }) }); });
 }
 function choose(l, m, p) {
   const s = m.data.pathSearch, find = q => cmd('path.search', { q }), q = l.value('q').trim(), taken = p[other(p.picking)]?.id; l.gap(0.4);
@@ -125,11 +133,11 @@ function choose(l, m, p) {
 }
 function nodeRow(b, m, p, r, i) {
   const node = m.G.doc.nodes.get(r.id); if (!node) return; const caption = m.style.nodeCaption(node), hidden = hiddenCount(m.G.doc, r.id), open = p.open === r.id;
-  b.row({ id: `row/${i}`, h: 4.2, on: p.on === i, label: `${r.k + 1} ${caption}`, bold: true, medal: m.style.node(node), sub: [node.category, ...facts(node, caption)].join(' · '), do: cmd('path.go', { k: i, toggle: true }), end: hidden > 0 ? [{ id: 'expand/' + r.id, text: `Expand ${num(hidden)}`, tip: `${plural(hidden, 'neighbor')} not on the canvas`, do: cmd('path.grow', { id: r.id }) }] : [] });
+  b.row({ id: `row/${i}`, h: 3.9, on: p.on === i, label: `${r.k + 1} ${caption}`, bold: true, medal: m.style.node(node), sub: [node.category, ...facts(node, caption)].join(' · '), do: cmd('path.go', { k: i, toggle: true }), end: hidden > 0 ? [{ id: 'expand/' + r.id, text: `Expand ${num(hidden)}`, tip: `${plural(hidden, 'neighbor')} not on the canvas`, do: cmd('path.grow', { id: r.id }) }] : [] });
   if (open) b.indent(1.4, () => { readPartial(b, node); const rel = {}; for (const e of m.G.doc.raw.values()) if (e.source === r.id || e.target === r.id) rel[e.type || 'RELATED'] = (rel[e.type || 'RELATED'] || 0) + 1; properties(b, sections(node, { rel, showEmpty: b.state.showEmpty, query: '' }), { state: b.state, q: '', id: r.id, props: node.props, category: node.category }); });
 }
 function edgeRow(b, m, p, r, i) {
-  const [t, ...more] = r.types; if (!t) { b.hint('This relationship is no longer on the canvas.'); return; } const C = b.C, y = b.y, n = r.list.length, sub = fact(r.list) || (more.length ? more.map(x => `${x.out ? '↓' : '↑'} ${x.type}`).join(', ') : null), h = sub ? 4 : 3; b.box(b.x + 1.4, y, 0.12, h, { r: 0, fill: C.teal });
+  const [t, ...more] = r.types; if (!t) { b.hint('This relationship is no longer on the canvas.'); return; } const C = b.C, y = b.y, n = r.list.length, sub = fact(r.list) || (more.length ? more.map(x => `${x.out ? '↓' : '↑'} ${x.type}`).join(', ') : null), h = sub ? 3.6 : 2.7; b.box(b.x + 1.4, y, 0.12, h, { r: 0, fill: C.teal });
   b.within(b.x + 3.2, b.w - 3.2, () => b.row({ id: `row/${i}`, h, on: p.on === i, label: `${t.out ? '↓' : '↑'} ${t.type}`, sub, right: n > 1 ? `× ${n}` : undefined, tip: t.out ? 'Runs along the path' : 'Runs against the path', do: cmd('path.go', { k: i, toggle: true }) }));
   if (p.open === r.id) b.indent(2, () => { for (const x of r.types) for (const e of x.list) { if (n > 1) b.heading(`${x.out ? '↓' : '↑'} ${x.type}`); properties(b, plain(e.props, { showEmpty: b.state.showEmpty, query: '' }), { state: b.state, q: '', id: e.id, props: e.props }); } });
 }
@@ -142,18 +150,18 @@ export default {
     const route = p.routes[p.at], cypher = m.S.source?.kind !== 'neo4j' ? 'Searching the database for a path needs a Neo4j source' : null, rest = b => { b.switch('avoid', 'Avoid hubs', p.avoid, () => cmd('path.avoid', { on: !p.avoid }), { sub: 'Not through accounts or busy nodes' }); };
     const dig = (b, tone) => b.buttons([{ id: 'database', label: 'Search the database', icon: 'DatabaseOutline', tone, off: cypher || (p.busy ? p.busy : null), do: cmd('path.database') }]);
     if (route) {
-      const rows = rowsOf(m.G, route), y = l.y + 0.3, key = (id, flip, x, off, tip, run) => l.iconKey({ id, icon: 'ChevronRight', flip, off, tip, do: run }, x, y, 3); l.y = y;
-      key('route/<', true, l.x - 0.6, p.at ? null : 'First route', 'Previous route', cmd('path.route', { by: -1 })); l.put(`Route ${p.at + 1} of ${p.routes.length}`, l.x + 7, y + 1.5, { size: T.label, align: 'center' }); key('route/>', false, l.x + 11.6, p.at < p.routes.length - 1 ? null : 'Last route', 'Next route', cmd('path.route', { by: 1 }));
-      key('step/<', true, l.x + l.w - 10.4, p.on ? null : 'Start of the route', 'Previous on the route', cmd('path.step', { by: -1 })); l.put(`${p.on + 1} / ${rows.length}`, l.x + l.w - 5, y + 1.5, { size: T.label, align: 'center', color: l.C.muted }); key('step/>', false, l.x + l.w - 2.6, p.on < rows.length - 1 ? null : 'End of the route', 'Next on the route', cmd('path.step', { by: 1 })); l.y = y + 3.2;
+      const rows = rowsOf(m.G, route), y = l.y + 0.2, half = l.w / 2, pager = (id, x, word, k, n, tips, run) => { const key = (way, off, tip) => l.iconKey({ id: `${id}/${way < 0 ? '<' : '>'}`, icon: 'ChevronRight', flip: way < 0, off, tip, do: run(way) }, way < 0 ? x - 0.5 : x + half - 3.1, y, 3); key(-1, k ? null : tips[0], tips[1]); l.put(`${word} ${k + 1} of ${n}`, x + half / 2 - 0.3, y + 1.5, { size: T.small, weight: 500, align: 'center', w: half - 5.4 }); key(1, k < n - 1 ? null : tips[2], tips[3]); };
+      if (p.routes.length > 1) pager('route', l.x, 'Route', p.at, p.routes.length, ['First route', 'Previous route', 'Last route', 'Next route'], by => cmd('path.route', { by })); else l.put(plural(route.length - 1, 'relationship'), l.x + 0.5, y + 1.5, { size: T.small, weight: 500, color: l.C.muted, w: half - 0.6 });
+      pager('step', l.x + half + 0.3, 'Row', p.on, rows.length, ['Start of the route', 'Previous on the route', 'End of the route', 'Next on the route'], by => cmd('path.step', { by })); l.y = y + 3.2;
       l.footer(3.3, () => l.buttons([{ id: 'whole', label: 'Whole path', do: cmd('path.whole') }, { id: 'straighten', label: 'Straighten', tip: 'Lays the route out as a line. Undo puts it back.', do: cmd('path.straighten') }], { align: 'fill' }));
       l.scroll(route.join(), b => {
-        b.sideways?.push({ y: 0, h: 1e6, rank: 1, do: by => cmd('path.step', { by }) }); b.hint(plural(route.length - 1, 'relationship')); if (p.hubs.length) b.note(`${p.only ? 'Only connected' : 'Runs'} through ${p.hubs.map(id => { const n = m.G.doc.nodes.get(id); return n ? `${/account/i.test(n.category) ? 'account ' : ''}${m.style.nodeCaption(n)}` : id; }).join(', ')}`);
+        b.sideways?.push({ y: 0, h: 1e6, rank: 1, do: by => cmd('path.step', { by }) }); if (p.hubs.length) b.hint(`${p.only ? 'Only connected' : 'Runs'} through ${p.hubs.map(id => { const n = m.G.doc.nodes.get(id); return n ? `${/account/i.test(n.category) ? 'account ' : ''}${m.style.nodeCaption(n)}` : id; }).join(', ')}`);
         rows.forEach((r, i) => (r.kind === 'node' ? nodeRow(b, m, p, r, i) : edgeRow(b, m, p, r, i))); b.gap(0.8); b.line(); if (p.busy) b.empty(p.busy, { busy: true }); if (p.error) b.note(p.error, { tone: 'err' }); if (p.asked && !p.busy) b.hint('The database was searched too.'); rest(b); dig(b, 'plain');
       }); return;
     }
     l.scroll('none', b => {
       if (p.busy) { b.empty(p.busy, { busy: true }); return; } if (p.error) b.note(p.error, { tone: 'err' });
-      b.note(p.asked ? 'No path of up to 6 relationships connects these two nodes, on the canvas or in the database.' : 'No path between them on the canvas.', { tone: 'warn' }); b.hint('What you can do next:'); rest(b); dig(b, 'primary');
+      b.note(p.asked ? 'No path of up to 6 relationships connects these two nodes, on the canvas or in the database.' : 'No path between them on the canvas.', { tone: 'warn' }); b.hint('What you can do next:'); rest(b); if (!p.asked) dig(b, 'primary');
       for (const side of ['from', 'to']) { const n = p[side]; if (n && m.G.doc.nodes.has(n.id)) b.buttons([{ id: 'expand/' + n.id, label: `Expand ${m.style.nodeCaption(n)}`.slice(0, 26), icon: 'PlayOutline', do: cmd('path.expand', { id: n.id }) }]); }
       b.buttons([{ id: 'again', label: 'Try again', do: cmd('path.again') }]);
     });

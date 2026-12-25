@@ -203,6 +203,13 @@ test('2.5 brush: erase, hidden and peeled nodes, radius limits', () => {
 
 // ---------- badge pull -------------------------------------------------------------------
 const SUM = { total: 130, categories: { A: 10, B: 70, C: 20, D: 5, E: 5, F: 5, G: 5, H: 10 } };
+test('the strands of a badge pull reach as far as asked, and the choice does not depend on it', () => {
+  for (const reach of [0.14, 0.31]) {
+    const p = pull({ reach }); p.move([O[0], O[1] + 0.1, O[2]]); const all = p.strands(); assert.ok(all.length > 2);
+    for (const s of all) assert.ok(Math.abs(Math.hypot(s.tip[0] - O[0], s.tip[1] - O[1], s.tip[2] - O[2]) - reach) < 1e-6);
+    assert.equal(p.move([O[0], O[1] + 0.1, O[2]]).strand, 'all');
+  }
+});
 const pull = (more = {}) => createPull({ id: 'n1', origin: O, normal: [0, 0, 1], summary: SUM, limit: 50, shown: 3, ...more });
 
 test('P-42 pull: at most 8 strands: All, 6 categories by count, More…', () => {

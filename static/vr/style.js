@@ -114,6 +114,8 @@ export function createStyle({ cfg, schema = null, icons = {}, saved = null, gues
     get version() { return version; },
     get always() { return always; },
     cat: c => copyCat(catAt(c)),
+    /** True when nobody chose the icon: the 2D page then draws none, this page picks one by the name of the category. */
+    guessed: c => catAt(c).icon === undefined && !!guessIcon,
     edge: t => copyEdge(edgeAt(t)),
     familyOf: c => cats.get(c)?.family || familyRule(c),
     /** Families on the canvas for the legend, in the order they arrived. shown = at least one category of it is switched on. */

@@ -4,7 +4,7 @@
 
 export const TUNE = {
   nodeConeDeg: { controller: 1.5, hand: 2.5, mouse: 0.6 }, linkConeDeg: { controller: 0.9, hand: 1.5, mouse: 0.45 }, badgeConeDeg: 1.25,
-  hoverMs: 80, dwellMs: 400, doubleMs: 450, latchMs: { controller: 0, hand: 100, mouse: 0 },
+  hoverMs: 80, dwellMs: 400, doubleMs: 650, latchMs: { controller: 0, hand: 100, mouse: 0 },
   dragNodeDeg: { controller: 2, hand: 4, mouse: 0.5 }, dragEmptyDeg: { controller: 4, hand: 6, mouse: 0.5 }, dragLoopDeg: { controller: 1.2, hand: 2.5, mouse: 0.5 }, dragPanelDeg: { controller: 3, hand: 6, mouse: 0.5 },
   pinchSettleMs: 100, dragM: { controller: 0.02, hand: 0.03, mouse: Infinity }, rowPullM: 0.06,
   peekOn: 0.10, peekOff: 0.05, peekLockDeg: 1,
@@ -12,6 +12,7 @@ export const TUNE = {
   holdMs: 600, holdShowMs: 250, holdM: 0.015, holdDeg: 2, menuRunDeg: 3,
   lostMs: 300, locateAgainMs: 3000, repeatMs: 400, repeatEveryMs: 90,
   stickDead: 0.15, stickClickMax: 0.3, turnDegS: 72, panMS: 0.6, zoomRate: 1.1, push: 2.5,
+  bothMs: 300, gripOn: 0.6, gripM: 0.01, gripDeg: 2.5,          // a hand that pulls the trigger squeezes a little too: a grip counts when it is firm and the hand moves
   nearInM: 0.06, nearOutM: 0.09, pokeInM: 0.007, pokeOutM: 0.010, pokeScrollM: 0.015, pokeReachM: 0.6,
   palmDeg: 45, microAfterMs: 300, microTurnDeg: 30, zoomStep: 1.35,
 };
@@ -146,7 +147,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   }
   function begin(verb, by, list, { hit, via = 'ray', from = list[0].ray, mods = modsOf(list[0]), ...more }) {
     if (verb === 'stroke' || verb === 'badge') for (const g of [...gestures]) if (VIEWS.has(g.verb)) stop(g, 'cancel', 'second'); // the graph stands still while a loop is drawn on it
-    const g = { id: nextId++, verb, by, srcs: list, hit, via, from, mods, travel: 0, ...more }; gestures.add(g);
+    const g = { id: nextId++, t0: now, verb, by, srcs: list, hit, via, from, mods, travel: 0, ...more }; gestures.add(g);
     for (const s of list) { if (by === 'press') s.press.g = g; else if (by === 'grip') s.gripG = g; else s.poke.g = g; }
     if (verb === 'node') pinFlip = false;
     emitDrag(g, 'start'); return g;
@@ -172,7 +173,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   const button = () => ({ down: false, at: 0, used: false, stale: false, fired: false, during: false });
   function fresh(q) {
     return { id: q.id, hand: q.hand, kind: q.kind, profile: q.profile, sample: q, ray: q.ray || { o: [0, 0, 0], d: [0, 0, -1] }, near2: null, hit: EMPTY, via: 'ray', hist: [], nearOn: false, lostAt: null, gone: false,
-      hover: EMPTY, hoverAt: now, told: 0, press: null, squeezed: false, gripG: null, poke: { armed: false, down: false, g: null }, peek: false, stick: null, click: true, micro: null, pinchAt: -Infinity, lastTap: null,
+      hover: EMPTY, hoverAt: now, told: 0, press: null, squeezed: false, squeeze: null, gripG: null, poke: { armed: false, down: false, g: null }, peek: false, stick: null, click: true, micro: null, pinchAt: -Infinity, lastTap: null,
       primary: { ...button(), stale: true }, secondary: { ...button(), stale: true } };
   }
   function register(samples) {
@@ -207,7 +208,8 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   function onStart(s, t) {
     if (s.press?.up != null && t - s.press.up < T.lostMs) { s.press.up = null; s.press.whole = false; s.press.apart = false; return; } // the same pinch, cut in two by the cameras
     dropPress(s, 'lost');
-    if (s.lostAt !== null || (s.kind !== 'hand' && s.squeezed) || palmToHead(s) || s.poke.down || history) return;
+    if (s.gripG && s.kind !== 'hand') { emit(s, 'gripped', { hit: s.hit }); return; } if (s.squeeze) s.squeeze.wait = true; // the trigger goes first: the light squeeze that came with it starts nothing
+    if (s.lostAt !== null || palmToHead(s) || s.poke.down || history) return;
     if (!asked && s.kind !== 'mouse') { asked = true; emit(s, 'ask-hand'); }
     for (const o of srcs.values()) { if (o !== s) dropHold(o); if (o.primary.down && (o === s || role(o) === 'tool')) o.primary.used = true; if (o.secondary.down && (o === s || role(o) === 'tool')) o.secondary.used = true; }
     if (s.peek) { s.peek = false; emit(s, 'peek', { hit: s.hover, on: false }); }
@@ -233,7 +235,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     begin(verb, 'press', [s], { hit: p.hit, via: p.via, from: p.ray0, mods: p.mods, ...(verb === 'stroke' && { stroke: r.stroke, add: (ctx.tool === 'lasso' || ctx.tool === 'edge-lasso') && (p.mods.add || p.mods.near) }) });
   }
   function tap(s, hit, via, mods, more) {
-    const plain = !mods.add && !mods.near && ctx.tool !== 'add' && !more?.single, twice = plain && s.lastTap?.key === hit.key && now - s.lastTap.t < T.doubleMs;
+    const plain = !mods.add && !mods.near && !more?.single, twice = plain && s.lastTap?.key === hit.key && now - s.lastTap.t < T.doubleMs;
     s.lastTap = twice || !plain ? null : { key: hit.key, t: now }; const { single: _, ...rest } = more || {};
     emit(s, 'tap', { hit, count: twice ? 2 : 1, via, ...rest }, mods);
   }
@@ -285,17 +287,23 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   }
 
   // ---------- grip ---------------------------------------------------------------------
-  function startGrip(s) {
-    if (s.lostAt !== null || history) return; const hit = s.hit, r = acts(s, 'grip', context(s, hit)); if (!r) return;
-    const other = (r.act === 'carry' || r.act === 'panel') && [...srcs.values()].find(o => o !== s && o.gripG?.verb === 'carry' && o.lostAt === null); // with the graph in one hand, the other takes hold of it too, whatever its ray meets
+  function startGrip(s, hit = s.hit) { // what it took hold of when it closed, not what the ray has reached since
+    if (s.lostAt !== null || history) return; const r = acts(s, 'grip', context(s, hit)); if (!r) return;
+    const other = (r.act === 'carry' || r.act === 'panel') && [...srcs.values()].find(o => o !== s && o.lostAt === null && (o.gripG?.verb === 'carry' || o.gripG?.verb === 'panel' && now - o.gripG.t0 < T.bothMs)); // with the graph in one hand, the other takes hold of it too, whatever its ray meets; and two hands that close at once mean the graph
     if (other) { stop(other.gripG, 'cancel', 'second'); begin('both', 'grip', [other, s], { hit }); } else if (r.act !== 'carry' || !editingBothBusy()) begin(r.act, 'grip', [s], { hit });
   }
   const editingBothBusy = () => [...gestures].some(g => g.verb === 'both');
   function onSqueeze(s, on) {
-    if (s.kind === 'hand') return; s.squeezed = on;
-    if (on) { if (s.press?.g) return; if (s.press) dropPress(s, 'second'); return startGrip(s); }
+    if (s.kind === 'hand') return;
+    if (on) { s.squeeze = { at: gripAt(s), d: s.ray.d, hit: s.hit, wait: !!s.press }; return; } s.squeeze = null; s.squeezed = false;
     const g = s.gripG; if (!g) return; const rest = g.srcs.find(o => o !== s); stop(g, s.lostAt === null ? 'end' : 'cancel', s.lostAt === null ? undefined : 'lost');
     if (rest?.squeezed) startGrip(rest);
+  }
+  function pollSqueeze(s) {
+    const q = s.squeeze; if (!q || s.squeezed || s.lostAt !== null) return; if (s.press) { q.wait = true; return; } if (q.wait) { q.wait = false; q.at = gripAt(s); q.d = s.ray.d; q.hit = s.hit; return; }
+    if ((s.sample.buttons?.[1]?.value || 1) < T.gripOn) { q.at = gripAt(s); q.d = s.ray.d; q.hit = s.hit; return; }
+    const joins = [...srcs.values()].some(o => o !== s && o.gripG?.verb === 'carry' && o.lostAt === null); // the other hand has the graph: this one may hold still, as the point it turns about
+    if (!joins && len(sub(gripAt(s), q.at)) < T.gripM && angle(q.d, s.ray.d) < T.gripDeg * RAD) return; s.squeezed = true; startGrip(s, q.hit);
   }
   function pollGrip(s) {
     const g = s.gripG; if (!g || g.srcs[0] !== s && g.srcs[0].lostAt === null && s.lostAt === null) return;
@@ -400,7 +408,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   function flags() { const hand = [...srcs.values()].find(holdsEmpty); return { add: !!heldBy('primary') || !!hand, near: !!heldBy('secondary'), by: heldBy('primary') || heldBy('secondary') || hand || null }; }
 
   // ---------- events and frames --------------------------------------------------------
-  function rest() { for (const s of srcs.values()) { s.hist = []; s.primary = { ...button(), stale: true }; s.secondary = { ...button(), stale: true }; s.squeezed = false; s.click = true; s.micro = null; s.lastTap = null; s.poke = { armed: false, down: false, g: null }; if (s.stick) s.stick.verb = null; } }
+  function rest() { for (const s of srcs.values()) { s.hist = []; s.primary = { ...button(), stale: true }; s.secondary = { ...button(), stale: true }; s.squeezed = false; s.squeeze = null; s.click = true; s.micro = null; s.lastTap = null; s.poke = { armed: false, down: false, g: null }; if (s.stick) s.stick.verb = null; } }
   function onEvent(ev, samples) {
     if (ev.type === 'visibility') {
       const off = ev.state !== 'visible'; if (off === blurred) return;
@@ -427,7 +435,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
       if (blurred) { modifiers(); return take(); }
       for (const g of gestures) g.since = g.id >= before ? now : null; // a gesture that began in this frame has nothing to add yet
       for (const s of [...srcs.values()]) { pollPress(s); pollPoke(s); }
-      for (const s of srcs.values()) if (s.gripG?.since !== now) pollGrip(s);
+      for (const s of srcs.values()) pollSqueeze(s); for (const s of srcs.values()) if (s.gripG?.since !== now) pollGrip(s);
       for (const s of srcs.values()) { pollFace(s); s.returned = false; }
       for (const s of srcs.values()) { pollStick(s); pollMicro(s); pollHover(s); pollPeek(s); }
       modifiers(); return take();
@@ -454,7 +462,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
       const plain = !at.add && !at.near, b = i => !!s.sample.buttons?.[i]?.pressed;
       if (s.kind === 'hand') { tag('pinch', plain ? ['tap', 'drag'] : ['tap'], s.press); tag('doublePinch', ['double']); tag('pinchHold', ['hold'], s.press?.hold === 'fill' || s.press?.open); tag('otherHand', ['other'], pinchAdd(s)); }
       else {
-        tag('trigger', plain ? ['tap', 'drag'] : ['tap'], s.press); tag('grip', ['grip'], s.squeezed);
+        tag('trigger', plain ? ['tap', 'drag'] : ['tap'], s.press); tag('grip', ['grip'], s.squeezed || s.squeeze);
         if (touch(s)) { tag('stick', ['stick.y', 'stick.x'], s.stick); tag('stickClick', ['stick.click'], b(3)); for (const [name] of FACE) { const d = s[name].down; tag(name, d && role(s) === 'tool' && !at.moving ? [name + '.held'] : [name + '.tap', name + '.hold'], d); } }
       }
       ctx = was; return tags;

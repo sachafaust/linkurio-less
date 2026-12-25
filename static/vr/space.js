@@ -6,7 +6,7 @@ import { TILT } from './sim.js';
 
 export const DEG = Math.PI / 180, EYE = 1.5, NEAREST = 0.4;
 const DIST = 1.8, DIST_SCREEN = 2.05, HEIGHT = 0.02, SCALE = [0.3, 3];
-const KEEP = { one: 0.85, two: 0.62, screen: 0.8 }; // how much of its size the graph keeps at least when panels open at one side, at both, or on a flat screen
+const KEEP = { one: 0.85, two: 0.3, screen: 0.8 }; // how much of its size the graph keeps at least when panels open at one side, at both, or on a flat screen
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
@@ -86,9 +86,9 @@ export function createSpace(env) {
   function fit(animate = true) {
     framed = true; pose.spin = 0; measure(); const n = env.count() ? fitPose(animate ? pose.yaw - wrap(pose.yaw) : 0, 0) : { yaw: 0, pitch: 0, scale: 1, pos: place() }; keepClear(n); if (animate) go(n); else Object.assign(pose, n, { to: null });
   }
-  /** Locate: these nodes fill the view, as far as nothing comes too close. */
-  function locate(ids) {
-    const t = fitPose(goal().yaw, goal().pitch, ids, Math.max(1.6, Math.min(goal().scale, 3))), R = room(), q = spin(t); framed = false;
+  /** Locate: these nodes fill the view, as far as nothing comes too close. most: how much larger than the whole graph in view they may get. */
+  function locate(ids, most = 0) {
+    const at = goal(), t = fitPose(at.yaw, at.pitch, ids, most ? Math.max(SCALE[0], fitPose(at.yaw, at.pitch).scale * most) : Math.max(1.6, Math.min(at.scale, 3))), R = room(), q = spin(t); framed = false;
     for (let k = 0; k < 14; k++) { // what else is near the wearer pushes the graph away, and moving it aside can bring something near
       keepClear(t); clearOf(ids, t); const [a, b, c, d] = span(ids, t, R, q); if (a >= R.l - 0.01 && c <= R.r + 0.01 && b >= R.b - 0.01 && d <= R.t + 0.01) break; t.scale = Math.max(SCALE[0], t.scale * 0.93);
     }

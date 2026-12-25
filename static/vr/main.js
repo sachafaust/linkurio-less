@@ -28,7 +28,7 @@ const VR_LIMIT = { nodes: 600, edges: 1500 };   // what the headset was measured
 const HEADSET_WRITES = false;                    // one flag for everything the read-only gate refuses: queries, Wiz, sources, cache, diagnostics, budget
 const GATED = ['graphql', 'validate', 'saveQuery', 'importQuery', 'source', 'cacheRefresh', 'diagnostics', 'saveBudget'];
 const GATE = Object.fromEntries(GATED.map(f => [f, { ok: HEADSET_WRITES, reason: HEADSET_WRITES ? '' : READ_ONLY }]));
-const STILL = 450, BUSY = 'Still loading. Try again in a moment.', plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
+const STILL = 700, RESTS = 1400, WAITS = 6000, BUSY = 'Still loading. Try again in a moment.', plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 
 const TAIL = ' UNWIND ns AS x MATCH (x)-[r]->(y) WHERE y IN ns RETURN x, r, y', around = (match, hops) => `MATCH ${match}-[*0..${hops}]-(n) WITH collect(DISTINCT n) AS ns` + TAIL;
 export const SCENES = [
@@ -98,7 +98,7 @@ function model() {
 let uiOld = true; const touchUi = () => { uiOld = true; };
 function refreshUi() {
   uiOld = false; ui.group.visible = !!style && live(); if (style) ui.refresh(model()); if (S.mode.menu && ui.menuOpen()) ui.setMenu(menu(S.mode.menu.kind, menuEnv(), S.mode.menu.target || undefined)); else S.mode.menu = null;
-  $('#start').hidden = !(VR.ready && flat() && xrOk && !exploring); $('#import').hidden = !GATE.importQuery.ok; paintStatus(); paintKept();
+  const card = VR.ready && flat() && xrOk && !exploring; $('#start').hidden = !card; document.body.classList.toggle('start', card); $('#import').hidden = !GATE.importQuery.ok; paintStatus(); paintKept();
 }
 let kept = ''; function paintKept() { // what was made or saved in VR and needs a browser: files and web links
   const files = store.queue(), links = store.links(), box = $('#keep'), key = [...files.map(f => f.id), ...links.map(l => l.url)].join(); box.hidden = !flat() || !key; if (key === kept) return; kept = key; box.replaceChildren();
@@ -110,9 +110,9 @@ function say(note) { // { text, ms, error, action, cue, at }
   if (note.cue) { const i = note.at == null ? undefined : S.G.index.get(note.at); feedback.play(note.cue, { source: sourceOf(note.src ?? lastSrc), at: i === undefined ? undefined : where(i) }); }
   if (!live()) { $('#status').textContent = note.text; clearTimeout(say.t); say.t = setTimeout(paintStatus, note.ms || 4000); }
 }
-function paintStatus() { const bad = !S.online && S.down, c = S.G.counts; $('#status').textContent = bad || S.busy?.label || (!S.ready ? 'Initializing…' : c.nodes ? `${plural(c.nodes, 'node')}, ${plural(c.edges, 'relationship')}` : 'Ready. Search, or open a starter scene.'); $('#status').classList.toggle('bad', !!bad); }
+function paintStatus() { const bad = !S.online && S.down, c = S.G.counts; $('#status').textContent = bad || S.busy?.label || (!S.ready ? 'Initializing…' : c.nodes ? `${plural(c.nodes, 'node')}, ${plural(c.edges, 'relationship')}` : 'Ready. Search, or open a starter scene.'); $('#status').classList.toggle('bad', !!bad); $('#about').textContent = c.nodes && !bad ? `${plural(c.nodes, 'node')} and ${plural(c.edges, 'relationship')} around you` : $('#status').textContent; }
 function setOnline(ok, why = '') { if (ok === S.online && why === S.down) return; const was = S.online; S.online = ok; S.down = why; if (ok ? !was : true) ui.toast(ok ? '' : { text: why, ms: 0, error: true }); touchUi(); paintStatus(); }
-function setBusy(label, ids = []) { S.busy = label ? { label, ids, since: performance.now() } : null; touchUi(); paintStatus(); }
+function setBusy(label, ids = []) { S.busy = label ? { label, ids, since: performance.now() } : null; touchUi(); paintStatus(); if (!label) setTimeout(beginLesson); }
 
 // ---------- from the document to the picture ---------------------------------------------
 let shape = null, floors = null, laid = null, stream = null, masksOld = true, M = null, simOld = false, growIn = false;
@@ -126,13 +126,19 @@ function rebuild() {
   if (!same) { targets.clear(); if (gestures.size) handleAll(input.cancel('replaced')); else input.push({ type: 'reset', t: performance.now() }); again = null; }
   const n = G.nodes.length, old = S.pos, pos = new Float32Array(n * 3), rest = G.pos;
   for (let i = 0; i < n; i++) { let j = was.index.get(G.nodes[i].id); if (j === undefined) { const g = was.groupOf.get(G.nodes[i].id); j = g === undefined ? undefined : was.index.get(g); } if (j === undefined) for (const a of G.adj[i]) if ((j = was.index.get(G.nodes[a.to].id)) !== undefined) break; pos.set(j === undefined || j * 3 + 2 >= old.length ? rest.subarray(i * 3, i * 3 + 3) : old.subarray(j * 3, j * 3 + 3), i * 3); }
-  S.G = G; S.pos = pos; S.rest = rest; if (stream && !stream.done) stream = same ? { ...stream, G } : null; else stream = null;
+  S.G = G; S.pos = pos; S.rest = placed(G); if (stream && !stream.done) stream = same ? { ...stream, G } : null; else stream = null;
   if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always }); }
-  S.sel = Sel.prune(G, S.sel); if (S.path && (!G.index.has(S.path.from) || S.path.route?.some(id => !G.index.has(id)))) S.path = null;
+  S.sel = Sel.prune(G, S.sel); if (S.path && (!G.index.has(S.path.from) || S.path.route?.some(id => !G.index.has(id)))) endPath();
   if (gestures.size && same) { simOld = true; for (let i = 0; i < n; i++) if (sim.pinned[i] !== G.pinned[i]) sim.pin(i, G.pinned[i]); } else { loadSim(); if (prefs.reduceMotion) S.pos.set(goalPos()); } S.moving = far(S.pos, goalPos());
   view.setPositions(S.pos); masksOld = true; paintState(); space.measure(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); touchUi();
 }
+const finite = a => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
 const goalPos = () => stream?.pos || S.rest, far = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return true; return false; };
+/** Where the nodes come to rest: as the document says, except that the nodes of a route on show stand far enough apart to be read. One that the user has moved since stays where it was put. */
+function placed(G) {
+  if (!S.path?.places || S.path.places.size < 2) return G.pos; const out = G.pos.slice(); for (const [id, { from, to }] of S.path.places) { const i = G.index.get(id) ?? G.index.get(G.groupOf.get(id)); if (i !== undefined && from.every((v, q) => Math.abs(v - G.pos[i * 3 + q]) < 1e-5)) out.set(to, i * 3); } return out;
+}
+function places() { if (gestures.size) return; const next = placed(S.G); if (!far(next, S.rest)) return; S.rest = next; loadSim(); S.moving = far(S.pos, goalPos()); space.measure(); }
 function loadSim() { simOld = false; sim.load({ ...job(S.G), pos: S.rest }); }
 function changed(why) { if (why !== 'reset' || S.phase === 'on') rebuild(); if (S.phase === 'on') keep(); }
 const keep = () => store.touch(() => ({ doc: history.doc, camera: space.camera(), source: S.source }));
@@ -152,10 +158,11 @@ async function arrange(req) {
   const G = S.G, n = G.nodes.length; if (!n) return { ok: true, pos: new Map() }; let to = null, root = null;
   if (req.only) { const fresh = Uint8Array.from(G.nodes, d => req.only.has(d.id) ? 1 : 0); if (!fresh.includes(1)) return { ok: true, pos: new Map() }; to = sim.add({ ...job(G), pos: S.rest.slice(), fresh, frozen: true }); if (!far(to, S.rest)) return { ok: true, pos: new Map() }; }
   else {
-    const at = req.root == null ? -1 : G.index.get(req.root) ?? -1, tell = req.live && !growIn ? (p => { if (mine === layouts && S.G.nodes.length === n) { stream = { G: S.G, pos: p, done: false }; S.moving = true; } }) : null; loadSim(); laying = true; touchUi();
+    const at = req.root == null ? -1 : G.index.get(req.root) ?? -1, tell = req.live && !growIn ? (p => { if (mine === layouts && S.G.nodes.length === n && finite(p)) { stream = { G: S.G, pos: p, done: false }; S.moving = true; } }) : null; loadSim(); laying = true; touchUi();
     try { to = await sim.layout(req.name, { root: at, orientation: req.orientation, onStep: tell }); } finally { if (mine === layouts) laying = false; touchUi(); }
     if (!to || mine !== layouts) { if (mine === layouts) { stream = null; S.moving = true; } return { ok: false }; } if (req.root != null) root = req.root; if (req.name === 'layers') laid = { floors: floorsOf(G, to) };
   }
+  if (!finite(to)) { stream = null; S.moving = true; say({ text: 'The layout found no place for every node. The graph stays as it was.', ms: 5000, error: true, cue: 'refused' }); return { ok: false }; }
   if (gestures.size) handleAll(input.cancel('replaced')); if (S.G.nodes.length === n) { stream = { G: S.G, pos: to, done: true }; S.moving = true; }
   const pos = new Map(), was = G.pos; G.nodes.forEach((d, i) => { if (req.only && !req.only.has(d.id)) return; const p = [to[i * 3], to[i * 3 + 1], to[i * 3 + 2]]; if (d.kind !== 'group') pos.set(d.id, p); else for (const id of d.members) { const m = G.doc.pos.get(id); if (m) pos.set(id, m.map((x, k) => x + p[k] - was[i * 3 + k])); } });
   setTimeout(() => { if (stream?.done) { stream = null; S.moving = true; } if (growIn) appear(); if (req.fit) space.fit(!growIn); growIn = false; }); return { ok: true, pos, root };
@@ -191,9 +198,9 @@ const ops = createOps({
 async function openScene(id, undoable = true) {
   const sc = SCENES.find(s => s.id === id); if (!sc) return false; if (ops.running || S.busy) return refuse(BUSY); setBusy('Loading…'); let r; try { r = await api('/api/cypher', { query: sc.cypher, limit: 1000 }, { ms: 70000 }); } finally { setBusy(null); }
   if (!r.nodes?.length) { refuse(`This database has no data for "${sc.label}".`); return false; } const m = D.merge(D.emptyDoc(), r, { budget: S.budget, source: 'neo4j' }); let doc = m.doc; const wanted = params.get('layout'); doc = D.setLayout(doc, { name: LAYOUTS.includes(wanted) ? wanted : history.doc.layout.name });
-  growIn = true; graph.visible = false; S.scene = id; S.path = null; setTool('point'); try { await ops.replace(doc, { undoable, label: `opening ${sc.label}`, arrange: true }); } finally { graph.visible = true; growIn = false; } if (r.truncated || m.trimmed) say({ text: 'Showing part of this scene', ms: 4000 }); return true;
+  growIn = true; graph.visible = false; S.scene = id; endPath(); setTool('point'); try { await ops.replace(doc, { undoable, label: `opening ${sc.label}`, arrange: true }); } finally { graph.visible = true; growIn = false; } if (r.truncated || m.trimmed) say({ text: 'Showing part of this scene', ms: 4000 }); return true;
 }
-function step(got, word) { if (!got) return refuse(word === 'Undid' ? 'Nothing to undo' : 'Nothing to redo'); const s = got.sel && !Sel.isEmpty(got.sel) ? got.sel : S.sel; setSel(s, 'restore'); space.settle([], {}); cue(word === 'Undid' ? 'undo' : 'redo'); say(`${word}: ${got.steps > 1 ? plural(got.steps, 'step') : got.label}`); return true; }
+function step(got, word) { if (!got) return refuse(word === 'Undid' ? 'Nothing to undo' : 'Nothing to redo'); const s = got.sel && !Sel.isEmpty(got.sel) ? got.sel : S.sel; setSel(s, 'restore'); if (S.path?.route) void table['path.reframe']({}); else space.settle([], {}); cue(word === 'Undid' ? 'undo' : 'redo'); say(`${word}: ${got.steps > 1 ? plural(got.steps, 'step') : got.label}`); return true; }
 const mayStep = () => ops.running || S.busy && !laying ? refuse(BUSY) : [...gestures.values()].some(g => EDITING.has(g.verb)) ? refuse('Let go of the node first') : true;
 function jump(n) { if (!mayStep()) return false; layouts++; sim.stop(); laying = false; stream = null; return step(history.jump(n), n < 0 ? 'Undid' : 'Redid'); }
 function walk(by) {
@@ -225,28 +232,32 @@ const table = {
     const list = store.exportQueries(S.queries), label = String(S.source?.label || 'queries').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'queries'; if (!list.length) return refuse('There are no queries of your own to export');
     store.addExport({ name: `${label}-queries.json`, type: 'application/json', data: JSON.stringify(list, null, 2) + '\n' }); say(`Exported ${list.length} quer${list.length === 1 ? 'y' : 'ies'}. The file waits on the page outside VR.`);
   },
-  async 'view.new'() { if (!mayStep()) return false; store.flush(); await ops.replace(D.setLayout(D.emptyDoc(), { name: S.doc.layout.name, orientation: S.doc.layout.orientation })); store.newView(); S.path = null; S.scene = null; setTool('point'); lost = null; space.fit(false); },
+  async 'view.new'() { if (!mayStep()) return false; store.flush(); await ops.replace(D.setLayout(D.emptyDoc(), { name: S.doc.layout.name, orientation: S.doc.layout.orientation })); store.newView(); endPath(); S.scene = null; setTool('point'); lost = null; space.fit(false); },
   'view.save': a => saveView(a), 'view.saveAs': a => a.title ? saveView({ ...a, asNew: true }) : refuse(NOT_YET), 'view.autosave': () => { store.setAutosave(!store.view.autosave); say(store.view.autosave ? 'Auto-save is on' : 'Auto-save is off'); }, 'view.delete': a => { const r = store.removeView(a.id); say(r.ok ? 'Deleted' : { text: r.message, error: true }); },
-  async 'view.open'(a) { if (!a.id) return ui.panel('views') ? ui.open('views') : refuse(NOT_YET); if (!mayStep()) return false; const r = store.open(a.id); if (!r.ok) return refuse(r.message); await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); S.scene = null; say(`Opened ${r.meta.title}`); },
+  async 'view.open'(a) { if (!a.id) return ui.panel('views') ? ui.open('views') : refuse(NOT_YET); if (!mayStep()) return false; const r = store.open(a.id); if (!r.ok) return refuse(r.message); endPath(); await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); S.scene = null; say(`Opened ${r.meta.title}`); },
   'scene.open': a => openScene(a.id).catch(e => refuse(e.message)), 'style.changed': () => { store.saveStyles(style.record()); rebuild(); }, 'style.reset': () => { style.reset(); store.dropStyles(); rebuild(); }, 'clip.text': a => { store.setText(a.text); say(a.ok || 'Copied'); }, 'link.save': a => { const r = store.addLink(a.url, a.label); say(r.ok ? 'Saved. The link is on the page outside VR.' : { text: r.message, error: true }); },
   panel(a) { if (!ui.panel(a.name)) return refuse(NOT_YET); panelOpen = ui.toggle(a.name, a.at) ? a.name : null; }, 'panel.close': a => { ui.blur(); ui.close(a.name); }, dialog(a) { if (!ui.panel(a.name)) return refuse(NOT_YET); void ui.ask(a.name, a.args || {}).then(touchUi); },
   tool: a => setTool(S.mode.tool === a.name && a.name !== 'point' ? 'point' : a.name), peel: a => setPeel(a.depth), 'loop.other': () => loop('other'), 'loop.add': () => loop('add'), 'brush.size': a => sizeBrush(a.by), 'pull.amount': a => { for (const g of gestures.values()) if (g.pull) { g.amount = g.pull.amount(a.by); chipPull(g); } },
   close: (a, ctx) => closeOne(ctx), fit: () => { space.fit(); }, locate: () => locate(false), zoom: a => space.zoom(a.by, null, true), centre: a => space.centre(indexes(a.ids)), bring: a => space.centre(indexes([a.id]), 0.62), walk: a => walk(a.by), minimap: () => setPref('minimap', !prefs.minimap),
-  theme: () => setTheme(theme === 'dark' ? 'light' : 'dark'), help: () => { void ui.ask('help', {}).then(touchUi); }, 'help.coach': a => { coach.run(a.do); if (a.do === 'start') ui.close('landing'); }, commands: () => openFinder('commands'), search: () => openFinder('search'), pref: a => setPref(a.key, a.value === undefined ? !prefs[a.key] : a.value), 'panels.back': () => { ui.panelsBack(); },
+  theme: () => setTheme(theme === 'dark' ? 'light' : 'dark'), help: () => { void ui.ask('help', {}).then(touchUi); }, async 'help.coach'(a) { if (a.do === 'start') { ui.close('landing'); if (!S.G.nodes.length && !await openScene(SCENES[0].id)) return false; } coach.run(a.do); } , commands: () => openFinder('commands'), search: () => openFinder('search'), pref: a => setPref(a.key, a.value === undefined ? !prefs[a.key] : a.value), 'panels.back': () => { ui.panelsBack(); },
   'budget.set': a => { S.session = a; S.budget = applyBudget(S.status?.budget, VR_LIMIT, a); say('Used until this page closes'); }, exit: () => { const s = renderer.xr.getSession(); if (s) s.end(); else if (xrOk) enterVR(); else location.href = '/'; },
 };
 /** What the commands of a panel file get besides their arguments. capture(f): the next presses on nodes go to f(id) until capture(null); f may return false to let one pass. */
-const app = { S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, capture(f) { capture = f; }, get captured() { return !!capture; } };
-let capture = null; for (const d of PANELS) for (const [name, f] of Object.entries(d.commands || {})) table[name] = (a, ctx) => f(a, app, ctx); for (const d of PANELS) d.start?.(app);
+const app = { S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, places: () => places(), capture(f) { capture = f; }, get captured() { return !!capture; } };
+let capture = null;
+/** Every way out of a path: its panel, its line and its claim on the next press go together. */
+function endPath() { if (S.path || capture) table['path.end']({}); S.path = null; places(); capture = null; view.setStroke(null); masksOld = true; touchUi(); }
+for (const d of PANELS) for (const [name, f] of Object.entries(d.commands || {})) table[name] = (a, ctx) => f(a, app, ctx); for (const d of PANELS) d.start?.(app);
 const REFUSED = { 'query.edit': 'saveQuery', 'query.duplicate': 'saveQuery', 'query.delete': 'saveQuery', 'query.import': 'importQuery', 'query.restore': 'saveQuery', 'source.switch': 'source', 'cache.refresh': 'cacheRefresh', 'cache.clear': 'cacheRefresh' }, WITH_ID = new Set(['view.open', 'view.saveAs']);
+const GROWS = new Set(['expand.default', 'expand.selection', 'expand.branch', 'expand.more', 'hub.load', 'group.toggle']), ENDS_ADD = new Set([...GROWS, 'remove', 'pin', 'hide', 'copy', 'paste', 'path.find', 'path.from', 'focus.neighbors', 'nodes.group']); // what one does with a set of nodes: the Add tool has served then
 /** Runs a command. Gives true when it was known and allowed, after it is done. */
 async function run(c, ctx = {}) {
   if (!c?.cmd) return false; if (ctx.src != null) lastSrc = ctx.src; const f = table[c.cmd], a = c.args || {}, name = a.name; VR.ran.push(c.cmd); if (VR.ran.length > 200) VR.ran.shift(); touchUi();
   if (Object.hasOwn(REFUSED, c.cmd) && !GATE[REFUSED[c.cmd]].ok) return refuse(GATE[REFUSED[c.cmd]].reason);
   if (!f || MISSING.has(c.cmd) && !(WITH_ID.has(c.cmd) && (a.id || a.title)) || name && MISSING.has(`${c.cmd}/${name}`)) return refuse(NOT_YET);
   if (!S.ready && !EARLY.has(c.cmd) && !(c.cmd === 'dialog' && ['budget', 'diagnostics', 'connection'].includes(name))) return refuse('Initializing…');
-  const via = /^menu/.test(ctx.panel || '') ? 'menu' : ctx.panel === 'strip' ? 'strip' : ctx.panel ? 'panel' : null, tip = via && hints.used(c, { via, kind: ctx.kind || data.kind }); learn({ cmd: c.cmd, args: a, count: Sel.size(S.G, S.sel).total });
-  try { const r = await f(a, ctx); touchUi(); if (tip) setTimeout(() => say({ text: tip, ms: 5000 }), 2300); return r !== false; } catch (e) { console.warn('vr:', e.message); say({ text: redact(e.message), ms: 4000, error: true, cue: 'refused' }); return false; }
+  const via = /^menu/.test(ctx.panel || '') ? 'menu' : ctx.panel === 'strip' ? 'strip' : ctx.panel ? 'panel' : null, tip = via && hints.used(c, { via, kind: ctx.kind || data.kind });
+  try { const r = await f(a, ctx), ok = r !== false && r?.ok !== false; touchUi(); if (ok) { if (S.mode.tool === 'add' && ENDS_ADD.has(c.cmd)) setTool('point'); if (GROWS.has(c.cmd) && S.path?.route) void table['path.reframe']({}); } learn({ cmd: c.cmd, args: a, ok, count: S.sel.nodes.size }); if (tip) setTimeout(() => say({ text: tip, ms: 5000 }), 2300); return r !== false; } catch (e) { console.warn('vr:', e.message); say({ text: redact(e.message), ms: 4000, error: true, cue: 'refused' }); return false; }
 }
 VR.ran = [];
 function learn(x) { if (coach.active && coach.saw(x)) { cue('arrive'); touchUi(); } }
@@ -259,16 +270,18 @@ function openFinder(name) { handleAll(input.cancel('replaced')); ui.closeMenu();
 let before = null; function locate(back) { if (back && before) { space.restore(before); before = null; return; } before = space.goal(); before.framed = space.framed; const at = selIndexes(); if (at.length) space.locate(at); else space.fit(); }
 
 // ---------- menus --------------------------------------------------------------------------
-function openMenu(kind, target, at) { S.mode.menu = { kind, target, items: null }; const title = target && kind !== 'hub' ? kind === 'edge' ? S.G.curves[S.G.curveIndex.get(target.id)]?.type : S.sel.nodes.size > 1 ? `${S.sel.nodes.size} nodes` : nameOf(target.id) : null; ui.openMenu({ items: menu(kind, menuEnv(), target || undefined), title, at, kind }); touchUi(); }
+function openMenu(kind, target, at, ray) { S.mode.menu = { kind, target, items: null }; const title = target && kind !== 'hub' ? kind === 'edge' ? S.G.curves[S.G.curveIndex.get(target.id)]?.type : S.sel.nodes.size > 1 ? `${S.sel.nodes.size} nodes` : nameOf(target.id) : null; ui.openMenu({ items: menu(kind, menuEnv(), target || undefined), title, at, ray, kind }); touchUi(); }
+/** A press that comes without moving the ray after a menu opened was meant for what stood there before. */
+let menuRay = null; const menuFresh = i => /^menu/.test(i.hit.panel || '') && menuRay?.src === i.src && performance.now() - menuRay.t < 900 && v1.fromArray(rayOf(i.src)).angleTo(v2.fromArray(menuRay.d)) < 1.5 * DEG;
 function menuAt(hit, i) {
   const t = hit.on === 'badge' ? { ...hit, on: 'node' } : hit; if (['node', 'frame', 'link'].includes(t.on)) { if (!Sel.has(S.G, S.sel, t)) setSel(Sel.toggle(S.G, Sel.EMPTY, t)); } const kind = t.on === 'link' ? 'edge' : t.on === 'frame' ? 'group' : t.on === 'node' ? t.kind : 'background';
-  cue('menu', i); learn({ type: 'menu', hit, by: i?.by }); openMenu(kind, t.id == null ? null : { id: t.id, ids: t.ids, on: t.on, kind: t.kind }, hit.on === 'empty' ? null : hit.point);
+  cue('menu', i); menuRay = i?.src == null || i.src === MOUSE ? null : { src: i.src, d: [...rayOf(i.src)], t: performance.now() }; learn({ menu: kind }); openMenu(kind, t.id == null ? null : { id: t.id, ids: t.ids, on: t.on, kind: t.kind }, hit.on === 'empty' ? null : hit.point, i?.src === MOUSE ? mouseRay : hands.slot(i?.src)?.ray);
 }
 async function countNeighbors(load, path) { let s = null; try { s = await ops.neighbors(load.ids); if (load.ids.length === 1) summary = { id: load.ids[0], s, n: history.doc.nodes.size }; } catch { /* the list then offers all neighbors without a count */ } ui.setSub(path, expandItems(load.ids, s, menuEnv())); }
 /** Close, one step: menu, typing, dialog, the panel pointed at, tool or path, peel, selection. A running press is ended by input.js. */
 function closeOne(ctx) {
   const p = ctx?.hit?.on === 'panel' && !['strip', 'top', 'zoom', 'toolbar'].includes(ctx.hit.panel) ? ui.panel(ctx.hit.panel) : null, did = ui.closeOne(p); if (did) { if (did === panelOpen) panelOpen = null; cue('clear'); touchUi(); return true; } if (panelOpen) { ui.close(panelOpen); panelOpen = null; cue('clear'); return true; }
-  if (S.mode.tool !== 'point') { setTool('point'); cue('clear'); return true; } if (S.path) { S.path = null; masksOld = true; cue('clear'); touchUi(); return true; } if (S.mode.peel) { setPeel(null); cue('clear'); return true; } if (S.chip) { S.chip = null; touchUi(); } if (!Sel.isEmpty(S.sel)) { clearSel(); return true; } return true;
+  if (S.mode.tool !== 'point') { setTool('point'); cue('clear'); return true; } if (S.path) { endPath(); cue('clear'); return true; } if (S.mode.peel) { setPeel(null); cue('clear'); return true; } if (S.chip) { S.chip = null; touchUi(); } if (!Sel.isEmpty(S.sel)) { clearSel(); return true; } return true;
 }
 
 // ---------- what a ray meets -----------------------------------------------------------------
@@ -313,8 +326,8 @@ const gestures = new Map(), hovers = new Map(), EDITING = new Set(['node', 'stro
 const handleAll = list => { for (const i of list) onIntent(i, 0); };
 const modsOf = i => { const m = i.src === MOUSE ? mouse.m.mod : null; return { add: i.mods.add || S.mode.tool === 'add' || m === 'add' || m === 'edge', near: i.mods.near || m === 'near' }; };
 function onIntent(i, dt) {
-  labels.saw(i); if (i.type === 'tap' || i.type === 'press' || i.type === 'menu') lastSrc = i.src; if (i.type === 'drag' && i.phase === 'end') learn({ type: 'drag', verb: i.verb, phase: 'end', stroke: i.stroke, travel: i.travel });
-  if (i.hit?.on === 'panel' && !(i.type === 'drag' && GRAPH_DRAG.has(i.verb)) && !['close', 'undo', 'redo', 'commands', 'locate', 'minimap', 'hold'].includes(i.type)) { i.dt = dt; if (i.type === 'hover') setHover(i); if (i.type === 'tap' && !i.hit.control && !['menu', 'toast'].includes(i.hit.panel)) ui.closeMenu(); ui.handle(i); if (i.type === 'tap') { lastTap = i.t; if (i.hit.off) touchUi(); } if (i.type === 'settle' && i.hit.control) cue('target', i); return; }
+  labels.saw(i); if (i.type === 'tap' || i.type === 'press' || i.type === 'menu') lastSrc = i.src; if (i.type === 'press' || i.type === 'tap') pointing = i.src;
+  if (i.hit?.on === 'panel' && !(i.type === 'drag' && GRAPH_DRAG.has(i.verb)) && !['close', 'undo', 'redo', 'commands', 'locate', 'minimap', 'hold'].includes(i.type)) { i.dt = dt; if (i.type === 'hover') setHover(i); if (i.type === 'tap' && menuFresh(i)) return; if (i.type === 'tap' && !i.hit.control && !['menu', 'toast'].includes(i.hit.panel)) ui.closeMenu(); ui.handle(i); if (i.type === 'tap') { lastTap = i.t; if (i.hit.off) touchUi(); } if (i.type === 'settle' && i.hit.control) cue('target', i); return; }
   switch (i.type) {
     case 'hover': ui.handle(i); setHover(i); break;
     case 'settle': cue('target', i); break;
@@ -333,25 +346,29 @@ function onIntent(i, dt) {
     case 'step': if (i.verb === 'turn') { const g = space.goal(); g.yaw += i.by; space.go(g); } else if (i.verb === 'zoom') space.zoom(i.by, null, true); else if (i.verb === 'walk') run({ cmd: 'walk', args: { by: i.by } }); break;
     case 'modifier': S.mode.mods = { add: i.add, near: i.near }; touchUi(); break;
     case 'source': if (i.event === 'swap' || i.event === 'on') setTimeout(place); if (i.event === 'off' && !flat() && !prefs.single && i.kind === 'controller') say({ text: `The ${i.hand} controller is gone`, ms: 8000, action: { label: 'Use one controller', run: { cmd: 'pref', args: { key: 'single', value: true } } } }); touchUi(); break;
+    case 'gripped': cue('refused', i); labels.flash(i.src); break;
     case 'ask-hand': if (!prefs.askedHand) { store.setPref('askedHand', true); prefs = store.prefs(); if (i.hand !== prefs.mainHand) say({ text: 'Use this hand as your main hand?', ms: 10000, action: { label: `Use ${i.hand}`, run: { cmd: 'pref', args: { key: 'mainHand', value: i.hand } } } }); } break;
   }
 }
 let holding = false, resting = 0;
 /** What is behind a node, before it is opened: name, kind, how much of its neighbourhood is here. By a light pull, or by resting on it. */
-function peekCard(h) {
-  if (S.chip && S.chip.kind !== 'peek') return; const i = h?.on === 'node' || h?.on === 'badge' ? S.G.index.get(h.id) : undefined, k = h?.on === 'link' ? S.G.curveIndex.get(h.id) : undefined, was = S.chip; S.chip = null;
-  if (i !== undefined) { const n = S.G.nodes[i], more = S.G.badge[i]; S.chip = { kind: 'peek', text: nameOf(n.id), sub: `${n.category || 'Group'} · ${S.G.adj[i].length} shown${more > 0 ? `, ${more.toLocaleString('en-US')} hidden` : ''}` }; }
-  else if (k !== undefined) { const c = S.G.curves[k]; S.chip = { kind: 'peek', text: c.type, sub: `${nameOf(S.G.nodes[c.a].id)} → ${nameOf(S.G.nodes[c.b].id)}` }; } if (was || S.chip) touchUi();
+/** What a node is stands under the node itself, so nothing else is covered. */
+view.about = i => { const n = S.G.nodes[i], more = S.G.badge[i]; return n && n.kind === 'node' ? `${n.category} · ${S.G.adj[i]?.length || 0} shown${more > 0 ? `, ${more.toLocaleString('en-US')} hidden` : ''}` : ''; };
+function peekCard(h) { // a link: its two ends
+  if (S.chip && S.chip.kind !== 'peek') return; const k = h?.on === 'link' ? S.G.curveIndex.get(h.id) : undefined, was = S.chip; S.chip = null;
+  if (k !== undefined) { const c = S.G.curves[k]; S.chip = { kind: 'peek', text: c.type, sub: `${nameOf(S.G.nodes[c.a].id)} → ${nameOf(S.G.nodes[c.b].id)}` }; } if (was || S.chip) touchUi();
 }
 function setHover(i) {
-  if (i.kind !== 'controller') { clearTimeout(resting); if (S.chip?.kind === 'peek') peekCard(null); if (['node', 'badge', 'link'].includes(i.hit.on)) resting = setTimeout(() => { if (hovers.get(i.src)?.key === i.hit.key && !gestures.size) peekCard(i.hit); }, 400); }
+  clearTimeout(resting); if (S.chip?.kind === 'peek') peekCard(null); if (['node', 'badge', 'link'].includes(i.hit.on)) resting = setTimeout(() => { if (hovers.get(i.src)?.key === i.hit.key && !gestures.size && !ui.menuOpen() && S.sel.last?.id !== i.hit.id) peekCard(i.hit); }, 400);
   hovers.set(i.src, i.hit); let h = null; for (const x of hovers.values()) if (['node', 'link', 'frame', 'badge'].includes(x.on)) h = x; if (h?.key === hover?.key) return; hover = h; if (Sel.isEmpty(S.sel)) masksOld = true; }
 function tap(i) {
   const h = i.hit, m = modsOf(i), tool = S.mode.tool; if (ui.menuOpen()) { ui.closeMenu(); return; } if (!S.ready) return refuse('Initializing…', i); // a press outside a menu only closes it
   if (h.on === 'empty' || h.on === 'handle') { if (tool === 'point' && !m.add && !m.near) clearSel(); return; } if (LOOP.has(tool)) return refuse('Hold and draw a loop around the nodes', i);
-  if (capture && h.on === 'node' && capture(h.id, i) !== false) { cue('select', i); return; } if (i.count === 2 && !m.add && !m.near && h.on !== 'link') return void run({ cmd: 'expand.default', args: { id: h.id } }, { src: i.src, kind: i.kind }); const t = h.on === 'badge' ? { ...h, on: 'node' } : h;
+  if (capture) { if (h.on !== 'node' && h.on !== 'badge') return refuse('Choose a node', i); if (capture(h.id, i) !== false) { cue('select', i); return; } }
+  if (i.count === 2 && !i.mods.add && !m.near && h.on !== 'link') { if (tool === 'add' && !S.sel.nodes.has(h.id)) setSel(Sel.add(S.sel, { nodes: [h.id] })); return void run({ cmd: 'expand.default', args: { id: h.id } }, { src: i.src, kind: i.kind }); }
+  const t = h.on === 'badge' ? { ...h, on: 'node' } : h;
   if (m.near) return void run({ cmd: 'select.grow', args: { target: t } }, { src: i.src }); if (m.add) return void run({ cmd: 'select.toggle', args: { target: t } }, { src: i.src }); again = h.on === 'link' ? null : { hit: { ...h, on: t.on, key: `${t.on}/${h.id}` }, d: i.kind === 'hand' && i.via === 'near' ? [0, 0, 0] : rayOf(i.src), until: i.t + STILL };
-  setSel(Sel.toggle(S.G, Sel.EMPTY, t)); cue('select', i); learn({ cmd: 'select.only', args: {} }); $('#say').textContent = h.on === 'link' ? S.G.curves[S.G.curveIndex.get(h.id)]?.type || '' : nameOf(h.id);
+  setSel(Sel.toggle(S.G, Sel.EMPTY, t)); cue('select', i); if (t.on === 'node') learn({ cmd: 'select.only', args: {}, ok: true }); $('#say').textContent = h.on === 'link' ? S.G.curves[S.G.curveIndex.get(h.id)]?.type || '' : nameOf(h.id);
 }
 const rayOf = src => (src === MOUSE ? mouseRay.d : hands.slot(src)?.ray?.d) || [0, 0, 0], mouseRay = { o: [0, 0, 0], d: [0, 0, -1] };
 function pastBy(i) {
@@ -372,7 +389,7 @@ function carried(g, i) { if (i.via === 'near') return v1.fromArray(i.reach); con
 function drag(i) {
   if (i.phase === 'start') { pose.spin = 0; pose.to = null; const g = { verb: i.verb, src: i.src, at: performance.now() }; if (GRAB[i.verb] && GRAB[i.verb](g, i) !== false) gestures.set(i.id, g); busyHand(i.src, true); return; }
   if (i.phase !== 'move') busyHand(i.src, false); const g = gestures.get(i.id); if (!g) return; if (i.phase === 'move') return void MOVE[i.verb]?.(g, i); if (i.phase === 'end') MOVE[i.verb]?.(g, i);
-  gestures.delete(i.id); DROP[i.verb]?.(g, i, i.phase === 'end'); if (simOld && !gestures.size) loadSim(); touchUi();
+  gestures.delete(i.id); if (i.phase === 'end' && g.turned) learn({ type: 'drag', verb: i.verb, phase: 'end', travel: g.turned }); DROP[i.verb]?.(g, i, i.phase === 'end'); if (simOld && !gestures.size) loadSim(); touchUi();
 }
 const busyHand = (src, on) => { const s = hands.slot(src); if (s) s.busy = on; };
 const settled = i => { if (laying || ops.running && stream) { refuse('Laying out. Try again in a moment.', i); return false; } if (S.moving) { S.pos.set(goalPos()); S.moving = false; view.setPositions(S.pos); } return true; };
@@ -388,18 +405,18 @@ const GRAB = {
   },
   badge(g, i) {
     if (!settled(i)) return false; const id = i.hit.id, k = S.G.index.get(id); if (k === undefined) return false; const at = view.badgePoint(k, new THREE.Vector3()), s = summaryOf(id); g.id = id; g.from = at.toArray(); g.o = i.from.o; g.depth = v1.fromArray(i.from.o).distanceTo(at); g.hold = at.clone().sub(v2.fromArray(i.from.d).multiplyScalar(g.depth).add(v1)); g.limit = S.budget.expand_limit; g.amount = g.limit;
-    g.pull = createPull({ id, origin: g.from, normal: head.pos.clone().sub(at).normalize().toArray(), summary: s, limit: g.limit }); if (!s) ops.neighbors([id]).then(r => { summary = { id, s: r, n: history.doc.nodes.size }; if ([...gestures.values()].includes(g)) { g.pull.setSummary(r); chipPull(g); } }, e => { g.failed = e.message; }); if (!S.sel.nodes.has(id)) setSel(Sel.only({ nodes: [id] }, { kind: 'node', id })); cue('grab', i); chipPull(g);
+    g.pull = createPull({ id, origin: g.from, normal: head.pos.clone().sub(at).normalize().toArray(), summary: s, limit: g.limit, reach: 0.14 * Math.max(1, head.pos.distanceTo(at)) }); if (!s) ops.neighbors([id]).then(r => { summary = { id, s: r, n: history.doc.nodes.size }; if ([...gestures.values()].includes(g)) { g.pull.setSummary(r); chipPull(g); } }, e => { g.failed = e.message; }); if (!S.sel.nodes.has(id)) setSel(Sel.only({ nodes: [id] }, { kind: 'node', id })); cue('grab', i); chipPull(g);
   },
   scroll: () => false, slide: () => false, panel: () => false, row: () => false,
 };
 const MOVE = {
   node(g, i) { const p = carried(g, i).add(g.hold); g.travel = Math.max(g.travel, p.distanceTo(g.start)); local(p, v2); const r = v2.length(); if (r > 2.2) v2.multiplyScalar(2.2 / r); sim.drag(g.lead, v2.x, v2.y, v2.z); },
   turn(g, i) {
-    const p = i.kind === 'mouse' ? v1.set(mouse.m.px, -mouse.m.py, 0) : v1.copy(reachIn(i.reach)), k = i.kind === 'mouse' ? 0.006 : Math.PI / 0.45; if (g.last) { const dx = (p.x - g.last.x) * k; space.turn(dx, -(p.y - g.last.y) * k); pose.spin = pose.spin * 0.7 + dx / Math.max(frameDt, 0.005) * 0.3; } g.last = (g.last || new THREE.Vector3()).copy(p);
+    const p = i.kind === 'mouse' ? v1.set(mouse.m.px, -mouse.m.py, 0) : v1.copy(reachIn(i.reach)), k = i.kind === 'mouse' ? 0.006 : Math.PI / 0.45; if (g.last) { const dx = (p.x - g.last.x) * k; space.turn(dx, -(p.y - g.last.y) * k); g.turned = (g.turned || 0) + Math.abs(dx); pose.spin = pose.spin * 0.7 + dx / Math.max(frameDt, 0.005) * 0.3; } g.last = (g.last || new THREE.Vector3()).copy(p);
   },
   carry(g, i) { const p = rig.worldToLocal(carried(g, i)); if (g.last) space.move(v2.subVectors(p, g.last)); g.last = (g.last || new THREE.Vector3()).copy(p); },
   both(g, i) {
-    const a = reachIn(i.reach), b = reachIn(i.other.reach); if (g.last) { const [p, q] = g.last, d0 = p.distanceTo(q), d1 = a.distanceTo(b), yaw = (x, y) => Math.atan2(y.x - x.x, y.z - x.z), turn = yaw(a, b) - yaw(p, q); if (d0 > 0.02 && d1 > 0.02) space.zoom(clamp(d1 / d0, 0.8, 1.25)); space.turn(Math.atan2(Math.sin(turn), Math.cos(turn)), 0); space.move(v2.addVectors(a, b).sub(p).sub(q).multiplyScalar(0.75)); } g.last = [a, b]; pose.spin = 0;
+    const a = reachIn(i.reach), b = reachIn(i.other.reach); if (g.last) { const [p, q] = g.last, d0 = p.distanceTo(q), d1 = a.distanceTo(b), yaw = (x, y) => Math.atan2(y.x - x.x, y.z - x.z), turn = yaw(a, b) - yaw(p, q); if (d0 > 0.02 && d1 > 0.02) space.zoom(clamp(d1 / d0, 0.8, 1.25)); const by = Math.atan2(Math.sin(turn), Math.cos(turn)); space.turn(by, 0); g.turned = (g.turned || 0) + Math.abs(by); space.move(v2.addVectors(a, b).sub(p).sub(q).multiplyScalar(0.75)); } g.last = [a, b]; pose.spin = 0;
   },
   stroke(g, i) {
     const skip = S.mode.peel?.mask || null; if (g.kind === 'brush') { const r = g.tool.move(i.ray, S.G, where, skip); view.setBrush({ point: r.point, radius: g.tool.radius(brushSize), erase: g.erase }); if (r.caught.length) { setSel(r.sel, 'paint'); cue('catch', i, { count: r.caught.length }); } return; }
@@ -410,16 +427,17 @@ const MOVE = {
 function chipPull(g) { const s = g.pull.strands().find(x => x.key === g.strand); S.chip = { kind: 'pull', label: s?.label, count: s?.count, amount: g.amount, wait: !g.pull.strands().length && !g.failed }; touchUi(); }
 const DROP = {
   node(g, i, done) {
-    if (!done || g.travel < 0.012) { sim.release(g.lead, 'cancel'); if (done) sim.step(0, S.pos); return; } sim.release(g.lead, 'place'); const to = S.pos.slice(); for (let k = 0; k < 600 && sim.active; k++) sim.step(1 / 60, to); const pos = new Map(); S.G.nodes.forEach((n, k) => { if (Math.abs(to[k * 3] - S.rest[k * 3]) + Math.abs(to[k * 3 + 1] - S.rest[k * 3 + 1]) + Math.abs(to[k * 3 + 2] - S.rest[k * 3 + 2]) > 1e-6) pos.set(n.id, [to[k * 3], to[k * 3 + 1], to[k * 3 + 2]]); });
+    if (!done || g.travel < 0.012) { sim.release(g.lead, 'cancel'); if (done) sim.step(0, S.pos); return; } sim.release(g.lead, 'place'); const to = S.pos.slice(); const until = performance.now() + 5; for (let k = 0; k < 600 && sim.active && performance.now() < until; k++) sim.step(1 / 60, to); /* never more than part of a frame */ const pos = new Map(); S.G.nodes.forEach((n, k) => { if (Math.abs(to[k * 3] - S.rest[k * 3]) + Math.abs(to[k * 3 + 1] - S.rest[k * 3 + 1]) + Math.abs(to[k * 3 + 2] - S.rest[k * 3 + 2]) > 1e-6) pos.set(n.id, [to[k * 3], to[k * 3 + 1], to[k * 3 + 2]]); });
     const pin = prefs.pinOnDrag !== g.flip && S.G.doc.nodes.has(g.id) ? g.id : null; if (!pos.size) return loadSim(); ops.move(g.ids, pos, { pin }); cue('drop', i); if (pin) say('Pinned');
   },
   stroke(g, i, done) {
     view.setStroke(null); view.setBrush(null); if (S.chip?.kind === 'draw') S.chip = S.mode.tool === 'brush' ? S.chip : null; if (g.kind === 'brush') { const sel = done ? g.tool.end() : g.tool.cancel(); S.sel = g.base; masksOld = true; if (done) setSel(sel, 'brush'); S.chip = { kind: 'brush', radius: brushSize }; return; }
-    if (!done) return; const r = g.tool.end(S.G, where, S.mode.peel?.mask || null); if (LOOP.has(S.mode.tool)) setTool('point'); S.mode.lassoAdd = false; if (!r) return refuse('Draw a larger loop', i); setSel(r.sel, 'lasso'); cue('select', i); S.chip = { kind: 'loop', text: r.text, mode: g.kind === 'edge' ? 'edge' : 'node', added: g.add, tool: g.tool, until: performance.now() + 6000 }; $('#say').textContent = VR.said = r.text;
+    if (!done) return; const r = g.tool.end(S.G, where, S.mode.peel?.mask || null); if (LOOP.has(S.mode.tool)) setTool('point'); S.mode.lassoAdd = false; if (!r) return refuse('Draw a larger loop', i); setSel(r.sel, 'lasso'); learn({ lasso: S.sel.nodes.size + S.sel.edges.size }); cue('select', i); S.chip = { kind: 'loop', text: r.text, mode: g.kind === 'edge' ? 'edge' : 'node', added: g.add, tool: g.tool, until: performance.now() + 6000 }; $('#say').textContent = VR.said = r.text;
   },
   badge(g, i, done) {
-    view.setStrands(null); fan.set(null); S.chip = null; if (!done) return; const r = g.pull.end(); if (!r) { const why = g.pull.why(); if (why === 'wait') refuse(g.failed || 'Neighbor counts did not arrive in time', i); return; } const s = g.pull.strands().find(x => x.key === g.strand); learn({ type: 'badge', category: r.category }); cue('drop', i);
-    if (r.more) ops.selective(r.ids); else if (s?.over || g.amount === g.limit) ops.expandBranch(r.ids, r.category || undefined); else ops.expand(r.ids, { categories: r.category ? [r.category] : null, limit: g.amount });
+    view.setStrands(null); fan.set(null); S.chip = null; if (!done) return; const r = g.pull.end(); if (!r) { const why = g.pull.why(); if (why === 'wait') refuse(g.failed || 'Neighbor counts did not arrive in time', i); return; } const s = g.pull.strands().find(x => x.key === g.strand); cue('drop', i);
+    const work = r.more ? ops.selective(r.ids) : s?.over || g.amount === g.limit ? ops.expandBranch(r.ids, r.category || undefined) : ops.expand(r.ids, { categories: r.category ? [r.category] : null, limit: g.amount });
+    Promise.resolve(work).then(x => { if (x === false || x?.ok === false) return; learn({ cmd: 'expand.branch', via: 'badge', ok: true }); if (S.path?.route) void table['path.reframe']({}); }, () => {});
   },
   carry: (g, i, done) => { if (done) keep(); }, turn: (g, i, done) => { if (!done) pose.spin = 0; else if (i.t - g.at > 0) keep(); }, both: () => keep(),
 };
@@ -428,7 +446,7 @@ function pulled(what, i) { if (!what?.item || i.phase === 'move') return; if (i.
 // ---------- tools ---------------------------------------------------------------------------------
 let brushSize = 0.08;
 function setTool(name) { const m = S.mode; if (m.tool === name) return; if (!['point', 'add', 'lasso', 'edge-lasso', 'brush'].includes(name)) return refuse(NOT_YET); handleAll(input.cancel('replaced')); m.tool = name; m.lassoAdd = false; S.chip = name === 'brush' ? { kind: 'brush', radius: brushSize } : m.peel ? peelChip() : null; if (name !== 'point') { cue('toggle-on'); say(TOLD[name]); } touchUi(); }
-const TOLD = { add: 'Each press adds to the selection. Close ends it.', lasso: 'Draw a loop around the nodes', 'edge-lasso': 'Draw a loop around the edges', brush: 'Paint over nodes to select them' };
+const TOLD = { add: 'Each press adds to the selection. Point, Close, or what you do with them ends it.', lasso: 'Draw a loop around the nodes', 'edge-lasso': 'Draw a loop around the edges', brush: 'Paint over nodes to select them' };
 function sizeBrush(by) { brushSize = clamp(brushSize * by, 0.02, 0.4); for (const g of gestures.values()) if (g.kind === 'brush') g.tool.radius(brushSize); if (S.mode.tool === 'brush') { const r = Math.round(brushSize * 100) / 100; if (S.chip?.radius !== r) { S.chip = { kind: 'brush', radius: r }; touchUi(); } } }
 function loop(what) { const c = S.chip; if (c?.kind !== 'loop') return; if (what === 'add') { setSel(c.tool.withBase(), 'lasso'); c.added = true; } else { const r = c.tool.other(); if (!r) return; c.mode = c.mode === 'node' ? 'edge' : 'node'; c.text = r.text; setSel(c.added ? c.tool.withBase() : r.sel, 'lasso'); } S.chip = { ...c, until: performance.now() + 6000 }; cue('select'); touchUi(); }
 const facing = () => rig.localToWorld(v1.copy(pose.pos)).sub(head.pos).normalize().toArray(), peelChip = () => ({ kind: 'peel', depth: S.mode.peel.depth, count: S.mode.peel.tool.count() });
@@ -453,8 +471,9 @@ function edgeAt(f) { v1.set(0, 0, -1).applyQuaternion(head.q); const turn = Math
 let keyHeld = false; for (const type of ['keydown', 'keyup', 'blur']) addEventListener(type, e => { keyHeld = !!(e.ctrlKey || e.metaKey || e.shiftKey); });
 /** True while the next press may follow at once: right after one, with a modifier or a tool, or while a ray already rests on another node. */
 function busyAiming(now) {
-  if (seenRoom && (keyHeld || S.mode.mods.add || S.mode.mods.near || S.mode.tool !== 'point' || S.chip?.kind === 'loop')) return true; const since = now - lastTap; if (since < STILL) return true; if (since > 2 * STILL) return false;
-  for (const h of hovers.values()) if (['node', 'badge', 'link'].includes(h.on) && h.id !== S.sel.last?.id) return true; return false;
+  if (seenRoom && (keyHeld || S.mode.mods.add || S.mode.mods.near || S.mode.tool !== 'point' || S.chip?.kind === 'loop')) return true; const since = now - lastTap; if (since < STILL) return true; if (since > WAITS) return false;
+  if (since > RESTS) return [...hovers].some(([src, h]) => (pointing == null || src === pointing) && ['node', 'badge', 'link'].includes(h.on) && h.id !== S.sel.last?.id); // it rests on another one: that is where the next press goes
+  for (const h of hovers.values()) if (['node', 'badge', 'link'].includes(h.on)) return true; return false; // on the node just pressed too: a second press may still come
 }
 const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null }, frameIn = { t: 0, dt: 0, head: { p: [0, 0, 0], q: [0, 0, 0, 1] }, ctx, sources: [] }, caster = new THREE.Raycaster(), xy = new THREE.Vector2();
 const mouseSample = { id: MOUSE, hand: 'right', kind: 'mouse', profile: '', tracked: true, ray: mouseRay, grip: null, buttons: [{ pressed: false, touched: false, value: 0 }], axes: [], joints: null, hit: EMPTY, near: null, poke: null };
@@ -479,18 +498,26 @@ renderer.setAnimationLoop((t, frame) => {
   const now = performance.now(), vr = !flat(), dt = frameDt = clamp((t - lastT) / 1000 || 0.014, 0.001, 0.1); if (vr) watchFrames((t - lastT) / 1000); lastT = t; renderer.info.reset(); readHead(frame);
   const s0 = stage; screen = !vr || onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; if (s0 !== stage) place(); let moving = S.moving;
   readInput(now, dt); if (S.moving) { S.moving = chase(S.pos, goalPos(), dt, growing > now ? 4 : 9); view.setPositions(S.pos); } else if (sim.active && sim.step(dt, S.pos)) { view.setPositions(S.pos); moving = true; }
-  const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ'); graph.updateWorldMatrix(true, true); watchRoom(now);
+  const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; if (!live() && !pose.to && !prefs.reduceMotion && S.G.nodes.length) { pose.yaw += dt * 0.07; moving = true; } graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ'); graph.updateWorldMatrix(true, true); watchRoom(now);
   if (S.chip?.until && now > S.chip.until) { S.chip = S.mode.peel ? peelChip() : null; touchUi(); } if (S.mode.peel && (moving || held)) peelNow(); if (S.busy?.ids.length && now - pulseAt > 1300) { pulseAt = now; view.pulse(indexes(S.busy.ids)); }
   if (uiOld) refreshUi(); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() || data.finding ? 0.65 : 0; if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
-  if (S.path?.follow) { const s = frameIn.sources.find(x => x.i === (prefs.mainHand === 'left' ? 0 : 1)) || frameIn.sources[0], d = hovers.get(s?.i)?.dist; S.path.follow(view, whereId, s?.ray, d > 0.05 && d < 2.5 ? d : 1.8); } headOf.graphMoving = moving || held; view.update(dt, headOf); ui.update(dt);
-  if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.open = ui.dialog() === 'help'; labelOf.call = data.coach?.call || null; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
+  if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; view.update(dt, headOf); ui.update(dt);
+  if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.firstSession = firstSession; labelOf.open = ui.dialog() === 'help'; labelOf.call = data.coach?.call || null; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
   else canvas.style.cursor = !live() ? 'pointer' : held ? 'grabbing' : LOOP.has(S.mode.tool) || S.mode.tool === 'brush' ? 'crosshair' : mouseHit.on === 'panel' ? mouseHit.control && !mouseHit.off ? 'pointer' : 'default' : mouseHit.on === 'empty' ? 'grab' : 'pointer';
   renderer.render(scene, camera); stats.jsMs = stats.jsMs * 0.95 + (performance.now() - now) * 0.05; stats.draws = renderer.info.render.calls; stats.tris = renderer.info.render.triangles;
 });
-let paintedHover, growing = 0;
+let paintedHover, growing = 0, pointing = null;
+/** The hand that points: the one that moved or pressed last, and at first the main hand. */
+const swing = new Map();
+function pointer() {
+  let best = null, most = 0; for (const s of frameIn.sources) { if (!s.tracked) continue; const m = swing.get(s.id) || { v: 0, d: [...s.ray.d] }, by = Math.hypot(s.ray.d[0] - m.d[0], s.ray.d[1] - m.d[1], s.ray.d[2] - m.d[2]); m.v = m.v * 0.92 + by; m.d[0] = s.ray.d[0]; m.d[1] = s.ray.d[1]; m.d[2] = s.ray.d[2]; swing.set(s.id, m); if (m.v > most) { most = m.v; best = s; } }
+  const now = frameIn.sources.find(s => s.id === pointing && s.tracked) || frameIn.sources.find(s => s.hand === prefs.mainHand && s.tracked) || frameIn.sources[0]; if (best && best !== now && most > 0.05 && most > 3 * (swing.get(now?.id)?.v || 0)) { pointing = best.id; return best; } return now;
+}
 
 // ---------- session ----------------------------------------------------------------------------------
-let starting = false;
+let starting = false, lessonDue = false;
+/** The lesson of a first session. It speaks of nodes, so it waits until there are some. */
+function beginLesson() { if (!lessonDue || flat() || !S.G.nodes.length || S.busy) return; lessonDue = false; coach.start(); touchUi(); }
 async function enterVR() {
   if (starting || !flat() || !navigator.xr) return false; starting = true; let session = null;
   try { // requestSession comes before any other await: the press that allows it expires
@@ -498,7 +525,7 @@ async function enterVR() {
     session.addEventListener('end', onEnd); session.addEventListener('visibilitychange', () => { input.push({ type: 'visibility', state: session.visibilityState, t: performance.now() }); quality.skip = 60; if (session.visibilityState !== 'visible') store.flush(); });
     handleAll(input.cancel('replaced')); mouse.reset(); needPlace = true; screen = onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; firstSession = !prefs.askedHand; await renderer.xr.setSession(session); renderer.xr.getReferenceSpace()?.addEventListener?.('reset', () => { needPlace = true; });
     const rates = session.supportedFrameRates; if (rates && [...rates].includes(72)) session.updateTargetFrameRate(72).catch(() => {}); VR.presenting = true; VR.error = null; quality.skip = 144; seenRoom = ''; refreshUi(); place(); space.fit(false); if (S.G.nodes.length) { growing = performance.now() + 1500; appear(); }
-    if (firstSession && !prefs.coached && !coach.active) coach.start(); touchUi(); return true;
+    lessonDue = firstSession && !prefs.coached && !coach.active; beginLesson(); touchUi(); return true;
   } catch (e) { session?.end().catch(() => {}); VR.error = e.message; say({ text: `VR did not start: ${e.message}`, error: true }); return false; } finally { starting = false; } // or the headset would refuse the next try
 }
 function onEnd() { VR.presenting = false; handleAll(input.cancel('blur')); hovers.clear(); hover = null; masksOld = true; hands.hide(); fan.set(null); handle.visible = false; ui.closeMenu(); store.flush(); rig.position.set(0, EYE, 0); rig.rotation.y = 0; setTimeout(() => { resize(); place(); seenRoom = ''; space.fit(false); touchUi(); }); }
@@ -509,9 +536,10 @@ $('#enter').onclick = () => enterVR(); $('#import').onclick = () => run({ cmd: '
 
 // ---------- start --------------------------------------------------------------------------------------
 function useStyle() { style = createStyle({ cfg: S.cfg, schema: S.schema, icons: window.ICONS, saved: store.styles(), guessIcon }); shape = null; }
-async function firstGraph() { // ?viz= wins, then ?scene=, then what was open when the last session ended, then the landing card
+async function firstGraph() { // ?viz= wins, then ?scene=, then what was open when the last session ended, then the first starter scene
   const viz = params.get('viz'), wanted = params.get('scene'); if (viz) { const r = store.open(viz); if (r.ok) { await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); return; } say({ text: r.message, error: true }); }
-  if (SCENES.some(s => s.id === wanted)) { await openScene(wanted, false); return; } const d = store.draft(); if (d && (d.source == null || d.source.id === S.source?.id)) { store.resume(d); await ops.replace(d.doc, { camera: d.camera }); space.measure(); space.fit(false); say({ text: 'Your last graph is back', ms: 6000, action: { label: 'New', run: { cmd: 'view.new' } } }); }
+  if (SCENES.some(s => s.id === wanted)) { await openScene(wanted, false); return; } if (wanted === 'none') return; const d = store.draft(); if (d && (d.source == null || d.source.id === S.source?.id)) { store.resume(d); await ops.replace(d.doc, { camera: d.camera }); space.measure(); space.fit(false); say({ text: 'Your last graph is back', ms: 6000, action: { label: 'New', run: { cmd: 'view.new' } } }); return; }
+  if (S.source?.kind === 'neo4j') await openScene(SCENES[0].id, false); // never an empty room: the card for an empty canvas comes after New
 }
 async function boot() {
   const font = Promise.all([400, 500, 600].map(w => document.fonts.load(`${w} 20px GXRoboto`))).catch(() => {}), check = async () => { try { xrOk = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch { xrOk = false; } resize(); }; await check(); navigator.xr?.addEventListener?.('devicechange', async () => { await check(); touchUi(); });
