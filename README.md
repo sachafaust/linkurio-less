@@ -79,6 +79,31 @@ When `GRAPHQL_ENDPOINT` is unset, the same command starts container `gx-graphql`
 | `--port 8755` `--no-browser` `--detach` `--status` | Explorer port, skip the browser, run in the background, or print what is running. |
 | `--test` | Budget tests, GraphQL tests (mocked API and the `gx-graphql` fixture), and the 40 UI checks in `tests/run_ui_tests.py`, then keep serving. `--no-serve` exits after the tests. |
 
+## On a Meta Quest
+
+`static/vr.html` shows the sample graph in 3D, in Quest Browser or in VR. Six scenes are built in, starting with AWS account `000000000000` and everything within two hops. Point and pull the trigger, or pinch, to select. Hold and move to turn the graph. Use both hands to scale it. The panels have expand, search, undo, and exit.
+
+Set the headset up once: turn on Developer Mode in the Meta Horizon phone app (Headset Settings), restart the headset, connect it to this machine with a data cable, and choose "Always allow from this computer" inside the headset. Meta asks for a verified developer account for that switch. Then:
+
+```bash
+brew install --cask android-platform-tools     # adb
+.venv/bin/python tools/quest.py                # leave it running; Ctrl+C stops it
+```
+
+`tools/quest.py` opens the page when the headset wakes. One trigger press or pinch anywhere enters VR. WebXR needs a secure page, and `http://localhost` through `adb reverse` counts as one. An address on your network does not. Everything on this machine stays on 127.0.0.1, and the headset reaches only the page files and the read endpoints. The launcher starts a stopped `gx-neo4j` container and never creates, wipes, or seeds one. It keeps the machine from idle sleep while it runs. A laptop with its lid closed still sleeps.
+
+### Without a headset
+
+```bash
+.venv/bin/python tools/quest.py --emulate      # an emulated Quest 2, full screen in Chrome
+```
+
+This opens `static/vr-next.html`, the next version of the VR page, and needs no adb. The mouse aims the right controller, the left button is the trigger, and the wheel is the thumbstick. H lists all keys. In this version you drag nodes and their neighbours follow, select relationships and read their attributes, walk from node to node, filter, trace a path, and pick one of five layouts. The emulator (IWER, MIT) is fetched once from the npm registry into `.cache/test-deps/` and checked against a pinned hash. It shows the look and the controls. Frame rate and comfort need the real headset.
+
+`tools/quest.py` without `--emulate` still opens the first version, `static/vr.html`, on the headset. While it runs, the headset can also open `http://localhost:8744/vr-next.html`.
+
+`tests/test_quest.py` checks the launcher with a fake adb. `tests/run_vr2_tests.py` drives the next version. `tests/run_vr_tests.py` drives the page on an emulated Quest 2 and needs the running fixture. The top of that file says how to fetch the emulator.
+
 ## Your own Neo4j
 
 Copy `.env.example` to `.env` (gitignored) or export the same variables. The environment wins over `.env`. Use a user with the reader role. A bolt URI that already contains a user or password is refused. `NEO4J_PASSWORD` may be empty when Neo4j has no password. Leave the variable out only when it is unset; `run_local.py` then asks, and Enter sends an empty password.
@@ -241,6 +266,9 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `schema_cache.py` | the saved data models in `.cache/` |
 | `static/app.js` | UI |
 | `static/render.js` | Canvas2D renderer |
+| `static/vr.html`, `static/vr*.js` | the VR page: data, input, panels, and the 3D layout |
+| `static/vr-next.html`, `static/vr/` | the next VR page: `main.js` state and input, `view.js` drawing, `ui.js` panels, `sim.js` layouts, `emulate.js` mouse and keyboard as a headset |
+| `tools/quest.py` | opens the VR page on a connected Meta Quest, or with `--emulate` in Chrome |
 | `run_local.py` | venv, Docker Neo4j, GraphQL fixture, sample load, server |
 | `docker-compose.yml` | the same two containers, without seeding or starting the explorer |
 | `tools/graphql_fixture.py` | Wiz-shaped fixture served by container `gx-graphql` |
