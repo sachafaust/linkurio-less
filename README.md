@@ -115,7 +115,7 @@ The Mac must stay on, open, and connected. The launcher prevents idle sleep. Web
 What the 3D and VR page does differently from the 2D page:
 
 - It opens the last graph you had there, or the AWS starter scene. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`, `none`) picks one, and `?viz=<id>` opens a saved view.
-- **Data model** is a room of its own, not a window. Every category stands on a wall around you, grouped by product. Press one for its links and properties, press twice to open what it links to, and use **Back to your graph** to leave. Your graph waits unchanged.
+- **Data model** is a mode of its own, not a window: **Explore the data model** on the start screen, or **Data model** in the bar. Every category stands on a wall around you, grouped by product. Press one for its links and properties, press twice to open what it links to, and use **Back to your graph** to leave. Your graph waits unchanged.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.

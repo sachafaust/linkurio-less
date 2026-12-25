@@ -15,7 +15,7 @@ const keyOf = s => JSON.stringify([Object.entries(s.categories || {}).map(([c, v
 async function build(schema, first, mine) {
   const b = app.S.budget.max || {}, model = readModel(schema, { nodes: b.nodes || 600, edges: b.edges || 1500 }, first), fams = new Map((app.S.cfg?.families || []).map(f => [f.id, f])), color = c => app.style.cat(c).color;
   const steps = wallOf(model, c => { const id = app.style.familyOf(c), f = fams.get(id); return id ? { id, label: f?.label || id, color: f?.color || color(c) } : null; }, color); let r = steps.next(), t = performance.now();
-  while (!r.done) { if (performance.now() - t > 4) { await sleep(8); if (mine !== asked) return null; t = performance.now(); } r = steps.next(); } return { model, ...r.value };
+  while (!r.done) { if (performance.now() - t > 4 && !document.hidden) { await sleep(8); if (mine !== asked) return null; t = performance.now(); } r = steps.next(); } return { model, ...r.value };
 }
 /** Reads the model of the source. Gives false when it cannot be had, and says why. */
 async function load(first = []) {

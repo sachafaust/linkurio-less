@@ -8,7 +8,7 @@ const neo4j = m => m.S.source?.kind === 'neo4j', graphql = m => m.S.source?.kind
 const BUSY = 'Still loading. Try again in a moment.';
 
 const top = {
-  name: 'top', slot: 'top', look: 'bar', size: [59, 4.8],
+  name: 'top', slot: 'top', look: 'bar', size: [61.2, 4.8],
   layout(l, m) {
     const { S, history: h } = m, y = 0.7, s = 3.4, C = l.C; let x = 0.8; const icon = o => { l.iconKey({ bar: true, ...o }, x, y, s); x += s; };
     icon({ id: 'menu', icon: 'Menu', tip: 'Menu', do: { open: 'main' }, on: S.mode?.menu?.kind === 'main' });
@@ -16,9 +16,10 @@ const top = {
     icon({ id: 'redo', icon: 'ArrowRight', tip: 'Redo', do: cmd('redo'), off: S.busy ? BUSY : h?.canRedo ? null : 'Nothing to redo' });
     if (neo4j(m)) icon({ id: 'cypher', icon: 'CodeBracesBox', tip: 'Code a query', do: cmd('cypher.open') });
     icon({ id: 'more', icon: 'DotsHorizontal', tip: 'More', do: { open: 'background' }, on: S.mode?.menu?.kind === 'background' });
-    const closed = S.prefs?.selPanel === 'closed' && (m.sel.nodes.size || m.sel.edges.size), fw = 5.6, right = l.pw - 0.8 - fw - (closed ? s : 0), bx = Math.max(x + 8, 26), bw = right - bx - 0.8;
+    const closed = S.prefs?.selPanel === 'closed' && (m.sel.nodes.size || m.sel.edges.size), fw = 5.6, right = l.pw - 0.8 - fw - (closed ? s : 0), bx = Math.max(x + 6.5, 24), mw = 10.8, mx = right - 0.6 - mw, bw = mx - bx - 0.6;
     l.put(S.view?.title || 'Untitled', x + 0.5, 2.4, { color: BAR.text, weight: 500, w: bx - x - 1.2 });
-    l.box(bx, 0.65, bw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put('Search by name, account, or ARN', bx + 0.9, 2.4, { color: '#757575', w: bw - 4 }); l.glyph('Magnify', bx + bw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', bx, 0.65, bw, 3.5, { do: cmd('search'), tip: 'Search' });
+    l.box(bx, 0.65, bw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put(bw < 22 ? 'Search by name or ARN' : 'Search by name, account, or ARN', bx + 0.9, 2.4, { color: '#757575', w: bw - 4 }); l.glyph('Magnify', bx + bw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', bx, 0.65, bw, 3.5, { do: cmd('search'), tip: 'Search' });
+    l.box(mx, 0.75, mw, 3.3, { r: 0.35, fill: C.tealFill }); l.glyph('Earth', mx + 1.7, 2.4, 1.8, '#ffffff'); l.put('Data model', mx + 3, 2.4, { size: T.label, weight: 500, color: '#ffffff', w: mw - 3.3 }); l.zone('model', mx, 0.4, mw, 4, { do: cmd('model.open'), tip: 'Explore the data model around you' }); // VR only: the 2D page has it as a window, in the menu
     const on = m.G.doc.result.on; if (on) l.box(right, 0.75, fw, 3.3, { r: 0.35, fill: C.coral }); else l.box(right, 0.75, fw, 3.3, { r: 0.35, line: '#6d747d' }); l.put('FOCUS', right + fw / 2, 2.4, { size: T.label, weight: 500, align: 'center', color: '#ffffff' }); l.zone('focus', right, 0.75, fw, 3.3, { do: cmd('focus.toggle'), tip: 'Dim everything outside the last query' });
     if (closed) { x = right + fw + 0.2; icon({ id: 'open-selection', icon: 'DockLeft', tip: 'Open selection panel', do: cmd('pref', { key: 'selPanel', value: 'auto' }) }); }
   },

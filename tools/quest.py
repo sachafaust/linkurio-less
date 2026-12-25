@@ -117,6 +117,17 @@ class LocalServer(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
+def page_version(root=None):
+    """Changes when a file of the VR page does. An open page that sees a new one twice loads again. None when a file goes away while it is read."""
+    root = Path(root or ROOT / "static")
+    try:
+        files = [root / "vr-next.html", *sorted((root / "vr").rglob("*"))]
+        marks = [(f.relative_to(root).as_posix(), hashlib.sha256(f.read_bytes()).hexdigest()) for f in files if f.is_file()]
+    except OSError:
+        return None
+    return hashlib.sha256(json.dumps(marks).encode()).hexdigest()[:16]
+
+
 class Gate(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     upstream = None      # port of our server.py
@@ -163,7 +174,7 @@ class Gate(BaseHTTPRequestHandler):
                 return self.refuse(400, "Not JSON.")
             if isinstance(ping, dict):
                 type(self).seen = {**ping, "at": time.time()}
-            return self.answer(200, b"{}")
+            return self.answer(200, json.dumps({"version": page_version()}).encode())
         if self.own():
             return None
         if not allowed(self.command, self.path, self.changes):

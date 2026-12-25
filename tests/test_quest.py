@@ -220,6 +220,20 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.send("POST", "/quest/ping", '{"visible": true, "nodes": 3}', Origin="http://localhost:8744"), 200)
         self.assertEqual(self.kind.seen["nodes"], 3)
 
+    def test_the_version_follows_the_files_of_the_page(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "vr").mkdir()
+            (root / "vr-next.html").write_text("a")
+            (root / "vr" / "main.js").write_text("b")
+            first = quest.page_version(root)
+            self.assertEqual(first, quest.page_version(root))
+            (root / "vr" / "main.js").write_text("c")
+            self.assertNotEqual(first, quest.page_version(root))
+            (root / "vr-next.html").unlink()
+            self.assertTrue(quest.page_version(root))
+        self.assertRegex(quest.page_version(), r"^[0-9a-f]{16}$")
+
     def test_emulator_files_stay_off_a_real_headset(self):
         before = len(Upstream.hits)
         self.send("GET", "/emulator/iwer.min.js")

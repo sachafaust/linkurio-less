@@ -110,8 +110,8 @@ function refreshUi() {
   const card = VR.ready && flat() && xrOk && !exploring; $('#start').hidden = !card; document.body.classList.toggle('start', card); $('#import').hidden = !GATE.importQuery.ok; paintStatus(); paintKept();
 }
 let kept = ''; function paintKept() { // what was made or saved in VR and needs a browser: files and web links
-  const files = store.queue(), links = store.links(), box = $('#keep'), key = [...files.map(f => f.id), ...links.map(l => l.url)].join(); box.hidden = !flat() || !key; if (key === kept) return; kept = key; box.replaceChildren();
-  const add = (tag, text, more = {}) => box.append(Object.assign(document.createElement(tag), { textContent: text }, more)); if (files.length) add('b', 'Ready to download'); for (const f of files) add('a', f.name, { href: store.exportUrl(f.id), download: f.name }); if (links.length) add('b', 'Saved links'); for (const l of links) add('a', l.label, { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url });
+  const files = store.queue(), links = store.links(), box = $('#keep'), key = [...files.map(f => f.id), ...links.map(l => l.url), stale ? 'new' : ''].filter(Boolean).join(); box.hidden = !flat() || !key; if (key === kept) return; kept = key; box.replaceChildren();
+  const add = (tag, text, more = {}) => box.append(Object.assign(document.createElement(tag), { textContent: text }, more)); if (stale) add('button', files.length ? 'Load the new version. Download these first' : 'Load the new version', { type: 'button', onclick: () => void loadNew().then(ok => { if (!ok) say({ text: 'It cannot load yet. Try again in a moment.', error: true }); }) }); if (files.length) add('b', 'Ready to download'); for (const f of files) add('a', f.name, { href: store.exportUrl(f.id), download: f.name }); if (links.length) add('b', 'Saved links'); for (const l of links) add('a', l.label, { href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url });
 }
 function say(note) { // { text, ms, error, action, cue, at }
   if (typeof note === 'string') note = { text: note }; if (!note.text) return ui.toast('');
@@ -154,7 +154,7 @@ function enter(name, doc) {
   if (to !== room && S.online !== false) ui.toast(''); // its action would work on the other room
   layouts++; sim.stop(); laying = false; stream = null; S.chip = null; hovers.clear(); hover = null; before = null; S.sel = Sel.EMPTY; lost = null; laid = null; walks.list = [{ sel: Sel.EMPTY, cam: null }]; walks.at = 0; const back = to !== room && to === own ? aside.graph : null; room = to; if (back) laid = back.laid;
   if (doc) plan.reset(doc); else rebuild(); stream = null; S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); space.measure();
-  if (back) { S.sel = Sel.prune(S.G, back.sel); walks.list = back.list; walks.at = back.at; lost = back.lost; space.restore(back.cam, false); space.framed = back.cam.framed; } else space.fit(false); masksOld = true; seenRoom = ''; touchUi(); paintStatus(); if (to === own) keep(); cue('arrive'); return true;
+  if (back) { S.sel = Sel.prune(S.G, back.sel); walks.list = back.list; walks.at = back.at; lost = back.lost; space.restore(back.cam, false); space.framed = back.cam.framed; } else space.fit(false); masksOld = true; seenRoom = ''; touchUi(); paintStatus(); if (to === own) { keep(); setTimeout(beginLesson); } cue('arrive'); return true;
 }
 const finite = a => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
 const goalPos = () => stream?.pos || S.rest, far = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return true; return false; };
@@ -295,7 +295,7 @@ async function run(c, ctx = {}) {
   try { const r = await f(a, ctx), ok = r !== false && r?.ok !== false; touchUi(); if (ok) { if (S.mode.tool === 'add' && ENDS_ADD.has(c.cmd)) setTool('point'); if (GROWS.has(c.cmd) && S.path?.route) void table['path.reframe']({}); } learn({ cmd: c.cmd, args: a, ok, count: S.sel.nodes.size }); if (tip) setTimeout(() => say({ text: tip, ms: 5000 }), 2300); return r !== false; } catch (e) { console.warn('vr:', e.message); say({ text: redact(e.message), ms: 4000, error: true, cue: 'refused' }); return false; }
 }
 VR.ran = [];
-function learn(x) { if (coach.active && coach.saw(x)) { cue('arrive'); touchUi(); } }
+function learn(x) { if (room === own && coach.active && coach.saw(x)) { cue('arrive'); touchUi(); } }
 function saveView({ title, asNew = false }) { const r = store.save({ doc: history.doc, camera: space.camera(), source: S.source }, { title, asNew }); say(r.ok ? { text: `Saved as ${store.view.title}`, cue: 'arrive' } : { text: r.message, error: true, ms: 5000 }); return r.ok; }
 function setTheme(t) { theme = t; if (signs.group.visible) signs.show(data.datamodel?.districts, t === 'dark'); try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); }
 function setPref(key, value) { const r = store.setPref(key, value); if (!r.ok) say({ text: r.message, error: true }); usePrefs(key); }
@@ -565,9 +565,9 @@ function pointer() {
 }
 
 // ---------- session ----------------------------------------------------------------------------------
-let starting = false, lessonDue = false;
+let starting = false, lessonDue = false, toModel = false;
 /** The lesson of a first session. It speaks of nodes, so it waits until there are some. */
-function beginLesson() { if (!lessonDue || flat() || !S.G.nodes.length || S.busy) return; lessonDue = false; coach.start(); touchUi(); }
+function beginLesson() { if (!lessonDue || flat() || !S.G.nodes.length || S.busy || toModel || room === plan) return; lessonDue = false; coach.start(); touchUi(); }
 async function enterVR() {
   if (starting || !flat() || !navigator.xr) return false; starting = true; let session = null;
   try { // requestSession comes before any other await: the press that allows it expires
@@ -583,12 +583,15 @@ function resize() { if (!flat()) return; const aspect = innerWidth / innerHeight
 addEventListener('resize', resize); addEventListener('pagehide', () => store.flush()); document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') store.flush(); });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); store.flush(); setTimeout(() => { if (renderer.getContext().isContextLost()) location.reload(); }, 3000); });
 $('#enter').onclick = () => enterVR(); $('#import').onclick = () => run({ cmd: 'query.import' }); $('#explore').onclick = () => { exploring = true; resize(); seenRoom = ''; space.fit(false); touchUi(); };
+/** The other way in: straight to the data model. The session is asked for first, because the press that allows it expires. */
+$('#enter-model').onclick = async () => { toModel = true; try { if (await enterVR()) await run({ cmd: 'model.open' }); } finally { toModel = false; beginLesson(); } };
 
 // ---------- start --------------------------------------------------------------------------------------
 function useStyle() { style = createStyle({ cfg: S.cfg, schema: S.schema, icons: window.ICONS, saved: store.styles(), guessIcon }); shape = null; }
-async function firstGraph() { // ?viz= wins, then ?scene=, then what was open when the last session ended, then the first starter scene
-  const viz = params.get('viz'), wanted = params.get('scene'); if (viz) { const r = store.open(viz); if (r.ok) { await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); return; } say({ text: r.message, error: true }); }
-  if (SCENES.some(s => s.id === wanted)) { await openScene(wanted, false); return; } if (wanted === 'none') return; const d = store.draft(); if (d && (d.source == null || d.source.id === S.source?.id)) { store.resume(d); await ops.replace(d.doc, { camera: d.camera }); space.measure(); space.fit(false); say({ text: 'Your last graph is back', ms: 6000, action: { label: 'New', run: { cmd: 'view.new' } } }); return; }
+async function firstGraph() { // what a new version took along wins, then ?viz=, then ?scene=, then what was open when the last session ended, then the first starter scene
+  const viz = params.get('viz'), wanted = params.get('scene'), kept = mine(), again = async (d, note) => { store.resume(d); await ops.replace(d.doc, { camera: d.camera }); space.measure(); space.fit(false); say(note); };
+  if (kept) return again(kept, { text: 'The new version is here, with your graph', ms: 6000 }); if (viz) { const r = store.open(viz); if (r.ok) { await ops.replace(r.doc, { camera: r.camera }); space.measure(); space.restore(r.camera, false); return; } say({ text: r.message, error: true }); }
+  if (SCENES.some(s => s.id === wanted)) { await openScene(wanted, false); return; } if (wanted === 'none') return; const d = store.draft(); if (d && (d.source == null || d.source.id === S.source?.id)) return again(d, { text: 'Your last graph is back', ms: 6000, action: { label: 'New', run: { cmd: 'view.new' } } });
   if (S.source?.kind === 'neo4j') await openScene(SCENES[0].id, false); // never an empty room: the card for an empty canvas comes after New
 }
 async function boot() {
@@ -604,8 +607,22 @@ async function boot() {
   setOnline(true); VR.ready = true; touchUi(); api('/api/queries').then(q => { S.queries = Array.isArray(q) ? q : q.queries || []; touchUi(); }, () => {}); store.onWrite(({ result }) => { if (!result.ok) say({ text: result.message, error: true, ms: 6000 }); touchUi(); });
 }
 // tools/quest.py opens the page with ?quest=1 and learns from these pings that it is on screen.
+/** A page stays open in the headset for days. When the files on the Mac have changed it loads again, but never while it is worn in VR. */
+let version = null, next = null, stale = false; const MINE = 'gx:vr:mine', DRAFT = 'gx:vr:draft';
+async function newer(v) {
+  if (!v) return; version ??= v; if (v === version) { next = null; return; } if (v !== next) { next = v; return; } // twice the same, or the files are still being replaced
+  if (!stale) { stale = true; touchUi(); if (!flat()) say({ text: 'There is a new version. It loads when you leave VR.', ms: 6000 }); }
+  if (flat() && !starting && !S.busy && VR.ready && !modal() && !gestures.size && !store.queue().length) await loadNew();
+}
+/** The graph of this tab goes along: another tab may have written the shared draft since. */
+async function loadNew() {
+  try { const r = await fetch(location.href, { signal: AbortSignal.timeout(4000) }); if (!r.ok || !/html/.test(r.headers.get('Content-Type') || '')) return false; } catch { return false; } if (!flat() || starting) return false;
+  if (room === plan) enter('graph'); keep(); if (!store.flush().ok) return false; try { const d = localStorage.getItem(DRAFT); if (d) sessionStorage.setItem(MINE, d); } catch { return false; } location.reload(); return true;
+}
+/** What loadNew() took along, once. */
+function mine() { try { const d = sessionStorage.getItem(MINE); if (!d) return null; sessionStorage.removeItem(MINE); localStorage.setItem(DRAFT, d); return store.draft(); } catch { return null; } }
 if (params.has('quest')) {
-  const ping = () => fetch('/quest/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visible: document.visibilityState === 'visible', ready: VR.ready, presenting: VR.presenting, error: VR.error, xr: xrOk, nodes: S.G.nodes.length, stats }), signal: AbortSignal.timeout(2500) }).then(r => { if (!S.online && r.ok && VR.ready) setOnline(true); }, () => { if (VR.ready) setOnline(false, 'Reconnecting to your Mac. The graph still works; expand and search need the cable.'); });
+  const ping = () => fetch('/quest/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ visible: document.visibilityState === 'visible', ready: VR.ready, presenting: VR.presenting, error: VR.error, xr: xrOk, nodes: S.G.nodes.length, stats }), signal: AbortSignal.timeout(2500) }).then(async r => { if (!S.online && r.ok && VR.ready) setOnline(true); newer((await r.json().catch(() => null))?.version); }, () => { if (VR.ready) setOnline(false, 'Reconnecting to your Mac. The graph still works; expand and search need the cable.'); });
   setInterval(ping, 3000); ping(); document.addEventListener('visibilitychange', ping);
 }
 

@@ -594,6 +594,36 @@ def model_late(b, url):
     pg.context.close()
 
 
+def model_mode(b, url):
+    """The two ways into the mode that need no menu."""
+    pg = page(b, url, into=False)
+
+    def start():
+        shot(pg, "start-card")
+        pg.click("#enter-model")
+        pg.wait_for_function("__vr.presenting && __vr.S.room === 'model'", timeout=60000)
+        T.rest_hands(pg)
+        settle(pg)
+        expect(not js(pg, "__vr.coach.active"), "the lesson about the graph runs behind the data model")
+        expect(js(pg, "__vr.S.doc.layout.name") == "wall" and nodes(pg) > 100, nodes(pg))
+        return f"one press, in VR among {nodes(pg)} categories"
+    check("P-101 the data model from the start screen", start, pg)
+
+    def key():
+        press(pg, "model-top", "back")
+        pg.wait_for_function("__vr.coach.active", timeout=10000)  # a first session: the lesson comes with the graph
+        js(pg, "__vr.coach.run('stop')")
+        settle(pg)
+        shot(pg, "graph-with-key")
+        press(pg, "top", "model")
+        pg.wait_for_function("__vr.S.room === 'model'", timeout=60000)
+        settle(pg)
+        quiet(pg)
+        return "the key in the bar opens it"
+    check("P-101 the data model from the bar", key, pg)
+    pg.context.close()
+
+
 def model_source(b, url):
     """The data source changes while the data model is on its way."""
     def more(pg):
@@ -1084,7 +1114,7 @@ def startup(b, url):
     pg.context.close()
 
 
-GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_source, views, views_hand, export, export_hand, desk, desk_hand, writes]
+GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_source, model_mode, views, views_hand, export, export_hand, desk, desk_hand, writes]
 
 
 def main():

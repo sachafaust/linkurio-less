@@ -1940,6 +1940,71 @@ def outage(b, url):
         return f"{len(got)} pings, the last one ready with {last['nodes']} nodes"
     check("?quest=1 tells tools/quest.py that it is on screen", pings)
 
+    def newer():
+        now, loads = {"version": "one"}, []
+        q = new_page(b, url + "?quest=1&scene=homer", before=lambda p: (p.route("**/quest/ping", lambda r: r.fulfill(json=dict(now))), p.on("load", lambda _: loads.append(1))))
+        ready(q)
+        enter(q)
+        q.wait_for_timeout(3300)
+        now["version"] = "two"
+        q.wait_for_timeout(6500)
+        expect(len(loads) == 1 and q.evaluate("__vr.presenting"), "the page loaded again while it was worn")
+        q.evaluate("() => { __vr.run({ cmd: 'exit' }); }")
+        q.wait_for_function("window.__vr && !__vr.presenting")
+        for _ in range(60):
+            if len(loads) > 1:
+                break
+            q.wait_for_timeout(200)
+        ready(q)
+        q.wait_for_timeout(6500)
+        expect(len(loads) == 2 and nodes(q) == 50, (len(loads), nodes(q)))
+        q.context.close()
+        return "loads the new files after VR, once, with the graph kept"
+    check("a page that stays open takes a new version", newer)
+
+    def careful():
+        now, loads = {"version": "one"}, []
+        ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        def tab(scene):
+            q = ctx.new_page()
+            wait = q.wait_for_function
+            q.wait_for_function = lambda js, **kw: wait(js, polling=60, **kw)
+            q.route("**/quest/ping", lambda r: r.fulfill(json=dict(now)))
+            q.on("load", lambda _: loads.append(scene))
+            q.goto(url + "?quest=1&scene=" + scene)
+            ready(q)
+            return q
+        a, c = tab("homer"), tab("okta")
+        a.evaluate("() => { __vr.store.addExport({ name: 'x.json', data: new Blob(['{}']), type: 'application/json' }); __vr.app.touch(); }")
+        na, nc = nodes(a), nodes(c)
+        expect(na != nc and a.evaluate("__vr.store.queue().length") == 1, (na, nc))
+        now["version"] = "two"
+        for _ in range(90):
+            if loads.count("okta") > 1:
+                break
+            c.wait_for_timeout(200)
+        a.wait_for_timeout(4000)
+        expect(loads.count("okta") == 2 and loads.count("homer") == 1, ("a waiting file is lost", loads))
+        ready(c)
+        expect(nodes(c) == nc, (nodes(c), nc))
+        a.bring_to_front()
+        a.click("#keep button")
+        a.wait_for_function("window.__vr && __vr.said === 'The new version is here, with your graph'", timeout=30000)
+        ready(a)
+        expect(nodes(a) == na, ("the graph of the other tab", nodes(a), na))
+        ctx.close()
+        return f"{na} and {nc} nodes stay in their own tabs, and a waiting file is kept until asked"
+    check("a new version loses nothing", careful)
+
+    def explore():
+        q = new_page(b, url + "?scene=homer")
+        ready(q)
+        q.click("#explore")
+        q.wait_for_function("document.querySelector('#start').hidden", timeout=5000)
+        q.context.close()
+        return "the start card goes away"
+    check("Explore on this screen", explore)
+
     def alone():
         q = new_page(b, url + "?emulate=1&scene=aws", xr=False)
         q.wait_for_function("window.__vr && __vr.ready", timeout=60000)

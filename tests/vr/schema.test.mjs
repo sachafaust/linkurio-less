@@ -40,5 +40,5 @@ test('with more links than can be drawn, each category keeps one, the asked one 
   assert.equal(d.raw.size, 300); const on = new Set([...d.raw.values()].flatMap(l => [l.source, l.target])); assert.equal(on.size, 200); assert.equal(linksOf(m, idOf('C199')).length, 10); assert.equal([...d.raw.values()].filter(l => l.source === idOf('C199') || l.target === idOf('C199')).length, 10);
 });
 test('no step of the layout holds a frame up, also with every category in one district', () => {
-  const names = many('AWS', 600), m = readModel({ categories: cats(names), links: [] }), g = wallOf(m, () => null); let longest = 0, steps = 0; for (;;) { const t = performance.now(), r = g.next(); steps++; longest = Math.max(longest, performance.now() - t); if (r.done) break; } assert.ok(steps > 100, String(steps)); assert.ok(longest < 25, String(longest));
+  const names = many('AWS', 600), m = readModel({ categories: cats(names), links: [] }), g = wallOf(m, () => null); const took = []; for (;;) { const t = performance.now(), r = g.next(); took.push(performance.now() - t); if (r.done) break; } took.sort((a, b) => a - b); assert.ok(took.length > 100, String(took.length)); const most = took[Math.floor(took.length * 0.95)]; assert.ok(most < 12, String(most)); // not the longest: another program can hold any one up
 });

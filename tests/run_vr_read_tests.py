@@ -1016,7 +1016,7 @@ def search(b, url, hand=False):
         shot(pg, "search-local")
         press(pg, "search", rows()[0])
         settle(pg)
-        press(pg, "top", "search")
+        run(pg, "search")  # a node that locate brought near can stand in front of the bar
         press(pg, "search", "scope/all")
         js(pg, "() => { __vr.ui.setField('search', 'q', ''); }")
         run(pg, "panel.close", name="search")
