@@ -304,116 +304,332 @@ def cypher_hand(b, url):
 
 def model(b, url, hand=False):
     pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
+    before, draft = js(pg, "hash()"), "JSON.stringify([...Array(localStorage.length).keys()].map(i => localStorage.key(i)).filter(k => /draft|view/i.test(k)).sort().map(k => (localStorage.getItem(k) || '').includes('model:')))"
+    room, layout, cat = "__vr.S.room", "__vr.S.doc.layout.name", lambda extra="true": js(pg, "([o, js]) => { const ok = new Function('n', 'i', 'return ' + js); return __vr.pickable(o).find(i => ok(__vr.S.nodes[i], i)) ?? null; }", [T.RIGHT, extra])
+    pick = lambda: (T.sel(pg)["nodes"] + [None])[0]
+    world = lambda i: js(pg, "i => __vr.world(i).toArray()", i)
 
-    before = js(pg, "hash()")
+    def twice(i):
+        T.aim_node(pg, i)
+        pull(pg, hold=60)
+        pull(pg, hold=60)
+        settle(pg)
 
     def opens():
-        dialog(pg, "datamodel")
-        pg.wait_for_function("!!__vr.app.data.datamodel?.map", timeout=60000)
+        press(pg, "top", "menu")
+        settle(pg)
+        press(pg, "menu", "data-model")
+        pg.wait_for_function("__vr.S.room === 'model'", timeout=60000)
         settle(pg)
         shot(pg, f"model-{who}")
-        text = ops(pg, "datamodel")
-        expect(js(pg, "async () => Object.keys((await (await fetch('/api/schema')).json()).categories).length === __vr.app.data.datamodel.map.names.length"), "categories differ from /api/schema")
-        expect("node categories" in text and "relationship types" in text and "Labels:" in text, text[:400])
-        readable(pg, "datamodel")
-        return text[:180]
+        expect(js(pg, "async () => { const s = await (await fetch('/api/schema')).json(); return Object.keys(s.categories).length === __vr.S.nodes.length; }"), "categories differ from /api/schema")
+        far = js(pg, "(() => { const out = __vr.S.nodes.map((n, i) => { const w = __vr.world(i); return [Math.abs(Math.hypot(w.x, w.y - 1.6, w.z) - 2), Math.atan2(w.x, -w.z) * 180 / Math.PI]; }); return [Math.max(...out.map(o => o[0])), Math.min(...out.map(o => o[1])), Math.max(...out.map(o => o[1]))]; })()")
+        expect(far[0] < 0.05 and far[1] < -80 and far[2] > 80, f"not all around: {far}")
+        for p in ("model-top", "model-dock"):
+            readable(pg, p)
+        expect(js(pg, "['top', 'toolbar', 'landing', 'status'].every(p => !__vr.ui.panel(p)?.visible)"), "a panel of the graph still shows")
+        return f"{nodes(pg)} categories, from {far[1]:.0f} to {far[2]:.0f} degrees"
     check(f"P-101 the data model by {who}", opens, pg)
 
-    def spot(name):
-        return js(pg, """name => { const p = __vr.ui.panel('datamodel'), z = p.zone('map'), M = __vr.app.data.datamodel.map, v = p.state.view, i = M.at.get(name); const k = p.list.zones.find(q => q.id === 'map');
-          return [k.x + k.w / 2 + (M.x[i] - v.x) * v.k, k.y + k.h / 2 + (M.y[i] - v.y) * v.k]; }""", name)
-
-    def point(x, y):
-        """Aims at a pixel of the panel."""
-        w = js(pg, "([x, y]) => { const p = __vr.ui.panel('datamodel'), b = p.zone('map'), at = __vr.ui.spotWorld ? __vr.ui.spotWorld('datamodel', x, y) : null; return at; }", [x, y])
-        return w
-
-    def zooms():
-        name = js(pg, "(() => { const M = __vr.app.data.datamodel.map, n = new Map(); for (const l of M.links) { n.set(l.a, (n.get(l.a) || 0) + 1); n.set(l.b, (n.get(l.b) || 0) + 1); } return M.names[[...n].sort((a, b) => b[1] - a[1])[0][0]]; })()")
-        press(pg, "datamodel", "category")
-        pg.wait_for_function("!!__vr.ui.menuOpen()")
-        press(pg, "menu", next(i for i in js(pg, "n => { __vr.reveal('menu', n); return __vr.ui.panel('menu') ? [n] : []; }", name)))
+    def card():
+        i = cat("n.degree > 3")
+        w = world(i)
+        T.tap_node(pg, i)
         settle(pg)
-        expect(state(pg, "datamodel")["pick"] == name, state(pg, "datamodel"))
-        k = state(pg, "datamodel")["view"]["k"]
-        press(pg, "datamodel", "in")
+        expect(pick() == nid(pg, i), pick())
+        text = ops(pg, "model-card")
+        expect("in your data" in text and "LINKS (" in text.upper() and "Labels:" in text, text[:300])
+        readable(pg, "model-card")
+        shot(pg, f"model-card-{who}")
+        js(pg, "__vr.ui.closeMenu()")
+        press(pg, "model-card", "tab/props")
         settle(pg)
+        expect("| str |" in ops(pg, "model-card") or "No properties" in ops(pg, "model-card"), ops(pg, "model-card")[:300])
+        press(pg, "model-card", "tab/links")
+        settle(pg)
+        link = next(z for z in ids(pg, "model-card") if z.startswith("link/"))
+        was = pick()
+        press(pg, "model-card", link)
+        settle(pg)
+        expect(pick() != was and in_front(pick()), (was, pick()))
+        return f"{was} to {pick()}"
+
+    def in_front(cid):
+        return js(pg, "c => { const w = __vr.world(__vr.index(c)); return w.z < 0 && Math.abs(Math.atan2(w.x, -w.z)) < 0.6; }", cid)
+    check(f"P-101 properties and relationships of a category by {who}", card, pg)
+
+    def finds():
+        T.clear(pg)
+        press(pg, "model-top", "search")
+        settle(pg)
+        for ch in "bucket":
+            js(pg, "c => __vr.ui.key({ t: 'char', ch: c })", ch)
+        settle(pg)
+        rows = [z for z in ids(pg, "model-find") if z.startswith("cat/")]
+        expect(rows and "bucket" in rows[0].lower(), rows[:4])
+        press(pg, "model-find", rows[0])
+        settle(pg)
+        got = pick()
+        expect(got == "model:" + rows[0][4:] and in_front(got), (rows[0], got))
+        T.clear(pg)
+        i = cat()
+        T.aim_node(pg, i)
+        w, k = world(i), js(pg, "__vr.view.scale")
+        if hand:
+            run(pg, "zoom", by=1.6)
+        else:
+            js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, -1)")
+            pg.wait_for_timeout(500)
+            js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, 0)")
+        settle(pg)
+        expect(js(pg, "__vr.view.scale") > k * 1.2, "no zoom")
+        if not hand:
+            d = sum((a - c) ** 2 for a, c in zip(w, world(i))) ** 0.5
+            expect(d < 0.03, f"the spot under the ray moved {d:.2f} m")
         shot(pg, f"model-near-{who}")
-        expect(state(pg, "datamodel")["view"]["k"] > k * 1.2, "no zoom")
-        return f"{name}, {k:.0f} to {state(pg, 'datamodel')['view']['k']:.0f} px a unit"
-    check(f"P-101 find a category and zoom by {who}", zooms, pg)
+        return f"{got}, then {js(pg, '__vr.view.scale'):.1f} times nearer"
+    check(f"P-101 find a category and zoom by {who}", finds, pg)
 
-    def drags():
-        v0 = state(pg, "datamodel")["view"]
-        w = js(pg, "(() => { const w = __vr.buttonAt('datamodel', 'map'); return [w.x, w.y, w.z]; })()")
-        M0 = js(pg, "[...__vr.app.data.datamodel.map.x]")
-        aim(pg, [w[0] + 0.05, w[1] + 0.05, w[2]])
-        pg.wait_for_timeout(200)
+    def turns():
+        T.clear(pg)
+        yaw = js(pg, "__vr.view.yaw")
+        spot = T.empty_spot(pg)
+        aim(pg, spot)
+        pg.wait_for_timeout(300)
         js(pg, "trigger('right', 1)")
-        pg.wait_for_timeout(80)
-        T.sweep(pg, [[w[0] + 0.05, w[1] + 0.05, w[2]], [w[0] - 0.12, w[1] - 0.1, w[2]]], steps=14, wait=25)
+        pg.wait_for_timeout(100)
+        T.sweep(pg, [spot, [spot[0] + 0.7, spot[1], spot[2]]], steps=14, wait=25)
         js(pg, "trigger('right', 0)")
         settle(pg)
-        s = state(pg, "datamodel")
-        moved = js(pg, "x => __vr.app.data.datamodel.map.x.reduce((n, v, i) => n + (Math.abs(v - x[i]) > 1e-3), 0)", M0)
-        expect(moved == 1 or (abs(s["view"]["x"] - v0["x"]) > 0.05 and abs(s["view"]["y"] - v0["y"]) > 0.05), (v0, s))
-        shot(pg, f"model-dragged-{who}")
-        return "one category moved" if moved else f"sheet moved to {s['view']}"
-    check(f"P-101 drag the map by {who}", drags, pg)
-
-    if not hand:
-        def stick():
-            k = state(pg, "datamodel")["view"]["k"]
-            w = js(pg, "(() => { const w = __vr.buttonAt('datamodel', 'map'); return [w.x, w.y, w.z]; })()")
-            aim(pg, w)
-            js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, 1)")
+        dragged = js(pg, "__vr.view.yaw") - yaw
+        expect(abs(dragged) > 0.1, f"a drag turned it {dragged:.2f}")
+        if not hand:
+            aim(pg, T.empty_spot(pg))
+            pg.wait_for_timeout(300)
+            yaw = js(pg, "__vr.view.yaw")
+            js(pg, "dev.controllers.right.updateAxes('thumbstick', 1, 0)")
             pg.wait_for_timeout(500)
             js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, 0)")
             settle(pg)
-            now = state(pg, "datamodel")["view"]["k"]
-            expect(abs(now / k - 1) > 0.15, (k, now))
-            return f"{k:.0f} to {now:.0f}"
-        check("P-101 the stick zooms the map", stick, pg)
+            expect(abs(js(pg, "__vr.view.yaw") - yaw) > 0.3, "the stick did not turn it")
+        T.clear(pg)
+        # who looks to the right and presses there gets the card there, and the category stays where it was
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        js(pg, "dev.quaternion.set(0, -Math.SQRT1_2, 0, Math.SQRT1_2)")
+        pg.wait_for_timeout(400)
+        i = js(pg, "[...Array(__vr.S.nodes.length).keys()].filter(i => { const w = __vr.world(i); return w.x > 1.5 && Math.abs(w.y - 1.6) < 0.4; }).sort((a, b) => Math.abs(__vr.world(a).z) - Math.abs(__vr.world(b).z))[0]")
+        w = world(i)
+        T.aim_node(pg, i)
+        js(pg, "trigger('right', 1)")
+        pg.wait_for_timeout(120)
+        js(pg, "trigger('right', 0)")
+        js(pg, "new Promise(r => { const t = setInterval(() => { if (__vr.S.sel.nodes.size) { clearInterval(t); r(); } }, 2); })")
+        d = sum((a - c) ** 2 for a, c in zip(w, world(i))) ** 0.5
+        settle(pg)
+        bar = js(pg, "(() => { const w = __vr.buttonAt('model-top', 'back'); return [w.x, w.y, w.z]; })()")
+        shot(pg, f"model-side-{who}")
+        js(pg, "dev.quaternion.set(0, 0, 0, 1)")
+        pg.wait_for_timeout(300)
+        run(pg, "select.clear")
+        js(pg, "__vr.ui.closeMenu()")
+        expect(d < 0.05, f"the pressed category jumped {d:.2f} m")
+        expect(bar[0] > 0.8, f"the panels did not come along: {bar}")
+        return f"drag {dragged:.2f}, pressed to the side: moved {d * 100:.1f} cm"
+    check(f"P-101 turn the wall by {who}", turns, pg)
 
-    def links():
-        press(pg, "datamodel", "whole")
+    def expands():
+        js(pg, "() => { __vr.app.enter('graph'); }")
         settle(pg)
-        z = [i for i in js(pg, "__vr.ui.panel('datamodel').window.list.zones.map(z => z.id)") if i.startswith("link/")]
-        if not z:
-            js(pg, "__vr.ui.panel('datamodel').scrollBy(4000)")
+        run(pg, "model.open")
+        settle(pg)
+        i = cat("n.degree > 3 && n.degree < 20")  # the panels still stand to the side, so they come along with the first of the two presses
+        first = nid(pg, i)
+        twice(i)
+        n = nodes(pg)
+        expect(js(pg, layout) == "radial" and 2 < n < 60 and pick() == first, (js(pg, layout), n, pick()))
+        shot(pg, f"model-star-{who}")
+        j = cat(f"n.id !== '{first}' && __vr.S.G.badge[i] > 0")
+        expect(j is not None, "nothing left to open")
+        twice(j)
+        more = nodes(pg)
+        gap = js(pg, "(() => { let m = 9; const p = __vr.S.nodes.map((n, i) => at(i)); for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) m = Math.min(m, gap(p[i], p[j])); return m; })()")
+        expect(more > n and gap > 0.06, (n, more, gap))
+        shot(pg, f"model-more-{who}")
+        for name in ("force", "hierarchical", "radial"):
+            press(pg, "model-dock", name)
             settle(pg)
-            z = [i for i in ids(pg, "datamodel") if i.startswith("link/")]
-        expect(z, "no relationships listed")
-        was = state(pg, "datamodel")["pick"]
-        other = next((i for i in z if not i.endswith("/" + was)), z[0])
-        press(pg, "datamodel", other)
+            expect(js(pg, layout) == name and nodes(pg) == more, (name, js(pg, layout)))
+        for _ in range(4):
+            press(pg, "model-top", "undo")
+            settle(pg)
+        expect(nodes(pg) == n, ("undo", nodes(pg), n))
+        press(pg, "model-dock", "wall")
         settle(pg)
-        expect(state(pg, "datamodel")["pick"] == other.split("/")[-1], (other, state(pg, "datamodel")["pick"]))
-        shot(pg, f"model-link-{who}")
-        # the picked category now stands in the middle of the map: press it there, then drag it away
-        name = state(pg, "datamodel")["pick"]
-        js(pg, "() => { const s = __vr.ui.panel('datamodel').state, M = __vr.app.data.datamodel.map; s.pick = M.names[0]; __vr.app.touch(); }")
+        press(pg, "model-top", "undo")
         settle(pg)
-        press(pg, "datamodel", "map")
+        expect(js(pg, layout) == "radial" and nodes(pg) == n and js(pg, "__vr.linksOff.reduce((a, b) => a + b, 0)") == 0, "links missing after undo")
+        press(pg, "model-dock", "wall")
         settle(pg)
-        expect(state(pg, "datamodel")["pick"] == name, ("press on the map", name, state(pg, "datamodel")["pick"]))
-        x0, v0 = js(pg, "[...__vr.app.data.datamodel.map.x]"), state(pg, "datamodel")["view"]
-        w = js(pg, "(() => { const w = __vr.buttonAt('datamodel', 'map'); return [w.x, w.y, w.z]; })()")
-        aim(pg, w)
-        pg.wait_for_timeout(200)
+        expect(js(pg, layout) == "wall" and nodes(pg) > 100, js(pg, layout))
+        return f"{first}: {n}, then {more} categories"
+    check(f"P-101 open what a category links to by {who}", expands, pg)
+
+    def safe():
+        for cmd, args in (("remove", {}), ("layout", {"name": "force"}), ("query.run", {"id": "x"}), ("view.new", {}), ("view.save", {"name": "x"}), ("path", {}), ("tool", {"name": "lasso"}), ("expand.pick", {})):
+            run(pg, cmd, **args)
+            settle(pg)
+            expect(js(pg, room) == "model" and nodes(pg) > 100, f"{cmd} did something")
+        pg.wait_for_timeout(1500)
+        expect("true" not in js(pg, draft), "the data model was saved as the graph")
+        press(pg, "model-top", "back")
+        settle(pg)
+        expect(js(pg, room) == "graph" and js(pg, "hash()") == before, "the graph on the canvas changed")
+        expect(js(pg, "__vr.ui.panel('top').visible && !__vr.ui.panel('model-top').visible"), "the panels did not change back")
+        pg.wait_for_timeout(1500)
+        expect("true" not in js(pg, draft), "the data model was saved as the graph")
+        quiet(pg)
+        return "same graph as before"
+    check(f"P-101 the graph waits unchanged by {who}", safe, pg)
+    pg.context.close()
+
+
+def model_late(b, url):
+    """What comes late, or from the side: nothing of the graph lands in the data model, and no panel opens out of sight."""
+    pg = page(b, url)
+    slow = {"schema": 0, "cypher": 0}
+
+    def hold(name):
+        def go(r):
+            time.sleep(slow[name])
+            r.continue_()
+        return go
+    pg.route("**/api/schema*", hold("schema"))
+    pg.route("**/api/cypher", hold("cypher"))
+
+    def late():
+        slow.update(schema=0.6, cypher=1.8)
+        js(pg, "() => { __vr.app.data.datamodel = null; window.opened = __vr.run({ cmd: 'model.open' }); }")
+        pg.wait_for_timeout(100)
+        js(pg, "() => { __vr.app.setBusy(null); window.scene = __vr.run({ cmd: 'scene.open', args: { id: 'okta' } }); }")
+        pg.wait_for_timeout(1200)
+        expect(js(pg, "__vr.S.room") == "graph", "the room opened while a scene was loading")
+        js(pg, "Promise.all([window.scene, window.opened])")
+        pg.wait_for_function("__vr.S.room === 'model'", timeout=20000)
+        slow.update(schema=0, cypher=0)
+        settle(pg)
+        expect(js(pg, "__vr.S.nodes.every(n => n.id.startsWith('model:'))"), "nodes of the graph in the data model")
+        run(pg, "model.close")
+        settle(pg)
+        expect(js(pg, "__vr.S.nodes.length > 5 && __vr.S.nodes.every(n => !n.id.startsWith('model:'))"), "the scene is not on the canvas")
+        return f"{nodes(pg)} nodes of the scene on the canvas"
+    check("P-101 a scene that loads meanwhile goes to the graph", late, pg)
+
+    def toast():
+        gone = free_node(pg)
+        run(pg, "remove", items={"nodes": [nid(pg, gone)]})
+        settle(pg)
+        before = js(pg, "hash()")
+        run(pg, "model.open")
+        settle(pg)
+        run(pg, "pin", ids=["model:AWSRole"], on=True)
+        run(pg, "model.close")
+        expect(not js(pg, "!!__vr.ui.panel('toast')?.visible"), "the message of the other room stays")
+        settle(pg)
+        expect(js(pg, "hash()") == before, "the graph changed")
+    check("P-101 no message crosses from one room to the other", toast, pg)
+
+    def side():
+        run(pg, "model.open")
+        settle(pg)
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        run(pg, "select.clear")
+        js(pg, "dev.quaternion.set(0, -Math.SQRT1_2, 0, Math.SQRT1_2)")
+        pg.wait_for_timeout(400)
+        i = js(pg, "[...Array(__vr.S.nodes.length).keys()].filter(i => { const w = __vr.world(i); return w.x > 1.5 && Math.abs(w.y - 1.6) < 0.4; }).sort((a, b) => Math.abs(__vr.world(a).z) - Math.abs(__vr.world(b).z))[0]")
+        T.aim_node(pg, i)
+        was = js(pg, "__vr.S.nodes.map((n, i) => __vr.world(i).toArray())")
+        T.tap_key(pg, "right", "a", 80)
+        settle(pg)
+        far = js(pg, "w => Math.max(...w.map((p, i) => gap(p, __vr.world(i).toArray())))", was)
+        at = js(pg, "(() => { const w = __vr.buttonAt('menu', 'bring'); return w && [w.x, w.y, w.z]; })()")
+        expect(at and at[0] > 0.8, f"the menu is not where the wearer looks: {at}")
+        js(pg, "__vr.ui.closeMenu()")
+        run(pg, "select.clear")
+        js(pg, "dev.quaternion.set(0, 0, 0, 1)")
+        pg.wait_for_timeout(300)
+        T.tap_key(pg, "left", "y", 900)
+        settle(pg)
+        at = js(pg, "(() => { const w = __vr.buttonAt('model-find', 'close') || __vr.buttonAt('model-find', 'q'); return w && [w.x, w.y, w.z]; })()")
+        expect(js(pg, "__vr.ui.isOpen('model-find')") and at and at[2] < -0.5, f"the finder is not where the wearer looks: {at}")
+        run(pg, "panel.close", name="model-find")
+        js(pg, "__vr.ui.close('model-find')")
+        settle(pg)
+        quiet(pg)
+        return f"menu at the side; the wall righted itself by {far * 100:.0f} cm at most"
+    check("P-101 menu and finder open where the wearer looks", side, pg)
+
+    def lasso():
+        T.clear(pg)
+        js(pg, "dev.position.set(0, 1.52, 0.08)")
+        pg.wait_for_timeout(400)
+        js(pg, "key('right', 'a', 1)")
+        pg.wait_for_timeout(300)
+        loop = [[-0.3, 1.95, -1.7], [0.3, 1.95, -1.7], [0.3, 1.5, -1.7], [-0.3, 1.5, -1.7], [-0.3, 1.93, -1.7]]
+        aim(pg, loop[0])
+        pg.wait_for_timeout(150)
         js(pg, "trigger('right', 1)")
         pg.wait_for_timeout(80)
-        T.sweep(pg, [w, [w[0] - 0.12, w[1] - 0.1, w[2]]], steps=14, wait=25)
+        T.sweep(pg, loop)
         js(pg, "trigger('right', 0)")
+        pg.wait_for_timeout(100)
+        js(pg, "key('right', 'a', 0)")
         settle(pg)
-        moved = js(pg, "x => { const M = __vr.app.data.datamodel.map; return M.names.filter((n, i) => Math.abs(M.x[i] - x[i]) > 1e-3); }", x0)
-        expect(moved == [name] and state(pg, "datamodel")["view"] == v0, ("drag a category", moved, name))
-        press(pg, "datamodel", "close")
-        wait_open(pg, "datamodel", False)
-        expect(js(pg, "hash()") == before, "the graph on the canvas changed")
-        quiet(pg)
-        return other
-    check(f"P-101 properties and relationships of a category by {who}", links, pg)
+        js(pg, "dev.position.set(0, 1.6, 0)")
+        n = len(T.sel(pg)["nodes"])
+        expect(n > 5, f"{n} in the loop")
+        return f"{n} categories in the loop, with the head 8 cm lower and back"
+    check("P-101 a loop around categories", lasso, pg)
+    pg.context.close()
+
+
+def model_source(b, url):
+    """The data source changes while the data model is on its way."""
+    def more(pg):
+        def switch(route):
+            time.sleep(1.5)
+            st = json.loads(urllib.request.urlopen(url.replace("/vr-next.html", "/api/status")).read())
+            two = [st["source"], {"id": "wiz", "kind": "graphql", "adapter": "wiz", "label": "Wiz"}]
+            route.fulfill(json={**st, "source": two[1], "sources": two, "nodes": None, "edges": None})
+        pg.route("**/api/source", switch)
+    pg = page(b, url, writes=True, more=more)
+
+    def switches():
+        def slow(r):
+            time.sleep(0.6)
+            r.continue_()
+        pg.route("**/api/schema*", slow)
+        expect(nodes(pg) > 5, "no graph to begin with")
+        js(pg, "() => { window.opened = __vr.run({ cmd: 'model.open' }); }")
+        pg.wait_for_timeout(100)
+        js(pg, "() => { window.switched = __vr.run({ cmd: 'source.switch', args: { id: 'wiz' } }); }")
+        wait = "__vr.ui.isOpen('confirm')"
+        pg.wait_for_function(wait, timeout=10000)
+        js(pg, "() => { __vr.ui.answer(true); }")
+        js(pg, "Promise.all([window.opened, window.switched])")
+        settle(pg)
+        got = js(pg, "[__vr.S.room, __vr.S.nodes.length, __vr.S.source.id]")
+        if got[0] == "model":
+            run(pg, "model.close")
+            settle(pg)
+            got = js(pg, "[__vr.S.room, __vr.S.nodes.length, __vr.S.source.id]")
+        expect(got == ["graph", 0, "wiz"], got)
+        pg.wait_for_timeout(1500)
+        kept = js(pg, "Object.keys(localStorage).filter(k => /AWSS3|AWSRole/.test(localStorage.getItem(k)) && /draft/i.test(k))")
+        expect(not kept, f"the old graph is still saved: {kept}")
+        return "an empty canvas on the new source"
+    check("P-101 a new data source never keeps the old graph", switches, pg)
     pg.context.close()
 
 
@@ -672,8 +888,9 @@ def desk(b, url, hand=False):
         press(pg, "cypher", "close")
         settle(pg)
         press(pg, "landing", "data-model")
-        wait_open(pg, "datamodel")
-        press(pg, "datamodel", "close")
+        pg.wait_for_function("__vr.S.room === 'model'", timeout=60000)
+        settle(pg)
+        press(pg, "model-top", "back")
         settle(pg)
         press(pg, "landing", "neo4j")
         wait_open(pg, "connection")
@@ -867,7 +1084,7 @@ def startup(b, url):
     pg.context.close()
 
 
-GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, views, views_hand, export, export_hand, desk, desk_hand, writes]
+GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_source, views, views_hand, export, export_hand, desk, desk_hand, writes]
 
 
 def main():

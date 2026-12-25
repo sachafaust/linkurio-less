@@ -1,59 +1,129 @@
-// Understand your data model: a map of the categories and how they link, on a sheet of its own. Press a category for its
-// properties, drag to move the map or one category, zoom with the stick or the buttons. The graph on the canvas is not touched.
-import { FONT, T, U, gate, num, plural } from './_kit.js';
+// "Understand your data model", in the room of its own that schema.js lays out: the bar and the keys of that room, the card of
+// a category or a relationship, the list to find one, and what the room does. The 2D page shows the same model in a window.
+// Everything here reads /api/schema only. The graph on the canvas waits, as it was, in its own history.
+import { mark } from '../text.js';
+import { around, docOf, idOf, isWhole, linksOf, readModel, wallOf } from '../schema.js';
+import { BAR, T, gate, measure, num, plural } from './_kit.js';
 import { cacheItem, cacheText, failed, readCache, wholeGraph } from './_server.js';
-import { drawMap, layoutMap, nearest, wholeView } from './_map.js';
 
-const cmd = (name, args) => ({ cmd: name, args }), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), paths = new Map(), REST = 'These are counts, not elements, so this view does not grow with the graph and does not put those nodes on the canvas.';
-const known = { schema: null, map: null }; let app = null, asked = 0;
-const pathOf = icons => name => { if (!paths.has(name)) paths.set(name, icons?.[name] && typeof Path2D !== 'undefined' ? new Path2D(icons[name]) : null); return paths.get(name); };
+const cmd = (name, args) => (args ? { cmd: name, args } : { cmd: name }), ROOM = 'model', sleep = ms => new Promise(r => setTimeout(r, ms));
+let app = null, asked = 0;
+const M = () => app.data.datamodel || {}, here = () => app.S.room === ROOM, nodeAt = id => M().model?.nodes.get(id) || null;
+const keyOf = s => JSON.stringify([Object.entries(s.categories || {}).map(([c, v]) => [c, v.count, Object.keys(v.props || {}).length]), (s.links || []).length, app.style.version]);
 
-/** Reads the model of the source and lays its map out, a few milliseconds at a time. */
-async function load() {
-  if (!app?.S.ready) return; const mine = ++asked, d = app.data.datamodel = { ...app.data.datamodel, busy: true, slow: false, error: null }, slow = setTimeout(() => { if (mine === asked) { d.slow = true; app.touch(); } }, 3000);
-  try {
-    const schema = await app.api(app.S.source?.kind === 'graphql' ? '/api/schema?full=1' : '/api/schema', null, { ms: 120000 }); if (mine !== asked) return; if (app.S.source?.kind !== 'graphql') app.S.schema = schema; void readCache(app);
-    if (known.key !== keyOf(schema)) { const steps = layoutMap(schema); let r = steps.next(), t = performance.now(); while (!r.done) { if (performance.now() - t > 4) { await new Promise(next => setTimeout(next, 8)); if (mine !== asked) return; t = performance.now(); } r = steps.next(); } known.map = r.value; known.key = keyOf(schema); known.n = (known.n || 0) + 1; }
-    app.data.datamodel = { schema, map: known.map, n: known.n, busy: false };
-  } catch (e) { if (mine === asked) app.data.datamodel = { ...app.data.datamodel, busy: false, error: failed(e) }; } finally { clearTimeout(slow); app.touch(); }
+/** Lays the wall out, a few milliseconds at a time, so the headset keeps its rate. */
+async function build(schema, first, mine) {
+  const b = app.S.budget.max || {}, model = readModel(schema, { nodes: b.nodes || 600, edges: b.edges || 1500 }, first), fams = new Map((app.S.cfg?.families || []).map(f => [f.id, f])), color = c => app.style.cat(c).color;
+  const steps = wallOf(model, c => { const id = app.style.familyOf(c), f = fams.get(id); return id ? { id, label: f?.label || id, color: f?.color || color(c) } : null; }, color); let r = steps.next(), t = performance.now();
+  while (!r.done) { if (performance.now() - t > 4) { await sleep(8); if (mine !== asked) return null; t = performance.now(); } r = steps.next(); } return { model, ...r.value };
 }
-const keyOf = s => JSON.stringify([Object.keys(s.categories || {}), (s.links || []).map(l => [l.source, l.type, l.target])]);
+/** Reads the model of the source. Gives false when it cannot be had, and says why. */
+async function load(first = []) {
+  const mine = ++asked, d = M(), src = app.S.source?.id; let busy = null; if (!d.model) { app.setBusy('Reading the data model…'); busy = app.S.busy; } const slow = setTimeout(() => { if (mine === asked && !d.model) app.say({ text: 'A large database can take a minute. Your Mac keeps the result.', ms: 8000 }); }, 3000);
+  try {
+    const schema = await app.api(app.S.source?.kind === 'graphql' ? '/api/schema?full=1' : '/api/schema', null, { ms: 120000 }); if (mine !== asked || src !== app.S.source?.id) return false; if (app.S.source?.kind !== 'graphql') app.S.schema = schema; void readCache(app); const key = keyOf(schema);
+    if (!d.model || d.key !== key || first.length) { const got = await build(schema, first, mine); if (!got || src !== app.S.source?.id) return false; await app.warm?.(got.districts); if (mine !== asked || src !== app.S.source?.id) return false; app.data.datamodel = { ...got, schema, key }; } return true;
+  } catch (e) { if (mine === asked) app.say({ text: failed(e), ms: 6000, error: true, cue: 'refused' }); return false; } finally { clearTimeout(slow); if (busy && app.S.busy === busy) app.setBusy(null); }
+}
+const wall = () => docOf(M().model, null, M().pos, { name: 'wall' });
+const nameOf = id => nodeAt(id)?.category || 'a category';
 
-export default {
-  name: 'datamodel', slot: 'dialog', title: 'Understand your data model', icon: 'DatabaseOutline', size: [52, 38], load,
-  start(a) { app = a; },
-  state: () => { if (app) setTimeout(load); return { pick: null, view: null, held: null, moved: 0, moves: new Map(), n: 0 }; },
+const commands = {
+  async 'model.open'({ at } = {}) {
+    if (here()) return at ? commands['model.go']({ name: at }) : true; if (app.S.busy || app.ops.running) return app.refuse('Still loading. Try again in a moment.'); app.ui.close('search'); app.ui.close('commands');
+    if (!await load(at ? [at] : [])) return false; if (!M().model.nodes.size) return app.refuse('This source has no categories yet'); for (const src = app.S.source?.id, t = performance.now(); app.S.busy || app.ops.running;) { await sleep(120); if (src !== app.S.source?.id || !M().model) return false; if (performance.now() - t > 60000) return app.refuse('The data model is ready. Open it when the graph has loaded.'); } if (here()) return false; app.enter(ROOM, wall()); // never into the middle of other work if (at) return commands['model.go']({ name: at });
+    app.say(M().model.left ? { text: `The ${num(M().model.nodes.size)} categories with the most links, of ${num(M().model.total)}. Find lists them all.`, ms: 7000 } : app.S.doc.raw.size < M().model.links.length ? { text: `Your data model, all around you. ${num(M().model.links.length - app.S.doc.raw.size)} links are not drawn; the card of a category names them all.`, ms: 7000 } : { text: 'Your data model, all around you. Press a category, or press twice to open what it links to.', ms: 7000 }); return true;
+  },
+  'model.close'() { app.ui.close('model-find'); return app.enter('graph'); },
+  /** After a refresh the room shows the new model, on the wall. */
+  async 'model.reload'() { if (!here()) return true; const was = [...app.S.sel.nodes]; if (!await load() || !here()) return false; app.enter(ROOM, wall()); app.setSel({ nodes: new Set(was), edges: new Set(), last: null }); return true; },
+  'model.find'() { app.ui.closeMenu(); app.ui.open('model-find'); app.ui.focus('model-find', 'q'); app.touch(); return true; },
+  /** Goes to a category by name. One that the limit left out comes in with what it links to. */
+  async 'model.go'({ name }) {
+    app.ui.close('model-find'); const id = idOf(name); if (!nodeAt(id)) { if (!M().schema?.categories?.[name] || !await load([name]) || !here()) return app.refuse(`There is no ${name} in this model`); app.enter(ROOM, wall()); }
+    if (!app.S.doc.nodes.has(id)) { const doc = app.S.doc, spots = new Map(doc.pos), token = app.history.commit(isWhole(doc, M().model) ? doc : docOf(M().model, new Set([...doc.nodes.keys(), id]), spots, doc.layout), `adding ${name}`, app.S.sel); await place([id], token); }
+    app.setSel({ nodes: new Set([id]), edges: new Set(), last: { kind: 'node', id } }); app.space.centre(app.indexes([id])); app.view.pulse(app.indexes([id])); return true;
+  },
+  /** Opens what categories link to. From the wall only that part steps forward; there, it adds to what is shown. */
+  async 'model.expand'({ ids }) {
+    const model = M().model, list = (ids || [...app.S.sel.nodes]).filter(id => model.nodes.has(id)); if (!list.length) return app.refuse('Select a category first'); const doc = app.S.doc, onWall = doc.layout.name === 'wall', near = around(model, list), who = list.length === 1 ? nameOf(list[0]) : plural(list.length, 'category', 'categories');
+    if (near.size === list.length) return app.refuse(`${who} ${list.length === 1 ? 'links' : 'link'} to no other category`); const want = onWall ? near : new Set([...doc.nodes.keys(), ...near]), fresh = [...want].filter(id => onWall || !doc.nodes.has(id)); if (!fresh.length) return app.refuse(`Everything ${who} links to is here`);
+    const from = new Map(doc.pos); for (const id of fresh) if (!onWall) from.set(id, doc.pos.get(list.find(x => model.near.get(x).has(id))) || [0, 0, 0]); const token = app.history.commit(docOf(model, want, from, onWall ? { name: 'radial', root: list[0] } : { ...doc.layout }), `opening ${who}`, app.S.sel);
+    app.setSel({ nodes: new Set(list), edges: new Set(), last: { kind: 'node', id: list[0] } }); await place(doc.layout.name === 'force' ? fresh : null, token); if (here()) app.say({ text: onWall ? `${who} and the ${num(near.size - list.length)} it links to` : `Added ${plural(fresh.length, 'category', 'categories')}`, ms: 2500 }); return true;
+  },
+  'model.whole'() { if (app.S.doc.layout.name === 'wall') { app.space.fit(); return true; } app.history.commit(wall(), 'showing the whole model', app.S.sel); const at = app.indexes(app.S.sel.nodes); if (at.length) app.space.centre(at); return true; },
+  async 'model.layout'({ name }) { const doc = app.S.doc, root = [...app.S.sel.nodes][0] ?? doc.layout.root ?? null, token = app.history.commit({ ...doc, layout: { ...doc.layout, name, root } }, 'changing the layout', app.S.sel); await place(null, token); return true; },
+  'model.remove'({ ids }) { const doc = app.S.doc, gone = new Set(ids), left = new Set([...doc.nodes.keys()].filter(id => !gone.has(id))); if (doc.layout.name === 'wall') return app.refuse('The wall always shows the whole model'); if (!left.size) return commands['model.whole'](); app.history.commit(docOf(M().model, left, doc.pos, doc.layout), `putting ${ids.length === 1 ? nameOf(ids[0]) : plural(ids.length, 'category', 'categories')} away`, app.S.sel); return true; },
+};
+/** Finds places: for the new ones only, or for all of them. */
+async function place(only, token = null) { const doc = app.S.doc; if (doc.layout.name === 'wall') return; const r = await app.arrange({ name: doc.layout.name, root: doc.layout.root, orientation: doc.layout.orientation, live: !only, fit: true, only: only ? new Set(only) : null }); if (r.ok && r.pos.size) app.positions(token, r.pos); }
+
+// ---------- the bar and the keys ------------------------------------------------------------
+const top = {
+  name: 'model-top', slot: 'top', room: ROOM, look: 'bar', size: [59, 4.8],
   layout(l, m) {
-    const s = l.state, C = l.C, d = m.data.datamodel || {}, { schema, map } = d, cache = m.data.cache, item = cacheItem(cache, 'model'), off = gate(m, 'cacheRefresh'), cats = schema?.categories || {};
-    l.footer(4.6, () => {
-      const y = l.y, w = 11.5; l.within(l.x, l.w - w - 0.6, () => { l.hint(`Whole graph: ${wholeGraph(m.S.status)}.${schema ? ` ${num(map.names.length)} node categories · ${plural(Object.keys(schema.types).length, 'relationship type')}.` : ''} ${item ? cacheText(cache, item) : ''}`, { lines: 2 }); }); l.y = y;
-      l.within(l.x + l.w - w, w, () => l.buttons([{ id: 'refresh', label: 'Refresh', icon: 'Refresh', off: off || (item?.rebuilding ? 'Refreshing' : null), do: cmd('cache.refresh', { what: 'model' }) }], { align: 'right' }));
-    });
-    if (!map) { if (d.error) { l.note(d.error, { tone: 'err' }); l.buttons([{ id: 'again', label: 'Retry', do: () => { load(); } }]); } else { l.empty('Reading the data model…', { busy: true }); if (d.slow) l.hint('A large database can take a minute. This machine keeps the result.'); } return; }
-    if (d.n !== s.n) { s.n = d.n; s.view = null; if (!cats[s.pick]) s.pick = map.names[0] || null; } // opened, or a new model came
-    const side = 17.5, w = l.w - side - 0.8, h = l.room, x = l.x, y = l.y, W = w * U, H = h * U, whole = wholeView(map, W, H), v = s.view || (s.view = whole), pick = map.at.get(s.pick) ?? -1;
-    // ----- the map -----
-    const zoom = f => { const k = clamp(s.view.k * f, whole.k * 0.7, 260), c = f > 1 && pick >= 0 && near(pick) ? { x: map.x[pick], y: map.y[pick] } : s.view, t = f > 1 ? 1 - s.view.k / k : 0; s.view = { k, x: s.view.x + (c.x - s.view.x) * t, y: s.view.y + (c.y - s.view.y) * t }; };
-    const near = i => Math.abs((map.x[i] - v.x) * v.k) < W / 2 && Math.abs((map.y[i] - v.y) * v.k) < H / 2, choose = i => { if (i >= 0) s.pick = map.names[i]; };
-    l.box(x, y, w, h, { r: 0.35, fill: C.bg, line: C.line });
-    l.draw(x + 0.1, y + 0.1, w - 0.2, h - 0.2, [d.n, s.moved, v.k.toFixed(2), v.x.toFixed(3), v.y.toFixed(3), s.pick, m.theme, m.style.version].join(), (g, gw, gh) => drawMap(g, gw, gh, map, v, { look: c => m.style.cat(c), label: c => (cats[c]?.count == null ? c : `${c} (${num(cats[c].count)})`), icon: pathOf(m.icons), picked: pick, C, size: Math.round(T.small * U), font: FONT, keep: [[W - 3.6 * U, 0, 3.6 * U, 10.6 * U]] }));
-    const key = (o, i) => { const kx = x + w - 3.5, ky = y + 0.4 + i * 3.3; l.box(kx, ky, 3.1, 3.1, { r: 0.4, fill: C.card, line: C.edge }); l.iconKey(o, kx, ky, 3.1); }; key({ id: 'in', icon: 'Plus', tip: 'Zoom in', repeat: true, do: () => zoom(1.35) }, 0); key({ id: 'out', icon: 'Minus', tip: 'Zoom out', repeat: true, do: () => zoom(1 / 1.35) }, 1); key({ id: 'whole', icon: 'ArrowExpandAll', tip: 'Fit', do: () => { s.view = whole; } }, 2);
-    // A drag gives where the ray is, from 0 to 1 in both directions. It moves the category it began on, or the sheet.
-    const drag = (q, phase, r) => {
-      const px = q * W, py = (r ?? 0.5) * H; if (phase === 'cancel') { s.held = null; return; } if (!s.held) s.held = { i: r == null ? -1 : nearest(map, s.view, W, H, px, py, 0.4 * U), px, py };
-      const g = s.held, dx = (px - g.px) / s.view.k, dy = (py - g.py) / s.view.k; g.px = px; g.py = py; if (g.i >= 0) { map.x[g.i] += dx; map.y[g.i] += dy; s.moved++; } else s.view = { ...s.view, x: s.view.x - dx, y: s.view.y - dy }; if (phase === 'end') s.held = null;
-    };
-    l.zone('map', x, y, w, h, { do: e => choose(nearest(map, s.view, W, H, e.x * W, e.y * H, 1.3 * U)), slide: { x: Math.round(x * U), w: Math.round(W), move: drag, nudge: by => { s.view = { ...s.view, x: s.view.x + by * W * 0.18 / s.view.k }; }, wheel: by => zoom(Math.exp(by * 1.6)) } });
-    // ----- the picked category -----
-    l.within(x + w + 0.8, side, () => {
-      const go = name => { s.pick = name; const i = map.at.get(name); s.view = { k: Math.max(s.view.k, 70), x: map.x[i], y: map.y[i] }; };
-      l.select('category', { value: s.pick, options: map.names.map(c => ({ id: c, label: c, right: cats[c].count == null ? undefined : num(cats[c].count) })), pick: go, placeholder: 'Find a category' }); const c = cats[s.pick]; if (!c) return;
-      l.scroll('props' + s.pick, b => {
-        const look = m.style.cat(s.pick); b.chip(s.pick, b.x, b.y + 0.2, { color: look.color, icon: look.icon, max: b.w }); b.y += 2.5; b.hint(`Labels: ${(c.labels || []).join(', ')}`, { lines: 6 });
-        for (const [name, type] of Object.entries(c.props || {}).sort(([p], [q]) => (p < q ? -1 : 1))) { b.put(name, b.x + 0.2, b.y + 1.1, { size: T.label, w: b.w - 5 }); b.put(type, b.x + b.w - 0.2, b.y + 1.1, { size: T.small, color: C.muted, align: 'right', w: 4.4 }); b.box(b.x, b.y + 2.15, b.w, 0.05, { r: 0, fill: C.line }); b.y += 2.2; }
-        const links = map.links.filter(k => k.a === pick || k.b === pick), at = i => map.names[i]; if (links.length) b.heading('Relationships', { right: num(links.length) });
-        b.list(links, 4, ({ a, b: z, type }) => { const out = a === pick, o = at(out ? z : a); b.row({ id: `link/${out ? '>' : '<'}${type}/${o}`, label: type, sub: `${out ? '→' : '←'} ${o}`, dot: m.style.cat(o).color, do: () => go(o) }); });
-      });
-    });
+    const y = 0.7, s = 3.4, h = m.history, d = m.data.datamodel || {}, n = m.G.doc.nodes.size, all = d.model?.nodes.size || n; l.box(0.7, 0.75, 14.6, 3.3, { r: 0.35, fill: l.C.tealFill }); l.glyph('ArrowLeft', 2.2, 2.4, 1.8, '#ffffff'); l.put('Back to your graph', 3.6, 2.4, { color: '#ffffff', weight: 500, size: T.label, w: 11.4 }); l.zone('back', 0.7, 0.4, 14.6, 4, { do: cmd('model.close') });
+    l.iconKey({ bar: true, id: 'undo', icon: 'ArrowLeft', tip: 'Undo', off: h?.canUndo ? null : 'Nothing to undo', do: cmd('undo') }, 15.8, y, s); l.iconKey({ bar: true, id: 'redo', icon: 'ArrowRight', tip: 'Redo', off: h?.canRedo ? null : 'Nothing to redo', do: cmd('redo') }, 15.8 + s, y, s);
+    l.put('Data model', 23.4, 1.65, { color: BAR.text, weight: 600, w: 15 }); l.put(n === all ? `${num(all)} categories · ${num(d.model?.types || 0)} types` : `${num(n)} of ${num(all)} categories`, 23.4, 3.35, { color: BAR.muted, size: T.small, w: 18 });
+    l.box(41.6, 0.65, 16.7, 3.5, { r: 0.35, fill: '#ffffff' }); l.put('Find a category', 42.5, 2.4, { color: '#757575', w: 13 }); l.glyph('Magnify', 56.6, 2.4, 1.9, '#757575'); l.zone('search', 41.6, 0.65, 16.7, 3.5, { do: cmd('model.find'), tip: 'Find a category' });
   },
 };
+const KEYS = [['wall', 'Around you', 'Earth', cmd('model.whole')], ['force', 'Web', 'GraphOutline'], ['radial', 'Star', 'Star'], ['hierarchical', 'Tree', 'SitemapOutline'], null, ['open', 'Open links', 'ArrowExpandAll', cmd('model.expand')], ['add', 'Add', 'PlusBoxMultipleOutline', cmd('tool', { name: 'add' })], ['fit', 'Fit', 'CrosshairsGps', cmd('fit')], null, ['close', 'Close', 'Close', cmd('close')], ['exit', 'Exit VR', 'Home', cmd('exit')]];
+const keyW = t => Math.max(3.6, Math.ceil(measure(t, Math.round(T.small * 36), 400) / 3.6 + 3) / 10), DOCK = 5.2;
+const dock = {
+  name: 'model-dock', slot: 'toolbar', room: ROOM, look: 'bar', pad: 0.4, typing: 'hide', size: [KEYS.reduce((a, k) => a + (k ? keyW(k[1]) : 0.4), 0.8), DOCK],
+  layout(l, m) {
+    const now = m.G.doc.layout.name; let x = l.x; for (const k of KEYS) {
+      if (!k) { l.box(x + 0.18, 1.1, 0.05, DOCK - 2.2, { r: 0, fill: BAR.line }); x += 0.4; continue; } const [id, label, icon, does] = k, w = keyW(label), on = id === now || id === 'add' && m.S.mode.tool === 'add', off = id === 'open' && !m.sel.nodes.size ? 'Select a category first' : null, ink = off ? BAR.off : on ? '#ffffff' : BAR.text;
+      if (on) l.box(x + 0.1, 0.55, w - 0.2, DOCK - 1.1, { r: 0.4, fill: l.C.tealFill }); l.glyph(icon, x + w / 2, 1.95, 1.9, ink); l.put(m.data.kind === 'mouse' && id === 'exit' ? '2D page' : label, x + w / 2, 3.75, { size: T.small, color: ink, align: 'center', w: w - 0.1 }); l.zone(id, x, 0.4, w, DOCK - 0.8, { off, do: does || cmd('model.layout', { name: id }) }); x += w;
+    }
+  },
+};
+
+// ---------- the card -------------------------------------------------------------------------
+const go = n => cmd('model.go', { name: n.category });
+function category(l, m, n) {
+  const s = l.state, look = m.style.cat(n.category), model = m.data.datamodel.model, links = linksOf(model, n.id), props = Object.entries(n.fields).sort(([a], [b]) => (a < b ? -1 : 1)), more = [...(model.near.get(n.id) || [])].filter(id => !m.G.doc.nodes.has(id)).length, wall = m.G.doc.layout.name === 'wall';
+  l.chip(n.category, l.x, l.y + 0.1, { color: look.color, icon: m.style.node(n).icon, max: l.w - 4 }); l.y += 2.6; l.put(n.count == null ? 'Count not known' : `${num(n.count)} in your data`, l.x, l.y + 0.7, { weight: 600, w: l.w }); l.y += 1.9; l.hint(`Labels: ${n.labels.join(', ')}`, { lines: 3 });
+  l.buttons([{ id: 'expand', label: wall ? 'Open its links' : more ? `Open ${num(more)} more` : 'All links are here', icon: 'ArrowExpandAll', tone: 'primary', off: !links.length ? 'It links to no other category' : !wall && !more ? 'Everything it links to is here' : null, do: cmd('model.expand', { ids: [n.id] }) }, { id: 'near', icon: 'CrosshairsGps', label: 'Bring here', do: go(n) }]); l.gap(0.2);
+  l.tabs('tab', [{ id: 'links', label: `Links (${num(links.length + n.loops.length)})` }, { id: 'props', label: `Properties (${num(props.length)})` }], s.tab, t => { s.tab = t; });
+  l.scroll(n.id + s.tab, b => {
+    if (s.tab === 'links') { b.list(links, 4, k => { const o = model.nodes.get(k.other); b.row({ id: `link/${k.id}`, label: o.category, sub: k.type, icon: k.out ? 'ArrowRight' : 'ArrowLeft', color: b.C.muted, medal: m.style.node(o), do: go(o) }); }); for (const t of n.loops) b.hint(`${t} to another ${n.category}`, { lines: 2 }); if (!links.length && !n.loops.length) b.empty('No relationships'); }
+    else { for (const [k, t] of props) { b.put(k, b.x + 0.2, b.y + 1.1, { size: T.label, w: b.w - 5 }); b.put(t, b.x + b.w - 0.2, b.y + 1.1, { size: T.small, color: b.C.muted, align: 'right', w: 4.4 }); b.box(b.x, b.y + 2.15, b.w, 0.05, { r: 0, fill: b.C.line }); b.y += 2.2; } if (!props.length) b.empty('No properties'); }
+  });
+}
+function relation(l, m, e) {
+  l.hint('Relationship'); l.text(e.type, { size: 1.5, weight: 600, lines: 3 }); l.gap(0.5); const model = m.data.datamodel.model; for (const [w, id] of [['From', e.source], ['To', e.target]]) { const n = model.nodes.get(id); l.caption(w); l.row({ id: `end/${w}`, label: n.category, sub: n.count == null ? undefined : `${num(n.count)} in your data`, medal: m.style.node(n), do: go(n) }); }
+}
+const subject = m => { if (!m.data.datamodel?.model) return null; const { nodes, edges } = m.sel; if (nodes.size > 1) return { many: [...nodes].map(id => m.G.doc.nodes.get(id)).filter(Boolean) }; if (nodes.size) return { node: m.G.doc.nodes.get([...nodes][0]) }; const e = edges.size && m.G.doc.raw.get([...edges][0]); return e ? { edge: e } : null; };
+const card = {
+  name: 'model-card', slot: 'left', room: ROOM, size: [27, 40], show: m => !!subject(m), closeWith: cmd('select.clear'), state: () => ({ tab: 'links' }),
+  layout(l, m) {
+    const it = subject(m); if (!it) return; l.iconKey({ id: 'close', icon: 'Close', tip: 'Close', do: cmd('select.clear') }, l.x + l.w - 3, l.y - 0.3, 3.1); if (it.node) return category(l, m, it.node); if (it.edge) return relation(l, m, it.edge);
+    l.text(plural(it.many.length, 'category', 'categories'), { size: 1.5, weight: 600 }); l.gap(0.4); l.buttons([{ id: 'expand', label: 'Open their links', icon: 'ArrowExpandAll', tone: 'primary', do: cmd('model.expand', { ids: it.many.map(n => n.id) }) }]); l.scroll('many', b => b.list(it.many, 4, n => b.row({ id: 'to/' + n.id, label: n.category, sub: n.count == null ? undefined : `${num(n.count)} in your data`, medal: m.style.node(n), do: go(n) })));
+  },
+};
+
+// ---------- finding one ------------------------------------------------------------------------
+/** Those whose name begins with the words, then those that hold them, then labels and properties. */
+export function findCategories(schema, q) {
+  const t = q.trim().toLowerCase(), all = Object.entries(schema?.categories || {}), by = (a, b) => (b[1].count || 0) - (a[1].count || 0) || (a[0] < b[0] ? -1 : 1); if (!t) return all.sort(by).map(([name, v]) => ({ name, v }));
+  const out = [[], [], [], []]; for (const [name, v] of all) { const low = name.toLowerCase(), prop = Object.keys(v.props || {}).find(p => p.toLowerCase().includes(t)); if (low.startsWith(t)) out[0].push([name, v]); else if (low.includes(t)) out[1].push([name, v]); else if ((v.labels || []).some(x => x.toLowerCase().includes(t))) out[2].push([name, v]); else if (prop) out[3].push([name, v, prop]); }
+  return out.flatMap(l => l.sort(by)).map(([name, v, prop]) => ({ name, v, prop }));
+}
+const find = {
+  name: 'model-find', slot: 'search', room: ROOM, title: 'Find a category', icon: 'Magnify', size: [44, 31], fresh: true, state: () => ({}),
+  layout(l, m) {
+    const schema = m.data.datamodel?.schema; l.search('q', { placeholder: 'A category, a label or a property', enter: t => { const f = findCategories(schema, t)[0]; return f ? cmd('model.go', { name: f.name }) : null; } }); const q = l.value('q'), hits = findCategories(schema, q), low = q.trim().toLowerCase();
+    l.scroll('list' + low, b => { if (!hits.length) return void b.empty('No match'); b.list(hits, 4, ({ name, v, prop }) => b.row({ id: 'cat/' + name, label: mark(name, low), sub: prop ? `Property ${prop}` : (v.labels || []).filter(x => x !== name).join(', ') || undefined, right: v.count == null ? undefined : num(v.count), medal: m.style.node({ kind: 'node', category: name, labels: v.labels || [name], props: {} }), do: cmd('model.go', { name }) })); });
+  },
+};
+
+/** The line about the saved model, for the menu of the room. */
+export const aboutModel = m => { const item = cacheItem(m.data.cache, 'model'); return `Whole graph: ${wholeGraph(m.S.status)}. ${item ? cacheText(m.data.cache, item) : ''}`.trim(); };
+const about = {
+  name: 'model-about', slot: 'dialog', title: 'About this data model', icon: 'DatabaseOutline', size: [38, 'auto'],
+  layout(l, m) { const d = m.data.datamodel || {}, item = cacheItem(m.data.cache, 'model'); l.text(`${num(d.model?.total || 0)} node categories and ${num(d.model?.types || 0)} relationship types.`); l.gap(0.4); l.hint(aboutModel(m), { lines: 6 }); l.gap(0.4); l.hint('Counts are of your data. Nothing of it is on the canvas here, and your graph is as you left it.', { lines: 3 }); l.buttons([{ id: 'refresh', label: 'Refresh', icon: 'Refresh', off: gate(m, 'cacheRefresh') || (item?.rebuilding ? 'Refreshing' : null), do: cmd('cache.refresh', { what: 'model' }) }]); },
+};
+
+export default [{ ...top, commands, start(a) { app = a; } }, dock, card, find, about];

@@ -40,6 +40,7 @@ export const PLACE = {
 const EDGE = 40, BOTH = 0.84; // no panel reaches further to the side than EDGE; with a panel at each side both are this much smaller
 const HIGH = 35.6, MENU_EL = [-19, 21.2], ROW_GAP = 0.7, FLANK_GAP = 0.6, POINTED = 120, STAYS = 650, SETTLES = 260; // folds: ms a ray rests before one opens, how long it stays, and how long presses wait
 const NEAR = { dist: 0.45, pitch: 34 / 450 / DEG, el: -33 };   // the keyboard for fingers: 34 mm from key to key
+const EVERYWHERE = new Set(['keyboard', 'echo', 'menu', 'toast', 'dialog', 'zoom']); // what the room of the data model shares with the graph. A panel with `room` stands only there
 const ONE_AT_A_TIME = new Set(['tool', 'search', 'center', 'left']);
 
 // ---------- painting --------------------------------------------------------------------
@@ -247,7 +248,7 @@ export function createUi(opts) {
   const always = p => ['top', 'toolbar', 'strip', 'zoom', 'status', 'legend', 'minimap', 'left', 'center'].includes(p.slot);
   const dialog = () => dialogs[dialogs.length - 1] || null; ui.dialog = dialog;
   function shown(p) {
-    const m = ui.model; if (!m) return false; if (p.name === 'keyboard') return !!ui.typing; if (p.name === 'echo') return !!ui.typing && (ui.near() ? ui.typing.panel.slot !== 'search' : !['search', 'dialog', 'center'].includes(ui.typing.panel.slot)); if (p.slot === 'menu') return menus.some(q => q.panel === p); if (p.name === 'toast') return !!note; if (p.name === 'chip' && note && m.S.chip?.kind === 'peek') return false; // one line under the graph, one thing on it
+    const m = ui.model; if (!m) return false; if (p.def.room ? p.def.room !== m.S.room : (m.S.room || 'graph') !== 'graph' && !EVERYWHERE.has(p.slot) && p.name !== 'chip' && p.name !== 'past') return false; if (p.name === 'keyboard') return !!ui.typing; if (p.name === 'echo') return !!ui.typing && (ui.near() ? ui.typing.panel.slot !== 'search' : !['search', 'dialog', 'center'].includes(ui.typing.panel.slot)); if (p.slot === 'menu') return menus.some(q => q.panel === p); if (p.name === 'toast') return !!note; if (p.name === 'chip' && note && m.S.chip?.kind === 'peek') return false; // one line under the graph, one thing on it
     if (p.slot === 'dialog') return dialog()?.panel === p; if (atSide(p) && ui.tight() && (dialog() || list.some(q => q.slot === 'search' && q.open))) return false; // a dialog or the search stands where they would show behind it
     if (ui.typing && (p.def.typing === 'hide' || ['minimap', 'legend', 'toolbar'].includes(p.slot))) return false; if (ui.typing && ui.low && p.slot === 'top') return false; if (p.def.show) return !!p.def.show(m); return always(p) ? p.def.auto !== false || p.open : p.open;
   }

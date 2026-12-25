@@ -305,7 +305,7 @@ test('every command is in the table of interfaces.md 10.3', () => {
     + 'rule.add rule.delete edgegroup remove remove.filtered pin hide show.hidden copy paste filter.category filter.type filter.family filter.value filter.range filter.reset layout.set layout.root layout.run '
     + 'layout.refresh focus.toggle focus.neighbors path.from path.find path.end search.advanced search.pick search.addMany query.run cypher.add cypher.preview cypher.open query.edit query.duplicate query.delete query.import query.restore '
     + 'query.export view.new view.save view.saveAs view.open view.delete view.autosave export.data export.image link.save link.open clip.text style.reset panel dialog tool peel close fit locate minimap theme help '
-    + 'commands search exit zoom centre walk bring pref panels.back source.switch cache.refresh cache.clear').split(' '));
+    + 'commands search exit zoom centre walk bring pref panels.back source.switch cache.refresh cache.clear model.open').split(' '));
   const env = world({ sources: [NEO, WIZ], sel: only({ nodes: ['a'], edges: [] }), history: { labels: ['a', 'b', 'c'], at: 2 } });
   for (const r of everything(env)) if (r.run) assert.ok(known.has(r.run.cmd), r.run.cmd);
 });
@@ -329,7 +329,7 @@ test('In VR: extras come last under their header, in the order of spec 3.2', () 
 });
 
 test('spec 6 slice 3: a panel that is not built keeps its place, disabled', () => {
-  const env = world({ missing: new Set(['panel/layout', 'dialog/datamodel', 'export.image']) });
+  const env = world({ missing: new Set(['panel/layout', 'model.open', 'export.image']) });
   const row = byId(menu('background', env), 'layout-settings');
   assert.deepEqual([row.disabled, row.reason], [true, NOT_YET]);
   assert.equal(byId(menu('main', env), 'data-model').reason, NOT_YET);

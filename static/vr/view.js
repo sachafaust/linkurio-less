@@ -679,7 +679,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
     };
     const nodeLabel = (i, card) => {
       if (grey?.[i] && !card || named.has(i) || !names[i]) return; const q = i * 4, d = scr[q + 3]; const must = !!tags?.[i], name = tags?.[i] ? `${tags[i]} ${names[i]}` : names[i]; if (d < 0 || out.length >= cap && !card && !must) return; const said = names[i].length > 24 ? names[i].slice(0, 14) : names[i]; if (!card && !must && !selNodes?.[i] && !halo?.[i] && told.has(said)) return; /* the same name or hash again tells nothing */ const x = scr[q], y = scr[q + 1], r = scr[q + 2], sel = selNodes?.[i]; if (!card && (Math.abs(x) > 1.25 || Math.abs(y) > 1.1)) return;
-      const line = atlas.line(name), sub = card ? atlas.line(i === hoverNode && api.about?.(i) || subs[i]) : null, h = card ? 2.45 : 1.15, w = Math.max(line.w, sub ? sub.w * 0.78 : 0) + (card ? 1.1 : 0.2), foot = y - r * (sel ? 1.42 : card ? 1.34 : halo?.[i] ? 1.28 : 1.16);
+      const line = atlas.line(name), sub = card ? atlas.line((i === hoverNode || nodes[i].fields) && api.about?.(i) || subs[i]) : null, h = card ? 2.45 : 1.15, w = Math.max(line.w, sub ? sub.w * 0.78 : 0) + (card ? 1.1 : 0.2), foot = y - r * (sel ? 1.42 : card ? 1.34 : halo?.[i] ? 1.28 : 1.16);
       const e = EM * Math.sqrt(1 + x * x + y * y), b = [x - w / 2 * e, foot - h * e, x + w / 2 * e, foot]; let up = 0; if (!card && !must && (b[0] < walls[0] || b[2] > walls[1])) return;
       if (card && i === hoverNode && !sel) for (const s of picked) { // a hover card steps above its node when it would cover a selected one
         const a = s * 4, k = scr[a + 2] * 1.3; if (scr[a + 3] > 0 && b[0] < scr[a] + k && b[2] > scr[a] - k && b[1] < scr[a + 1] + k && b[3] > scr[a + 1] - k - 3 * e) { up = 1; b[1] = y + r * 1.42; b[3] = b[1] + h * e; break; }
@@ -733,10 +733,10 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
   }
 
   let walls = [-9, 9]; // tangents at which the panels at the sides begin: no caption runs in behind them
-  function update(dt, { headPos, headQuat, graphMoving = false, edges } = {}) {
+  function update(dt, { headPos, headQuat, graphMoving = false, edges, inside = false } = {}) {
     if (edges && (Math.abs(edges[0] - walls[0]) > 0.02 || Math.abs(edges[1] - walls[1]) > 0.02)) { walls = [...edges]; dirty = true; }
     const t0 = performance.now(); if (headPos) head.copy(headPos); if (headQuat) eye.copy(headQuat); clock += dt; u.uTime.value = clock; u.uHead.value.copy(head); u.uGaze.value.set(0, 0, 1).applyQuaternion(eye); still += dt;
-    v1.setFromMatrixPosition(graph.matrixWorld); const D_ = v1.distanceTo(head), R = R95 * Math.max(1, Math.cbrt(n / 700)) * v2.setFromMatrixScale(graph.matrixWorld).x; u.uFog.value.set(Math.max(0.2, D_ - R * 0.1), D_ + R * 1.7, theme.fog);
+    v1.setFromMatrixPosition(graph.matrixWorld); const D_ = v1.distanceTo(head), R = R95 * Math.max(1, Math.cbrt(n / 700)) * v2.setFromMatrixScale(graph.matrixWorld).x; u.uFog.value.set(Math.max(0.2, D_ - R * 0.1), D_ + R * 1.7, theme.fog); if (inside) u.uFog.value.set(40, 60, 0);
     if (posSeen && still > 0.12) { posSeen = false; detail = true; const k = crowding(); if (Math.abs(k - wantShrink) > 0.06 || k === GROW) wantShrink = k; sizing = true; }
     if (sizing) { left = 0; const k = Math.min(1, dt * 9); shrink = wantShrink; for (let i = 0; i < n; i++) { const d = base[i] * shrink - rad[i]; if (Math.abs(d) < 1e-5) rad[i] = base[i] * shrink; else { rad[i] += d * k; left++; } } upload(); sizing = left > 0; dirty = framesDirty = true; }
     if (easing) ease(Math.min(1, dt * 10)); if (pulses.length) beat(); placeFloors();

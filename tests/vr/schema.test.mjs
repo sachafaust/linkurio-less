@@ -1,0 +1,44 @@
+// The data model as a place: which categories come in, where they stand on the wall, and what a part of it holds.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { WALL, around, districts, docOf, idOf, isWhole, linksOf, onWall, productsOf, readModel, sizeOf, wallOf } from '../../static/vr/schema.js';
+
+const many = (word, n) => Array.from({ length: n }, (_, i) => `${word}Thing${i}`), cats = names => Object.fromEntries(names.map((c, i) => [c, { count: i * 7, labels: [c], props: { id: 'STRING' } }]));
+const NAMES = [...many('AWS', 60), ...many('GCP', 25), ...many('GitHub', 9), 'OpenAIUser', 'OpenAIProject', 'OpenAIApiKey', 'OpenAIOrganization', 'Lonely'];
+const LINKS = [...Array.from({ length: 50 }, (_, i) => ({ source: `AWSThing${i}`, type: 'T', target: `AWSThing${(i * 7 + 1) % 60}` })), { source: 'AWSThing0', type: 'TRUSTS', target: 'GCPThing0' }, { source: 'AWSThing0', type: 'TRUSTS', target: 'GCPThing0' }, { source: 'GCPThing0', type: 'PART_OF', target: 'GCPThing0' }, { source: 'AWSThing0', type: 'T', target: 'gone' }];
+const SCHEMA = { categories: cats(NAMES), links: LINKS };
+const wall = model => { const g = wallOf(model, () => null); let r; while (!(r = g.next()).done); return r.value; };
+
+test('a model keeps each link once, a link to itself on its category, and none to a category that is not there', () => {
+  const m = readModel(SCHEMA); assert.equal(m.nodes.size, NAMES.length); assert.equal(m.left, 0); assert.equal(m.links.filter(l => l.type === 'TRUSTS').length, 1);
+  assert.deepEqual(m.nodes.get(idOf('GCPThing0')).loops, ['PART_OF']); assert.ok(m.links.every(l => l.source !== l.target && m.nodes.has(l.source) && m.nodes.has(l.target)));
+  assert.ok(m.near.get(idOf('AWSThing0')).has(idOf('GCPThing0'))); assert.equal(m.near.get(idOf('Lonely')).size, 0); assert.equal(linksOf(m, idOf('GCPThing0')).length, 1);
+});
+test('nothing is a problem for an empty or a broken answer', () => { for (const s of [null, {}, { categories: {} }, { categories: { __proto__: null }, links: [{ source: 'toString', type: 'T', target: 'toString' }] }]) { const m = readModel(s); assert.equal(m.nodes.size, 0); assert.equal(m.links.length, 0); assert.equal(wall(m).pos.size, 0); } });
+test('a large model keeps the busiest, and the one that was asked for with what it links to', () => {
+  const m = readModel(SCHEMA, { nodes: 20, edges: 10 }); assert.equal(m.nodes.size, 20); assert.equal(m.left, NAMES.length - 20); const few = readModel(SCHEMA, { nodes: 20, edges: 5 }); assert.ok(few.links.length > 5); assert.equal(docOf(few, null, null, {}).raw.size, 5); assert.ok(!m.nodes.has(idOf('Lonely')));
+  assert.ok(readModel(SCHEMA, { nodes: 20, edges: 10 }, ['Lonely']).nodes.has(idOf('Lonely'))); const g = readModel(SCHEMA, { nodes: 20, edges: 1500 }, ['GCPThing0']); assert.ok(g.nodes.has(idOf('GCPThing0')) && g.nodes.has(idOf('AWSThing0')));
+});
+test('names give the product; OpenAI is one word, and a few alike are not a product', () => { const p = productsOf(NAMES); assert.equal(p.get('AWSThing3'), 'AWS'); assert.equal(p.get('GitHubThing1'), 'GitHub'); assert.equal(p.get('OpenAIUser'), 'OpenAI'); assert.ok(!p.has('Lonely')); assert.equal(productsOf(['DuoUser', 'DuoGroup']).size, 0); });
+test('districts fill the wall and never overlap', () => {
+  const list = [148, 71, 39, 36, 27, 11, 8, 8, 4, 4].map((n, i) => ({ id: 'd' + i, n })), b = [...districts(list).values()]; assert.equal(b.length, list.length); assert.ok(Math.abs(b.reduce((a, r) => a + r.w * r.h, 0) - WALL.wide * (WALL.high - WALL.low)) < 1e-6);
+  for (const p of b) { assert.ok(p.x >= -WALL.wide / 2 - 1e-6 && p.x + p.w <= WALL.wide / 2 + 1e-6 && p.y >= WALL.low - 1e-6 && p.y + p.h <= WALL.high + 1e-6); for (const q of b) if (p !== q) assert.ok(p.x + p.w <= q.x + 1e-6 || q.x + q.w <= p.x + 1e-6 || p.y + p.h <= q.y + 1e-6 || q.y + q.h <= p.y + 1e-6); }
+  assert.equal(districts([]).size, 0);
+});
+test('every category stands on the wall, inside its district, clear of the next, the same each time', () => {
+  const m = readModel(SCHEMA), a = wall(m), b = wall(m); assert.deepEqual([...a.pos], [...b.pos]); assert.equal(a.pos.size, NAMES.length); const at = [...a.pos.values()];
+  for (const p of at) assert.ok(Math.abs(Math.hypot(...p) - WALL.radius) < 1e-6, String(p)); let least = Infinity; for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) least = Math.min(least, Math.hypot(at[i][0] - at[j][0], at[i][1] - at[j][1], at[i][2] - at[j][2])); assert.ok(least > 0.06, String(least));
+  const aws = a.districts.find(d => d.label === 'AWS'); assert.equal(aws.count, 60); for (let i = 0; i < 60; i++) { const [x, y, z] = a.pos.get(idOf(`AWSThing${i}`)), az = Math.atan2(x, -z) * 180 / Math.PI, el = Math.asin(y / WALL.radius) * 180 / Math.PI; assert.ok(az >= aws.x && az <= aws.x + aws.w && el >= aws.y && el <= aws.y + aws.h - 1, `${az} ${el}`); }
+  assert.ok(a.districts.some(d => d.label === 'Other')); assert.deepEqual(onWall(0, 0).map(v => v + 0), [0, 0, -WALL.radius]);
+});
+test('a part of the model is a document of its own', () => {
+  const m = readModel(SCHEMA), ids = around(m, [idOf('GCPThing0')]), d = docOf(m, ids, null, { name: 'radial', root: idOf('GCPThing0') }); assert.deepEqual([...d.nodes.keys()].sort(), [idOf('AWSThing0'), idOf('GCPThing0')]); assert.equal(d.raw.size, 1); assert.equal(d.layout.root, idOf('GCPThing0')); assert.ok(!isWhole(d, m)); assert.ok(isWhole(docOf(m, null, null, { name: 'wall' }), m));
+  assert.ok(sizeOf({ count: null }) < sizeOf({ count: 1000 })); assert.ok(sizeOf({ count: 1e12 }) <= 1.7 + 1e-9);
+});
+test('with more links than can be drawn, each category keeps one, the asked one keeps all, and cards name every link', () => {
+  const names = Array.from({ length: 200 }, (_, i) => 'C' + String(i).padStart(3, '0')), links = names.flatMap((c, i) => [1, 2, 3, 4, 5].map(k => ({ source: c, type: 'T' + k, target: names[(i + k) % 200] }))), m = readModel({ categories: cats(names), links }, { nodes: 600, edges: 300 }, ['C199']), d = docOf(m, null, null, {});
+  assert.equal(d.raw.size, 300); const on = new Set([...d.raw.values()].flatMap(l => [l.source, l.target])); assert.equal(on.size, 200); assert.equal(linksOf(m, idOf('C199')).length, 10); assert.equal([...d.raw.values()].filter(l => l.source === idOf('C199') || l.target === idOf('C199')).length, 10);
+});
+test('no step of the layout holds a frame up, also with every category in one district', () => {
+  const names = many('AWS', 600), m = readModel({ categories: cats(names), links: [] }), g = wallOf(m, () => null); let longest = 0, steps = 0; for (;;) { const t = performance.now(), r = g.next(); steps++; longest = Math.max(longest, performance.now() - t); if (r.done) break; } assert.ok(steps > 100, String(steps)); assert.ok(longest < 25, String(longest));
+});

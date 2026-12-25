@@ -1,0 +1,90 @@
+// The data model as a place: every category is a node, every kind of relationship between two categories a link.
+// The whole model stands on a wall around the wearer, one district for each family; a part of it stands in front, like a graph.
+// Pure: no three, no network. main.js keeps this document in a history of its own, so the graph on the canvas is not touched.
+import { emptyDoc } from './doc.js';
+import { layoutMap } from './_map.js';
+
+const DEG = Math.PI / 180;
+export const WALL = { radius: 2, wide: 200, low: -16, high: 30, head: 3.4 }; // metres, and degrees: how far it reaches to both sides together, down and up, and the strip of a district that holds its name
+const NEAR = [6.4, 3.3], EDGE = 1.6, FEW = 4; // room for a category with its name, the margin of a district, and the least a family needs for one of its own
+export const idOf = name => `model:${name}`;
+export const isWhole = (doc, model) => doc.nodes.size === model.nodes.size;
+
+/**
+ * { nodes: Map id -> node, links, near: Map id -> Set, total, left } of an answer of /api/schema. With more categories than `limit`
+ * those with the most links and the most data stay; `first` names some that must be in.
+ */
+export function readModel(schema, limit = { nodes: 600, edges: 1500 }, first = []) {
+  const cats = schema?.categories || {}, all = Object.keys(cats), seen = new Set(), links = [], must = new Set(first);
+  for (const l of schema?.links || []) { const k = JSON.stringify([l.source, l.type, l.target]); if (seen.has(k) || !Object.hasOwn(cats, l.source) || !Object.hasOwn(cats, l.target)) continue; seen.add(k); links.push(l); }
+  const busy = new Map(all.map(c => [c, 0])); for (const l of links) { busy.set(l.source, busy.get(l.source) + 1); if (l.target !== l.source) busy.set(l.target, busy.get(l.target) + 1); if (first.includes(l.source)) must.add(l.target); if (first.includes(l.target)) must.add(l.source); }
+  const rank = c => (first.includes(c) ? 2e9 : must.has(c) ? 1e9 : 0) + busy.get(c) * 1e3 + Math.log1p(cats[c].count || 0), kept = all.length <= limit.nodes ? all : [...all].sort((a, b) => rank(b) - rank(a) || (a < b ? -1 : 1)).slice(0, limit.nodes);
+  const nodes = new Map(), near = new Map(), out = []; let seq = 1;
+  for (const c of kept) { const v = cats[c], id = idOf(c); near.set(id, new Set()); nodes.set(id, { kind: 'node', id, labels: v.labels?.length ? v.labels : [c], category: c, props: {}, degree: 0, partial: false, seq: seq++, count: v.count ?? null, fields: v.props || {}, loops: [] }); }
+  for (const l of links) {
+    const a = nodes.get(idOf(l.source)), b = nodes.get(idOf(l.target)); if (!a || !b) continue; if (a === b) { a.loops.push(l.type); continue; }
+    out.push({ id: `model:${JSON.stringify([l.source, l.type, l.target])}`, type: l.type, source: a.id, target: b.id, props: {} }); a.degree++; b.degree++; near.get(a.id).add(b.id); near.get(b.id).add(a.id);
+  }
+  return { nodes, links: out, near, most: limit.edges, first: new Set(first.map(idOf)), total: all.length, left: all.length - kept.length, types: new Set(links.map(l => l.type)).size };
+}
+
+/** A document with these categories of the model, or all of them. at: Map id -> place. */
+export function docOf(model, ids, at, layout) {
+  const doc = emptyDoc(); for (const [id, n] of model.nodes) if (!ids || ids.has(id)) { doc.nodes.set(id, n); doc.pos.set(id, at?.get(id) || [0, 0, 0]); }
+  let links = model.links.filter(l => doc.nodes.has(l.source) && doc.nodes.has(l.target)); // the cards name every link; only the picture has a limit, and then each category keeps one
+  if (links.length > model.most) { const has = new Set(), best = [], rest = []; for (const l of links) { const own = model.first.has(l.source) || model.first.has(l.target); if (own || !has.has(l.source) || !has.has(l.target)) { has.add(l.source); has.add(l.target); if (own) best.unshift(l); else best.push(l); } else rest.push(l); } links = best.concat(rest).slice(0, model.most); }
+  for (const l of links) doc.raw.set(l.id, l); doc.next = model.nodes.size + 1; return { ...doc, layout: { ...doc.layout, root: null, ...layout } };
+}
+/** These categories and everything they link to. */
+export function around(model, ids) { const out = new Set(ids); for (const id of ids) for (const x of model.near.get(id) || []) out.add(x); return out; }
+/** The links of one category, by the other end: [{ id, type, out, other }]. */
+export const linksOf = (model, id) => model.links.filter(l => l.source === id || l.target === id).map(l => ({ id: l.id, type: l.type, out: l.source === id, other: l.source === id ? l.target : l.source })).sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : a.other < b.other ? -1 : 1));
+/** How large a category is drawn, by how much of it there is. */
+export const sizeOf = n => 0.8 + Math.min(0.9, Math.log10(1 + (n.count || 0)) * 0.27);
+
+/** A place on the wall. az to the right and el up, in degrees, as seen from its middle. */
+export const onWall = (az, el, r = WALL.radius) => [Math.sin(az * DEG) * Math.cos(el * DEG) * r, Math.sin(el * DEG) * r, -Math.cos(az * DEG) * Math.cos(el * DEG) * r];
+
+/** Boxes of the districts, side by side in columns, the largest in front. list: [{ id, n }]. Gives Map id -> { x, y, w, h }, in degrees. */
+export function districts(list, { wide = WALL.wide, low = WALL.low, high = WALL.high } = {}) {
+  const tall = high - low, sum = list.reduce((a, d) => a + d.n, 0), out = new Map(); if (!sum) return out;
+  const per = wide * tall / sum, sorted = [...list].sort((a, b) => b.n - a.n || (a.id < b.id ? -1 : 1)), columns = []; let now = [];
+  const worst = c => { const w = c.reduce((a, d) => a + d.n, 0) * per / tall; return Math.max(...c.map(d => { const h = d.n * per / w; return Math.max(w / h, h / w); })); };
+  for (const d of sorted) { if (now.length && worst([...now, d]) > worst(now)) { columns.push(now); now = []; } now.push(d); } if (now.length) columns.push(now);
+  const row = []; columns.forEach((c, i) => (i % 2 ? row.push(c) : row.unshift(c))); // out from the middle, by turns
+  const widths = row.map(c => c.reduce((a, d) => a + d.n, 0) * per / tall); let x = -wide / 2;
+  row.forEach((c, i) => { let y = high; for (const d of c) { const h = d.n * per / widths[i]; y -= h; out.set(d.id, { x, y, w: widths[i], h }); } x += widths[i]; }); return out;
+}
+
+const WORD = /^(?:GitHub|GitLab|OpenAI|[A-Z]+(?=[A-Z][a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+)/;
+/** The product a category belongs to, read from its name: AWS for AWSRole and AWSEC2Instance. Map category -> word, for words that several share. */
+export function productsOf(names, few = FEW) {
+  const n = new Map(), first = new Map(names.map(c => [c, WORD.exec(c)?.[0] || ''])); for (const w of first.values()) if (w.length > 1) n.set(w, (n.get(w) || 0) + 1);
+  const words = [...n].filter(([, k]) => k >= few).map(([w]) => w).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)), out = new Map();
+  for (const c of names) { const w = words.find(x => first.get(c).startsWith(x)); if (w) out.set(c, w); } return out;
+}
+
+/**
+ * A generator, so that a page can give it a few milliseconds per frame. Yields while it works and returns
+ * { pos: Map id -> [x, y, z], districts: [{ id, label, color, count, x, y, w, h }] }. familyOf(category) = { id, label, color } or null; a shared first word goes before it.
+ */
+export function* wallOf(model, familyOf, colorOf = () => '#8a8f98') {
+  const groups = new Map(), small = { id: '', label: 'Other', color: '#8a8f98' };
+  const names = [...model.nodes.values()].map(n => n.category), products = productsOf(names);
+  for (const n of model.nodes.values()) { const w = products.get(n.category), f = w ? { id: `word:${w}`, label: w, color: colorOf(n.category) } : familyOf(n.category) || small; if (!groups.has(f.id)) groups.set(f.id, { ...f, of: [] }); groups.get(f.id).of.push(n); }
+  const other = groups.get('') || { ...small, of: [] }; if (groups.size > 1) for (const [id, g] of groups) if (id && g.of.length < FEW) { other.of.push(...g.of); groups.delete(id); } if (other.of.length) groups.set('', other);
+  const boxes = districts([...groups.values()].map(g => ({ id: g.id, n: g.of.length + 2 }))), pos = new Map(), list = [];
+  for (const g of groups.values()) {
+    const b = boxes.get(g.id), own = new Set(g.of.map(n => n.category)), steps = layoutMap({ categories: Object.fromEntries(g.of.map(n => [n.category, 1])), links: model.links.map(l => ({ source: model.nodes.get(l.source).category, target: model.nodes.get(l.target).category, type: l.type })).filter(l => own.has(l.source) && own.has(l.target)) });
+    let r = steps.next(); while (!r.done) { yield; r = steps.next(); }
+    const map = r.value, n = map.names.length, x = new Float32Array(n), y = new Float32Array(n), x0 = b.x + EDGE + 1.4, y0 = b.y + EDGE + 1.6, w = Math.max(0.1, b.w - 2 * EDGE - 2.8), h = Math.max(0.1, b.h - 2 * EDGE - 1.6 - WALL.head);
+    const [ax, bx] = [Math.min(...map.x), Math.max(...map.x)], [ay, by] = [Math.min(...map.y), Math.max(...map.y)]; for (let i = 0; i < n; i++) { x[i] = bx > ax ? (map.x[i] - ax) / (bx - ax) * w : w / 2; y[i] = by > ay ? (map.y[i] - ay) / (by - ay) * h : h / 2; }
+    const k = Math.min(1.5, Math.sqrt(w * h / n / (NEAR[0] * NEAR[1]))), sx = NEAR[0] * k, sy = NEAR[1] * k; // what a district has room for, wider than high because names are
+    let work = 0; for (let round = 0; round < 160; round++) {
+      let most = 0; for (let i = 0; i < n; i++) { if ((work += n - i) > 12000) { work = 0; yield; } for (let j = i + 1; j < n; j++) { let dx = (x[j] - x[i]) / sx, dy = (y[j] - y[i]) / sy; const d = Math.hypot(dx, dy); if (d >= 1) continue; if (d < 1e-3) { dx = Math.cos(i * 2.4 + j); dy = Math.sin(i * 2.4 + j); } const f = (1 - d) / Math.max(d, 1e-3) * 0.45; x[i] -= dx * f * sx * 0.5; x[j] += dx * f * sx * 0.5; y[i] -= dy * f * sy * 0.5; y[j] += dy * f * sy * 0.5; most = Math.max(most, 1 - d); } }
+      for (let i = 0; i < n; i++) { x[i] = Math.max(0, Math.min(w, x[i])); y[i] = Math.max(0, Math.min(h, y[i])); } if (most < 0.02) break;
+    }
+    map.names.forEach((c, i) => pos.set(idOf(c), onWall(x0 + x[i], y0 + y[i]))); list.push({ id: g.id, label: g.label, color: g.color, count: n, ...b }); yield;
+  }
+  return { pos, districts: list };
+}

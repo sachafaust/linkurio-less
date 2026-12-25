@@ -52,7 +52,7 @@ function desk({ start = 12, limits = {}, slow = false, seed = 3 } = {}) {
   return d;
 }
 const pick = fn => (d, a) => { d.sel = fn(d.G, d.sel, a); };
-const mains = Object.fromEntries('goto path.from path.find path.end search.advanced cypher.open panel dialog tool peel close fit locate minimap theme help commands search exit zoom centre walk bring pref panels.back source.switch cache.refresh cache.clear query.edit query.duplicate query.delete query.import query.restore query.export view.new view.save view.saveAs view.open view.delete view.autosave export.data export.image link.save link.open clip.text style.reset select.restore'.split(' ').map(c => [c, (d, a) => { d.main.push([c, a]); }]));
+const mains = Object.fromEntries('goto path.from path.find path.end search.advanced cypher.open panel dialog tool peel close fit locate minimap theme help commands search exit zoom centre walk bring pref panels.back source.switch cache.refresh cache.clear query.edit query.duplicate query.delete query.import query.restore query.export model.open view.new view.save view.saveAs view.open view.delete view.autosave export.data export.image link.save link.open clip.text style.reset select.restore'.split(' ').map(c => [c, (d, a) => { d.main.push([c, a]); }]));
 /** The command table of section 10.3 as calls. This is also what main.run() has to look like. */
 const TABLE = {
   ...mains,

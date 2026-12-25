@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ageText, buildText, cacheItem, cacheLine, cacheText, chipText, connectionText, countText, wholeGraph } from '../../static/vr/panels/_server.js';
-import { layoutMap, nearest, wholeView } from '../../static/vr/panels/_map.js';
+import { layoutMap } from '../../static/vr/_map.js';
 import { MOST, MOST_PIXELS, sizeOf } from '../../static/vr/panels/_picture.js';
 import { matches, parseTags, parseVariables } from '../../static/vr/panels/queries.js';
 
@@ -26,7 +26,6 @@ test('the map is the same each time, holds every category, and keeps them apart'
   const categories = Object.fromEntries(Array.from({ length: 120 }, (_, i) => ['C' + i, { count: i, props: {} }])), links = Array.from({ length: 90 }, (_, i) => ({ source: 'C' + i, type: 'T', target: 'C' + (i * 7 + 1) % 95 })).concat({ source: 'C1', type: 'T', target: 'gone' }, { source: 'C2', type: 'SELF', target: 'C2' });
   const a = run({ categories, links }), b = run({ categories, links }); assert.deepEqual([...a.x], [...b.x]); assert.equal(a.names.length, 120); assert.ok(a.links.every(l => l.a !== l.b));
   let least = Infinity; for (let i = 0; i < 120; i++) { assert.ok(a.x[i] >= a.box[0] && a.x[i] <= a.box[2] && a.y[i] >= a.box[1] && a.y[i] <= a.box[3], 'inside its box'); for (let j = 0; j < i; j++) least = Math.min(least, Math.hypot(a.x[i] - a.x[j], a.y[i] - a.y[j])); } assert.ok(least > 0.5, String(least));
-  const v = wholeView(a, 1000, 800), k = 17; assert.equal(nearest(a, v, 1000, 800, (a.x[k] - v.x) * v.k + 500, (a.y[k] - v.y) * v.k + 400, 10), k); assert.equal(nearest(a, v, 1000, 800, -500, -500, 10), -1);
   assert.deepEqual(run({ categories: {}, links: [] }).names, []);
 });
 test('a picture never passes 8,000 pixels a side or what a headset can hold', () => {
