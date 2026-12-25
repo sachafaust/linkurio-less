@@ -19,10 +19,11 @@ body.light #start { background: radial-gradient(ellipse 46vmax 34vmax at center,
 #start button, #start a { font: 500 17px GXRoboto, Roboto, sans-serif; cursor: pointer; border: 0; border-radius: 8px; text-decoration: none; }
 #enter { padding: 20px 72px; color: #fff; background: #148f8a; font-size: 26px !important; box-shadow: 0 10px 40px #0007; }
 #enter:hover { background: #17a29c; } #enter small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; }
+#enter-model { padding: 14px 40px; color: #fff; background: #2c3136; border: 2px solid #148f8a !important; font-size: 20px !important; } #enter-model:hover { background: #3b424a; } #enter-model small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; }
 #start .more { display: flex; gap: 8px; } #start .more > * { padding: 13px 20px; color: #fff; background: #2c3136; }
 #start .more > *:hover { background: #3b424a; } #start :focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
 body.light { background: #f8f8f8; color: #303030; } body.light #status { color: #6a6a6a; } body.light #status.bad { color: #b8492c; }
-#keep { position: fixed; right: 24px; top: 18px; max-width: 340px; max-height: 60vh; overflow: auto; padding: 12px 16px; background: #2c3136; border-radius: 8px; font-size: 15px; } #keep b { display: block; margin: 4px 0; font-weight: 600; } #keep a { display: block; padding: 6px 0; color: #5fd3cb; overflow-wrap: anywhere; } body.light #keep { background: #fff; border: 1px solid #d4d4d4; } body.light #keep a { color: #0f7a75; }
+#keep { position: fixed; right: 24px; top: 18px; max-width: 340px; max-height: 60vh; overflow: auto; padding: 12px 16px; background: #2c3136; border-radius: 8px; font-size: 15px; } #keep b { display: block; margin: 4px 0; font-weight: 600; } #keep button { font: 500 16px GXRoboto, Roboto, sans-serif; padding: 12px 16px; border: 0; border-radius: 8px; color: #fff; background: #148f8a; cursor: pointer; } #keep a { display: block; padding: 6px 0; color: #5fd3cb; overflow-wrap: anywhere; } body.light #keep { background: #fff; border: 1px solid #d4d4d4; } body.light #keep a { color: #0f7a75; }
 #say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [hidden] { display: none !important; }
 </style>
@@ -36,6 +37,7 @@ body.light { background: #f8f8f8; color: #303030; } body.light #status { color: 
 <div id="start" hidden>
   <h1>linkurio-less</h1><p id="about">Loading the graph…</p>
   <button id="enter" type="button">Step inside<small>Pull the trigger, or pinch, anywhere</small></button>
+  <button id="enter-model" type="button">Explore the data model<small>Every category around you, and how they link</small></button>
   <div class="more"><button id="explore" type="button">Explore on this screen</button><button id="import" type="button" hidden>Import queries…</button><a href="/">2D explorer</a></div>
 </div>
 <div id="keep" hidden></div>
@@ -43,7 +45,9 @@ body.light { background: #f8f8f8; color: #303030; } body.light #status { color: 
 // The emulated headset (tools/quest.py --emulate) must be in place before anything asks for navigator.xr.
 let why = '';
 if (new URLSearchParams(location.search).has('emulate')) await import('/vr/emulate.js').catch(e => { why = e.message; });
-await import('/vr/main.js');
+await import('/vr/main.js').catch(e => { // files that were replaced just then: from the launcher, try again until they fit together
+  document.querySelector('#status').textContent = 'The page did not load. Trying again…'; if (new URLSearchParams(location.search).has('quest')) setTimeout(() => location.reload(), 5000); throw e;
+});
 if (why) { const p = document.createElement('div'); p.id = 'why'; p.setAttribute('role', 'alert'); p.textContent = why; document.querySelector('#top').append(p); } // the page goes on without the emulated headset
 </script>
 </body>

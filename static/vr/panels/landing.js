@@ -20,7 +20,7 @@ export default {
     if (!m.S.ready) { l.empty('Initializing…', { busy: true }); if (m.data.slow) l.hint('Reading the data model. The first time can take a minute. This machine keeps the result for the next start.', { lines: 3 }); foot(6.4); return; }
     l.tiles([
       { id: 'search', icon: 'Magnify', label: 'Search', sub: 'Find a node or relationship', do: cmd('search') }, { id: 'queries', icon: 'CodeBraces', label: 'Queries', sub: 'Open a saved query', off: off('panel/queries') || (neo || gql ? null : 'Add a data connection to open its queries.'), do: cmd('panel', { name: 'queries' }) },
-      ...(neo ? [{ id: 'cypher', icon: 'CodeBracesBox', label: 'Cypher', sub: 'One read-only statement', off: off('cypher.open'), do: cmd('cypher.open') }] : []), { id: 'data-model', icon: 'DatabaseOutline', label: 'Data model', sub: 'Labels, links, properties', off: off('dialog/datamodel'), do: cmd('dialog', { name: 'datamodel' }) },
+      ...(neo ? [{ id: 'cypher', icon: 'CodeBracesBox', label: 'Cypher', sub: 'One read-only statement', off: off('cypher.open'), do: cmd('cypher.open') }] : []), { id: 'data-model', icon: 'DatabaseOutline', label: 'Data model', sub: 'Labels, links, properties', off: off('model.open'), do: cmd('model.open') },
     ].map(({ sub, icon, ...t }) => ({ ...t, tip: sub })), { across: neo ? 4 : 3, h: 3.2 });
     foot(6.4);
     l.scroll('land', b => {

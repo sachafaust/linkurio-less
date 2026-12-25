@@ -83,7 +83,7 @@ export const BINDINGS = [
   row('stick.y', 'zoom', 'Zoom', () => true, { role: 'tool', kind: 'controller', cmd: ['zoom'], keys: 'Stick up / down' }), row('stick.x', 'turn', 'turn', () => true, { role: 'tool' }),
   row('stick.y', 'pan', 'Pan', () => true, { role: 'off' }), row('stick.x', 'pan', 'Pan', () => true, { role: 'off' }),
   row('stick.click', 'locate', 'Locate', c => !c.blocked && !c.editing, { kind: 'controller', role: 'tool', cmd: ['locate'], keys: 'Stick click' }),
-  row('stick.click', 'minimap', 'Minimap', c => !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['minimap'], keys: '{offHand} stick click' }),
+  row('stick.click', 'minimap', 'Minimap', c => c.room !== 'model' && !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['minimap'], keys: '{offHand} stick click' }),
   // Microgestures of a hand, by gamepad button. Off until the headset probe passes.
   row('micro.9', 'menu', 'Menu', c => c.on === 'panel' || graph(c), { kind: 'hand', role: 'tool' }),
   row('micro.9', 'commands', 'Commands', c => !c.dialog, { kind: 'hand', role: 'off', cmd: ['commands'], keys: '{offHand} thumb tap' }),

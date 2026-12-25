@@ -186,7 +186,7 @@ function main(env) {
     ...(sources.length < 2 ? [] : [sep(2), item('source', 'Data source', 'DatabaseOutline',
       sources.map(s => item('source/' + s.id, `${s.id === S.source?.id ? '✓ ' : ''}${s.label}`, null, cmd('source.switch', { id: s.id }), gated(env, 'source'))))]),
     sep(3),
-    item('data-model', 'Understand your data model', 'DatabaseOutline', cmd('dialog', { name: 'datamodel' })),
+    item('data-model', 'Understand your data model', 'DatabaseOutline', cmd('model.open')),
     item('refresh-model', 'Refresh data model', 'Refresh', cmd('cache.refresh'), gated(env, 'cacheRefresh')),
     ...settings(env),
     item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')),
@@ -217,13 +217,32 @@ function selectionExpand(env) {
   return ids.length ? [item('expand', 'Expand', 'ArrowExpandAll', loadNeighbors(ids))] : [];
 }
 
+// ---------- the menus of the data model room ----------
+const modelNode = ({ G, sel }, target) => {
+  const ids = nodesFor(G, sel, target.id), wall = G.doc.layout.name === 'wall', pinned = allPinned(G, ids);
+  return [
+    item('expand', 'Open what it links to', 'ArrowExpandAll', cmd('model.expand', { ids })),
+    item('bring', 'Bring here', 'CrosshairsGps', cmd('centre', { ids: [target.id] })),
+    item('select', 'Select its neighbors', 'Select', cmd('select.neighbors', { ids }), { right: String(neighborFacts(G, ids).total) }),
+    sep(1), item('pin', pinned ? 'Unpin' : 'Pin', 'PinOutline', cmd('pin', { ids, on: !pinned })),
+    item('away', 'Put away', 'MinusCircleOutline', cmd('model.remove', { ids }), off(wall, 'The wall always shows the whole model')),
+  ];
+};
+const modelBack = env => [
+  item('find', 'Find a category', 'Magnify', cmd('model.find')), item('whole', 'Around you: the whole model', 'Earth', cmd('model.whole')), item('fit', 'Fit', 'ArrowExpandAll', cmd('fit')), sep(1),
+  item('about', 'About this data model…', 'DatabaseOutline', cmd('dialog', { name: 'model-about' })), item('refresh-model', 'Refresh data model', 'Refresh', cmd('cache.refresh', { what: 'model' }), gated(env, 'cacheRefresh')),
+  item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')), item('help', 'Help', 'HelpCircleOutline', cmd('help')), sep(2), item('back', 'Back to your graph', 'ArrowLeft', cmd('model.close')),
+];
+const modelEdge = ({ G }, target) => { const c = G.curves[G.curveIndex.get(target.id)]; return c ? [item('ends', 'Select source and target', 'Select', cmd('select.add', { nodes: [G.nodes[c.a].id, G.nodes[c.b].id] }))] : []; };
+const MODEL = { node: modelNode, edge: modelEdge };
+
 const LISTS = { main, background, node, group: node, hub, edge, gear, queries, 'selection-expand': selectionExpand };
 const NEEDS_TARGET = new Set(['node', 'group', 'hub', 'edge']);
 
 export function menu(kind, env, target) {
   if (!Object.hasOwn(LISTS, kind)) throw new TypeError('Unknown menu: ' + kind);
   if (NEEDS_TARGET.has(kind) && !target) throw new TypeError(`The ${kind} menu needs a target`);
-  return settle(env, LISTS[kind](env, target));
+  return settle(env, (env.S.room === 'model' ? MODEL[kind] || modelBack : LISTS[kind])(env, target));
 }
 
 // The answer of /api/neighbors as rows. ops.expandBranch picks the branch for a count over the limit.
@@ -273,7 +292,7 @@ export function commandList(env) {
     row('Help', '?', cmd('help')),
     row('Queries', null, cmd('panel', { name: 'queries' })),
     row('Cypher', null, cmd('cypher.open'), cypherOff(env)),
-    row('Data model', null, cmd('dialog', { name: 'datamodel' })),
+    row('Data model', null, cmd('model.open')),
     row('Refresh data model', null, cmd('cache.refresh'), gated(env, 'cacheRefresh')),
     row('Toggle focus', null, cmd('focus.toggle')),
     row('Toggle theme', null, cmd('theme')),

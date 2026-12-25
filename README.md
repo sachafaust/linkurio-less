@@ -115,6 +115,7 @@ The Mac must stay on, open, and connected. The launcher prevents idle sleep. Web
 What the 3D and VR page does differently from the 2D page:
 
 - It opens the last graph you had there, or the AWS starter scene. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`, `none`) picks one, and `?viz=<id>` opens a saved view.
+- **Data model** is a mode of its own, not a window: **Explore the data model** on the start screen, or **Data model** in the bar. Every category stands on a wall around you, grouped by product. Press one for its links and properties, press twice to open what it links to, and use **Back to your graph** to leave. Your graph waits unchanged.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
@@ -294,6 +295,7 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `static/vr/input.js`, `hands.js`, `flat.js`, `emulate.js` | one table of gestures; controllers and hands; mouse and keyboard; the emulated headset |
 | `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |
 | `static/vr/view.js`, `sim.js`, `space.js`, `tools.js`, `fan.js`, `style.js` | drawing, layouts and physics, fitting the graph between the panels, lasso and strands, colors and icons |
+| `static/vr/schema.js`, `_map.js`, `signs.js`, `panels/datamodel.js` | the data model room: the wall, its districts and their names, its panels |
 | `static/vr/ui.js`, `menus.js`, `panels.js`, `panels/`, `text.js` | the curved panels, the menus, one file for each panel, text and keyboard |
 | `static/vr/help.js`, `feedback.js` | labels, the eight steps, the Help panel; sound and haptics |
 | `static/vr.html`, `vr.js`, `vr-layout.js`, `vr-panel.js` | the first version of the VR page |

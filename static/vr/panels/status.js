@@ -23,7 +23,7 @@ async function watch(app, names = []) {
   try {
     for (;;) { await sleep(1000); const c = await readCache(app), items = c?.view.items || []; for (const i of items) if (i.rebuilding) watch.names.add(i.what); if (c && !items.some(i => i.rebuilding)) break; }
     const done = (app.data.cache.view.items || []).filter(i => watch.names.has(i.what)), bad = done.find(i => i.error); watch.names.clear(); if (bad) { app.say({ text: `${bad.label || 'Schema'} refresh failed: ${failed(bad.error)}`, ms: 5000, error: true }); return; }
-    app.S.schema = await app.api('/api/schema', null, { ms: 120000 }); if (app.ui.isOpen('datamodel')) app.ui.panel('datamodel').def.load?.(); app.touch(); app.say(done.length === 1 ? `${done[0].label || 'Schema'} refreshed` : 'Schema refreshed');
+    app.S.schema = await app.api('/api/schema', null, { ms: 120000 }); if (app.S.room === 'model') await app.run({ cmd: 'model.reload' }); app.touch(); app.say(done.length === 1 ? `${done[0].label || 'Schema'} refreshed` : 'Schema refreshed');
   } catch (e) { app.say({ text: `Could not refresh the data model: ${failed(e)}`, ms: 4000, error: true }); } finally { watching = false; }
 }
 watch.names = new Set();
@@ -43,7 +43,7 @@ export default {
       const { S } = app; if (a.id === S.source?.id) return true; if (!app.gate.source.ok) return app.refuse(app.gate.source.reason); const c = counts(S.doc);
       if (c.nodes && !await app.ui.ask('confirm', { title: 'Data source', text: 'Switching the data source clears the canvas. The other source is left as it is.', ok: 'Switch', danger: true })) return false;
       app.setBusy('Switching the data source…'); try {
-        const st = await send(app, 'POST', '/api/source', { id: a.id }), max = S.budget.max; app.setBusy(null); if (c.nodes) await app.run(cmd('view.new')); app.history.reset(emptyDoc()); app.setBusy('Switching the data source…'); S.status = st; S.source = st.source; S.sources = st.sources || S.sources; S.budget = applyBudget(st.budget, { nodes: max.nodes, edges: max.edges }, S.session);
+        const st = await send(app, 'POST', '/api/source', { id: a.id }), max = S.budget.max; app.setBusy(null); app.enter?.('graph'); app.data.datamodel = null; if (c.nodes) await app.run(cmd('view.new')); app.history.reset(emptyDoc()); app.setBusy('Switching the data source…'); S.status = st; S.source = st.source; S.sources = st.sources || S.sources; S.budget = applyBudget(st.budget, { nodes: max.nodes, edges: max.edges }, S.session);
         const q = await app.api('/api/queries').catch(() => []); S.queries = Array.isArray(q) ? q : q.queries || []; S.schema = await app.api('/api/schema', null, { ms: 120000 }).catch(() => ({ categories: {}, types: {}, links: [] })); app.data.datamodel = null; app.data.search = null; app.useStyle?.(); void readCache(app);
       } finally { app.setBusy(null); } app.say(S.source.label); return true;
     },

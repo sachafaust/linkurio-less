@@ -54,7 +54,7 @@ test('the capability flag turns into a reason', () => { const m = createSample()
 
 test('P-115 the tooltips of the bars are the titles of index.html', async () => {
   const { readFileSync } = await import('node:fs'), html = readFileSync(new URL('../../static/index.html', import.meta.url), 'utf8'), titles = new Set([...html.matchAll(/title="([^"]+)"/g)].map(m => m[1].replace(/ \([^)]*\)$/, ''))), s = createSample({ state: { prefs: { selPanel: 'closed' } } });
-  for (const name of ['top', 'toolbar', 'zoom']) for (const z of dry(bar(name), s.model()).zones) if (z.tip && !['Fit', 'Search'].includes(z.tip)) assert.ok(titles.has(z.tip), `${name}: "${z.tip}"`);
+  for (const name of ['top', 'toolbar', 'zoom']) for (const z of dry(bar(name), s.model()).zones) if (z.tip && !['Fit', 'Search', 'Explore the data model around you'].includes(z.tip)) assert.ok(titles.has(z.tip), `${name}: "${z.tip}"`);
 });
 test('P-117 a source without Cypher has no Cypher button', () => { assert.ok(dry(bar('top'), createSample().model()).zones.some(z => z.id === 'cypher')); assert.ok(!dry(bar('top'), createSample({ state: { source: { id: 'w', kind: 'graphql', label: 'Wiz' } } }).model()).zones.some(z => z.id === 'cypher')); });
 test('P-53 the toolbar shows a dot only while a filter is active', async () => { const s = createSample(), n = () => dry(bar('toolbar'), s.model()).l.ops.length, before = n(); await s.run({ cmd: 'filter.category', args: { name: 'AWSRole', shown: false } }); assert.equal(n(), before + 1); await s.run({ cmd: 'filter.reset' }); assert.equal(n(), before); });

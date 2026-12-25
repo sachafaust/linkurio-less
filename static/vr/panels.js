@@ -30,7 +30,7 @@ export const PANELS = [chips, commands, expand, help, landing, search, queries, 
   selection, table, advsearch, path, filters, design, layout, groups, minimap].flat();
 
 // Names that menus.js, _frame.js and the panels use for panels and dialogs, and commands that wait for one of them.
-const TOOLS = ['filters', 'design', 'layout', 'nodegroup', 'edgegroup', 'queries'], DIALOGS = ['connection', 'diagnostics', 'datamodel', 'budget', 'selective-expand', 'hub-filter', 'canvas-full'];
+const TOOLS = ['filters', 'design', 'layout', 'nodegroup', 'edgegroup', 'queries'], DIALOGS = ['connection', 'diagnostics', 'budget', 'selective-expand', 'hub-filter', 'canvas-full'];
 const NEEDS = { 'cypher.open': 'cypher', 'export.data': 'export', 'export.image': 'export', 'view.open': 'views', 'view.saveAs': 'save-as', minimap: 'minimap', search: 'search', commands: 'commands', help: 'help', 'link.open': 'links', 'rule.add': 'nodegroup', 'rule.delete': 'nodegroup' };
 /** For env.missing of menus.js: 'panel/<name>', 'dialog/<name>' and command names. has(name): is that panel registered? */
 export function missing(has) {

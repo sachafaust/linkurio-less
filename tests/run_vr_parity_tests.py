@@ -149,7 +149,7 @@ ROWS = {
     "P-98": [*who(DESK, "P-98 New query keeps unsaved text"), ("C", DESK, "P-98 P-99 P-122 with the flag"), ("C", OWN, "P-97 P-98 P-99")],
     "P-99": [("C", DESK, "P-98 P-99 P-122 with the flag"), ("C", DESK, "P-99 P-100 with the flag"), ("C", OWN, "P-97 P-98 P-99")],
     "P-100": [("C", MAIN, "P-80 P-100 downloads"), ("C", DESK, "P-99 P-100 with the flag"), ("C", OWN, "P-100 with the flag"), ("C", OWN, "P-97 P-98 P-99")],
-    "P-101": [*who(DESK, "P-101 the data model"), *who(DESK, "P-101 find a category and zoom"), *who(DESK, "P-101 properties and relationships of a category")],
+    "P-101": [*who(DESK, "P-101 the data model"), *who(DESK, "P-101 find a category and zoom"), *who(DESK, "P-101 properties and relationships of a category"), *who(DESK, "P-101 open what a category links to"), *who(DESK, "P-101 the graph waits unchanged")],
     "P-102": [*who(DESK, "P-102 P-109 status bar and connection"), ("C", DESK, "P-102 P-111 with the flag"), ("C", OWN, "P-102 P-110 P-111 P-123 the buttons")],
     "P-103": [*who(DESK, "P-103 open and delete"), ("C", MAIN, "P-103 P-105 P-126 save"), ("C", MAIN, "P-27 P-103 P-119")],
     "P-104": [("C", OWN, "P-104 auto-save")],
