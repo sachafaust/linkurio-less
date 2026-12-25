@@ -51,11 +51,17 @@ ROOT = Path(__file__).resolve().parent.parent
 RUN = ROOT / ".run" / "quest"
 PAGE_PORT = 8744            # the port on the headset. The gate's port on this machine may differ.
 PAGE = "/vr-next.html?quest=1"
+CHANGES = "&changes=1"      # tells the page to offer what --allow-changes lets through. The gate decides
 CONTAINER = "gx-neo4j"
 BODY_LIMIT = 1024 * 1024
 STATIC_SUFFIXES = (".html", ".js", ".css", ".png", ".jpg", ".ttf")
 READ_GET = {"/api/status", "/api/sources", "/api/schema", "/api/cache", "/api/styles", "/api/queries", "/api/search"}
 READ_POST = {"/api/cypher", "/api/expand", "/api/neighbors", "/api/nodes", "/api/edges-between"}
+# Only with --allow-changes. /api/connection is in no list: addresses and passwords are typed on this machine.
+CHANGE_GET = {"/api/diagnostics"}
+CHANGE_POST = {"/api/source", "/api/cache/refresh", "/api/cache/clear", "/api/budget", "/api/budget/suggest", "/api/budget/refine",
+               "/api/graphql", "/api/queries", "/api/queries/validate", "/api/queries/import", "/api/queries/restore-builtins"}
+QUERY = "/api/queries/"
 # Python's HTTPServer looks up the name of 127.0.0.1 before it listens. On some networks that takes minutes.
 START = ("import runpy, socket, sys; socket.getfqdn = lambda name='': name or 'localhost'; "
          "sys.argv = sys.argv[1:]; sys.path.insert(0, sys.argv[0].rpartition('/')[0]); runpy.run_path(sys.argv[0], run_name='__main__')")
@@ -86,11 +92,15 @@ def find(name, *places):
     return shutil.which(name) or next((p for p in places if os.access(p, os.X_OK)), None)
 
 
-def allowed(method, target):
-    """True when the headset may send this request."""
+def allowed(method, target, changes=False):
+    """True when the headset may send this request. changes: the wearer may also change queries and settings here."""
     u = urlsplit(target)
     if u.netloc or ".." in u.path or "%" in u.path or "\\" in u.path:
         return False
+    if changes and (method == "GET" and u.path in CHANGE_GET or method == "POST" and u.path in CHANGE_POST):
+        return True
+    if changes and method in ("PUT", "DELETE"):
+        return u.path.startswith(QUERY) and len(u.path) > len(QUERY) and "/" not in u.path[len(QUERY):]
     if method == "GET":
         if u.path in READ_GET:
             return "refresh" not in parse_qs(u.query, keep_blank_values=True)
@@ -111,6 +121,7 @@ class Gate(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     upstream = None      # port of our server.py
     seen = {}            # the last ping from the page
+    changes = False      # --allow-changes
 
     def log_message(self, *_):
         pass
@@ -155,12 +166,12 @@ class Gate(BaseHTTPRequestHandler):
             return self.answer(200, b"{}")
         if self.own():
             return None
-        if not allowed(self.command, self.path):
+        if not allowed(self.command, self.path, self.changes):
             return self.refuse(403, "The headset can only read.")
         conn = http.client.HTTPConnection("127.0.0.1", self.upstream, timeout=90)
         try:
             keep = {k: v for k in ("Host", "Origin", "Content-Type") if (v := self.headers.get(k))}
-            conn.request(self.command, self.path, body=body if self.command == "POST" else None, headers=keep)
+            conn.request(self.command, self.path, body=None if self.command == "GET" else body, headers=keep)
             r = conn.getresponse()
             data = r.read()
             code, ctype = r.status, r.getheader("Content-Type") or "application/octet-stream"
@@ -264,6 +275,9 @@ class Explorer:
         env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(self.port), "QUIET": "1", "CYPHER_ROW_LIMIT": "1000",
                "GX_CONFIG": str(self.run_dir / "gx.local.json"), "GX_CACHE_DIR": str(self.run_dir / "cache")}
         env.pop("GX_QUERIES", None)
+        if self.gate.changes:  # the same queries, settings and cache as the 2D explorer
+            env.pop("GX_CONFIG"), env.pop("GX_CACHE_DIR")
+            env.update({k: os.environ[k] for k in ("GX_CONFIG", "GX_CACHE_DIR", "GX_QUERIES") if k in os.environ})
         self.starts += 1
         # Its own session, so Ctrl+C reaches this process first.
         self.proc = subprocess.Popen([sys.executable, "-c", START, str(ROOT / "server.py")], env=env, cwd=ROOT,
@@ -498,7 +512,7 @@ def emulator_files(cache=EMU_CACHE, opener=urllib.request.urlopen):
 
 
 def emulator_page(static=ROOT / "static"):
-    return ("/vr-next.html" if (static / "vr-next.html").is_file() else "/vr.html") + "?emulate=1"
+    return ("/vr-next.html" if (static / "vr-next.html").is_file() else "/vr.html") + "?emulate=1" + (CHANGES if EmulatorGate.changes else "")
 
 
 def open_chrome(url, profile):
@@ -573,9 +587,15 @@ def main():
     ap.add_argument("--serial", help="the adb serial, when several devices are connected")
     ap.add_argument("--once", action="store_true", help="exit once the page is on screen")
     ap.add_argument("--any-data", action="store_true", help="also show a Neo4j that does not hold the sample graph")
+    ap.add_argument("--allow-changes", action="store_true",
+                    help="let the headset save, edit and delete queries, switch the source, refresh the cache, save the budget and read diagnostics")
     ap.add_argument("--emulate", action="store_true", help="no headset: open an emulated Quest 2 in Chrome")
     ap.add_argument("--no-open", action="store_true", help="with --emulate: print the address and open no window")
     args = ap.parse_args()
+    if args.allow_changes:
+        global PAGE
+        Gate.changes, PAGE = True, PAGE + CHANGES
+        say("The headset may change saved queries and settings on this machine. Passwords and addresses stay here.")
     if args.emulate:
         if args.serial or args.once:
             ap.error("--emulate has no headset, so --serial and --once do not apply")

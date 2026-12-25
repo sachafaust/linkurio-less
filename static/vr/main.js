@@ -25,7 +25,7 @@ import { redact } from './text.js';
 
 const $ = s => document.querySelector(s), params = new URLSearchParams(location.search), sleep = ms => new Promise(r => setTimeout(r, ms));
 const VR_LIMIT = { nodes: 600, edges: 1500 };   // what the headset was measured to draw without missed frames. Raise it only after a measurement
-const HEADSET_WRITES = false;                    // one flag for everything the read-only gate refuses: queries, Wiz, sources, cache, diagnostics, budget
+const HEADSET_WRITES = params.get('changes') === '1'; // one flag for what the gate refuses without --allow-changes: queries, Wiz, sources, cache, diagnostics, budget. The gate decides, not this
 const GATED = ['graphql', 'validate', 'saveQuery', 'importQuery', 'source', 'cacheRefresh', 'diagnostics', 'saveBudget'];
 const GATE = Object.fromEntries(GATED.map(f => [f, { ok: HEADSET_WRITES, reason: HEADSET_WRITES ? '' : READ_ONLY }]));
 const STILL = 700, RESTS = 1400, WAITS = 6000, BUSY = 'Still loading. Try again in a moment.', plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;

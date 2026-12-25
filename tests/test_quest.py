@@ -194,6 +194,28 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.send("POST", "/quest/ping", "{}", Origin="http://evil.example"), 403)
         self.assertEqual(len(Upstream.hits), before, "a refused request reached the server")
 
+    def test_changes_need_the_flag_and_never_reach_the_connection(self):
+        opened = [("POST", "/api/source"), ("POST", "/api/budget"), ("POST", "/api/budget/refine"), ("POST", "/api/budget/suggest"),
+                  ("POST", "/api/cache/clear"), ("POST", "/api/cache/refresh"), ("GET", "/api/diagnostics"), ("POST", "/api/graphql"),
+                  ("POST", "/api/queries"), ("PUT", "/api/queries/x"), ("DELETE", "/api/queries/x"), ("POST", "/api/queries/validate"),
+                  ("POST", "/api/queries/import"), ("POST", "/api/queries/restore-builtins")]
+        shut = [("GET", "/api/connection"), ("POST", "/api/connection"), ("POST", "/api/connection/test"), ("PUT", "/api/connection"),
+                ("DELETE", "/api/connection"), ("GET", "/../.env"), ("GET", "/%2e%2e/.env"), ("PUT", "/api/queries/../connection"),
+                ("DELETE", "/api/queries/"), ("DELETE", "/api/queries/a/b"), ("PUT", "/api/budget"), ("PATCH", "/api/queries/x"),
+                ("POST", "/api/anything"), ("POST", "//api/connection")]
+        body = lambda m: "{}" if m != "GET" else None  # noqa: E731
+        for m, p in opened:
+            self.assertEqual(self.send(m, p, body(m)), 403, (m, p, "without the flag"))
+        with mock.patch.object(self.kind, "changes", True):
+            for m, p in opened:
+                self.assertEqual(self.send(m, p, body(m)), 200, (m, p))
+            before = len(Upstream.hits)
+            for m, p in shut:
+                self.assertEqual(self.send(m, p, body(m)), 403, (m, p))
+            self.assertEqual(self.send("DELETE", "/api/queries/x", "{}", Host="evil.example"), 403)
+            self.assertEqual(len(Upstream.hits), before, "a refused request reached the server")
+        self.assertFalse(quest.Gate.changes)
+
     def test_ping_is_kept(self):
         self.assertEqual(self.send("POST", "/quest/ping", '{"visible": true, "nodes": 3}', Origin="http://localhost:8744"), 200)
         self.assertEqual(self.kind.seen["nodes"], 3)

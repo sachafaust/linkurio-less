@@ -34,8 +34,8 @@ def js(pg, code, arg=None):
 def writable(pg):
     """The page with its capability flag on. The gate of tools/quest.py would refuse what it then sends."""
     src = (T.ROOT / "static/vr/main.js").read_text()
-    expect(src.count("const HEADSET_WRITES = false") == 1, "the capability flag has moved")
-    src = src.replace("const HEADSET_WRITES = false", "const HEADSET_WRITES = true")
+    expect(src.count("const HEADSET_WRITES = params.get('changes') === '1'") == 1, "the capability flag has moved")
+    src = src.replace("const HEADSET_WRITES = params.get('changes') === '1'", "const HEADSET_WRITES = true")
     pg.route("**/vr/main.js", lambda r: r.fulfill(body=src, content_type="text/javascript"))
 
 
