@@ -92,7 +92,7 @@ function page(env, summary) {
     S: { source: env.S.source, sources: env.S.sources, queries: env.S.queries, viz: env.S.view, activeRule: doc.rule?.id || null, collapsed: new Set(), focus: {} },
   };
   // Every action a row names but does not run.
-  for (const n of ['newViz', 'openVizDialog', 'openExportImage', 'openDataModel', 'refreshSchema', 'openDiagnostics', 'openBudgetSettings', 'toggleTheme', 'openHelp', 'removeFiltered',
+  for (const n of ['newViz', 'openVizDialog', 'openExportImage', 'openDataModel', 'refreshSchema', 'openDiagnostics', 'openBudgetSettings', 'toggleTheme', 'openHelp', 'openVrGuide', 'removeFiltered',
     'expandShortcut', 'pinShortcut', 'importQueries', 'exportQueries', 'restoreBuiltinQueries']) box[n] = () => {};
   box.showMenu = items => { box.shown = items; };
   box.openCodeQuery = text => { box.text = text; };
@@ -203,7 +203,7 @@ test('P-37 selection strip has the six 2D buttons in order', () => {
 
 test('P-38 main menu equals mainMenuItems(), with one and two sources, saved or not, both themes', () => {
   for (const o of [{}, { sources: [NEO, WIZ] }, { source: WIZ, sources: [NEO, WIZ] }, { view: { saved: true, autosave: true } }, { view: { saved: true, autosave: false }, theme: 'light' }]) {
-    const env = world(o), d2 = page(env).mainMenuItems(), vr = menu('main', env);
+    const env = world(o), d2 = page(env).mainMenuItems().filter(r => r.label !== 'View in VR'), vr = menu('main', env);
     same(vr, d2);
     for (const label of ['Export', 'Data source']) {
       const a = vr.find(r => r.label === label), b = d2.find(r => r.label === label);
@@ -245,7 +245,7 @@ test('P-99 P-100 queries menu equals queryMenu()', () => {
 
 test('P-112 Commands: the first part equals commandList(), then In VR', () => {
   const env = world({ sel: only({ nodes: ['a'], edges: [] }) });
-  const vr = commandList(env), d2 = [...page(env).commandList()];
+  const vr = commandList(env), d2 = [...page(env).commandList()].filter(r => r.label !== 'View in VR');
   assert.equal(d2.length, 11 + QUERIES.length);
   assert.deepEqual(vr.slice(0, d2.length).map(r => [r.label, r.hint, r.vr]), d2.map(c => [c.label, c.hint ?? null, false]));
   assert.deepEqual(vr.slice(d2.length).map(r => [r.label, r.vr]), ['Select all nodes', 'Remove', 'Copy', 'Paste', 'Undo', 'Redo', 'Advanced search', 'Find path', 'Close path', 'Walk back', 'Walk forward'].map(l => [l, true]));

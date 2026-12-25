@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3D and VR · linkurio-less</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+@font-face { font-family: Roboto; src: url(/fonts/Roboto.ttf) format("truetype"); font-weight: 100 900; }
+:root { color-scheme: light; --bg: #f8f8f8; --card: #fff; --text: #303030; --muted: #636363; --line: #dcdcdc; --primary: #148f8a; --fill: #0f766e; --link: #0f766e; --bar: #2c3136; --code: #f0f2f3; --coral: #e07a5f; --shadow: 0 1px 4px #0000002e, 0 1px 2px #00000014; --body: #c9ced4; --face: #eceff1; --key: #f3ead7; }
+.dark { color-scheme: dark; --bg: #1d1f24; --card: #2a2d34; --text: #e6e6e6; --muted: #aeb2b9; --line: #434750; --primary: #2dd4bf; --link: #5fd3cb; --code: #1d1f24; --shadow: 0 1px 4px #0009; --body: #59616b; --face: #3e4654; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 Roboto, Arial, sans-serif; }
+a { color: var(--link); }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+[hidden] { display: none !important; }
+header { background: var(--bar); }
+header div { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header div, main { width: min(980px, 100%); margin: auto; padding: 0 20px; }
+header b { color: #fff; font-weight: 500; font-size: 17px; }
+header a { display: flex; align-items: center; min-height: 48px; color: #fff; }
+main { padding-block: 32px 56px; }
+h1 { margin: 0; font-size: 32px; font-weight: 500; line-height: 1.2; }
+h2 { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.3; }
+h3 { margin: 0; font-size: 17px; font-weight: 500; line-height: 1.35; }
+p { margin: 8px 0 0; max-width: 68ch; text-wrap: pretty; }
+.quiet { color: var(--muted); }
+.lead { font-size: 18px; }
+section, details#setup { margin-top: 40px; }
+.card { background: var(--card); border-radius: 4px; box-shadow: var(--shadow); padding: 20px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px; border: 1px solid var(--fill); border-radius: 4px; background: var(--fill); color: #fff; font: 500 16px/1.25 Roboto, Arial, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
+.btn.plain { background: none; color: var(--link); border-color: currentColor; }
+.btn:hover { filter: brightness(1.12); }
+#ready .card, #wrong .card { border-left: 4px solid var(--primary); padding: 24px; }
+#wrong .card { border-color: var(--coral); }
+#enter { min-height: 64px; padding: 14px 48px; font-size: 22px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 16px; }
+.pick { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.pick li { display: grid; grid-template-columns: 1fr 340px; gap: 12px 28px; align-items: center; }
+.pick li > div { min-width: 0; }
+.pick .btn { width: 100%; }
+.pick p { margin-top: 4px; }
+.pick .btn + p > a { display: inline-flex; align-items: center; min-height: 44px; }
+.cmd { display: flex; align-items: stretch; margin-top: 10px; max-width: 620px; border: 1px solid var(--line); border-radius: 4px; background: var(--code); }
+.cmd code { flex: 1; min-width: 0; padding: 12px; overflow-wrap: anywhere; font-size: 14px; }
+.cmd button { flex: none; min-width: 76px; min-height: 48px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--link); font: 500 15px Roboto, Arial, sans-serif; cursor: pointer; }
+.pick .cmd { margin-top: 0; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
+q, .says { font-weight: 500; }
+summary { cursor: pointer; }
+#setup > summary h2 { display: inline; }
+.steps { list-style: none; counter-reset: s; margin: 16px 0 0; padding: 0 20px; }
+.steps > li { counter-increment: s; position: relative; padding: 18px 0 18px 48px; }
+.steps > li + li { border-top: 1px solid var(--line); }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 16px; width: 30px; height: 30px; border-radius: 50%; background: var(--fill); color: #fff; font-weight: 500; line-height: 30px; text-align: center; }
+.ok { padding-left: 24px; position: relative; }
+.ok::before { content: ""; position: absolute; left: 4px; top: 5px; width: 6px; height: 11px; border: solid var(--primary); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.pads { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.pads figure { margin: 0; padding: 16px 8px 8px; }
+.pads figcaption { text-align: center; font-weight: 500; }
+.pads svg { display: block; width: 100%; max-width: 440px; margin: auto; }
+.pads text { font: 14px Roboto, Arial, sans-serif; fill: var(--text); }
+.pads .n { font-weight: 600; }
+.pads .end { text-anchor: end; } .pads .mid { text-anchor: middle; }
+.pads .lead-line { stroke: var(--muted); fill: none; }
+.pads .cap { fill: var(--key); stroke: #5d6670; } .pads .cap + text { fill: #1d1f24; font-weight: 600; text-anchor: middle; }
+table { width: 100%; margin-top: 12px; border-collapse: collapse; padding: 0; }
+table.card { padding: 0; }
+th, td { padding: 11px 16px; text-align: left; vertical-align: top; }
+tr + tr, tbody tr { border-top: 1px solid var(--line); }
+th { font-weight: 500; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.trouble { margin-top: 16px; padding: 0 20px; }
+.trouble details + details { border-top: 1px solid var(--line); }
+.trouble summary { padding: 13px 0; font-weight: 500; }
+.trouble details > div { padding: 0 0 16px 18px; }
+.trouble details > div > :first-child { margin-top: 0; }
+h3.group { margin-top: 24px; }
+#live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 860px) { .pick li, .three { grid-template-columns: 1fr; } .pads { grid-template-columns: 1fr; } }
+@media (max-width: 620px) {
+  header div, main { padding-inline: 14px; } main { padding-block: 24px 40px; } h1 { font-size: 28px; }
+  .steps { padding: 0 14px; } .steps > li { padding-left: 42px; }
+  thead { display: none; } table, tbody, tr, th, td { display: block; } tr { padding: 10px 0; } tbody tr:first-child { border-top: 0; } th, td { padding: 2px 14px; } td::before { content: attr(data-by) ": "; color: var(--muted); }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+<script>
+// The theme of the 2D explorer. It is light until someone picks dark there.
+const theme = () => { let t = null; try { t = localStorage.getItem('gx:theme'); } catch { /* storage is off */ } document.documentElement.classList.toggle('dark', t === 'dark'); };
+theme(); addEventListener('storage', theme);
+</script>
+</head>
+<body>
+<header><div><b>linkurio-less</b><a href="/">Back to the 2D explorer</a></div></header>
+<main>
+<h1>Your graph in 3D and VR</h1>
+<p class="lead">This is an extra. The 2D explorer does not need it, and nothing here runs until you start it.</p>
+
+<section id="ready" hidden>
+  <div class="card">
+    <h2>This browser can start VR</h2>
+    <div class="row"><a class="btn" id="enter" href="/vr-next.html">Enter VR</a><a href="#controls">See the controls first</a></div>
+    <p>The graph opens on the page. Then pull the trigger once, or pinch, and you are inside.</p>
+  </div>
+</section>
+
+<section id="wrong" hidden>
+  <div class="card">
+    <h2>VR cannot start from this address</h2>
+    <p>The headset only allows VR on a secure page. On your setup that is <code>http://localhost:8744</code>, through the USB cable. A plain <code>http</code> address on your network does not count. Start the launcher on the computer, and it opens the right page for you.</p>
+    <div class="row"><a class="btn" href="#setup">Connect with the cable</a></div>
+  </div>
+</section>
+
+<section id="pick">
+  <h2>What do you have?</h2>
+  <ul class="pick">
+    <li class="card">
+      <div><h3>Only this browser</h3><p>See the graph in 3D and use it with a mouse or a finger. Nothing to install.</p>
+        <p class="quiet">It starts with a sample scene or your last 3D graph, not with what is on your 2D canvas. If your database does not hold the sample data, begin with Search.</p></div>
+      <div><a class="btn" href="/vr-next.html">Explore in 3D in this browser</a></div>
+    </li>
+    <li class="card" id="emulator">
+      <div><h3>No headset, but you want to try VR</h3>
+        <p>An emulated Quest 2 in a Chrome window, with your mouse and keyboard as the controllers. The first run downloads about 3 MB.</p>
+        <p class="quiet">You need a Mac, Chrome, and the sample graph. The first time, do <a href="#before">two things before you start</a>.</p>
+        <p class="quiet">Run the command in a new terminal window, in the linkurio-less folder, and leave that window open. Ctrl+C there stops it.</p></div>
+      <div><div class="cmd"><code>.venv/bin/python tools/quest.py --emulate</code></div>
+        <p class="ok">A window opens with <q>Step inside, full screen</q> and the list of keys. H shows the keys again.</p></div>
+    </li>
+    <li class="card">
+      <div><h3>A Meta Quest</h3>
+        <p>Set it up once, in five steps. After that it is one command and one pull of the trigger.</p>
+        <p class="quiet">You need a Mac, a USB cable that carries data, the Meta Horizon phone app, and a verified Meta developer account. Get the account first.</p></div>
+      <div><a class="btn plain" href="#setup">Set up the headset</a><p><a href="#each">Already set up? What to do each time</a></p></div>
+    </li>
+  </ul>
+</section>
+
+<section id="before">
+  <h2>Before the first start</h2>
+  <p>The emulator and the headset both start from a small program, the launcher. The 3D page in this browser does not need it.</p>
+  <ol class="steps card">
+    <li><h3>Open a new terminal window</h3>
+      <p>Leave the one with the 2D explorer alone: Ctrl+C there would stop it. In the new window, go to the folder where you cloned linkurio-less. For example:</p>
+      <div class="cmd"><code>cd ~/linkurio-less</code></div>
+      <p class="ok"><code>ls tools/quest.py</code> prints that name, and no error.</p></li>
+    <li><h3>Save the password of the sample database</h3>
+      <p>The launcher reads it from the file <code>.env</code>. This writes that file, and does nothing if you already have one.</p>
+      <div class="cmd"><code>[ -e .env ] || (umask 077; echo 'NEO4J_PASSWORD=tinkerlab-test' &gt; .env)</code></div>
+      <p class="ok"><code>ls .env</code> prints that name, and no error.</p>
+      <p>Do you use your own Neo4j? Save it in the 2D explorer instead, with Add Neo4j or Neo4j connection on its start page, and put <code>--any-data</code> after each launcher command.</p></li>
+  </ol>
+  <p class="quiet">The launcher was tried on a Mac. Linux is untested. It does not run on Windows, where the 3D page in the browser still works.</p>
+</section>
+
+<details id="setup">
+  <summary><h2>Set up the headset, once</h2></summary>
+  <p class="quiet">Five steps, tried with a Quest 2 and a Mac.</p>
+  <ol class="steps card">
+    <li><h3>Get a verified Meta developer account</h3>
+      <p>Use the Meta account that owns the headset. Meta asks that you are at least 18. <a href="https://developers.meta.com/vr/manage/organizations/create/" target="_blank" rel="noopener">Create an organization</a>, then <a href="https://developers.meta.com/vr/manage/verify/" target="_blank" rel="noopener">verify the account</a> with a phone number or a payment method. PayPal does not count.</p>
+      <p class="ok">Meta's verification page shows the status of your account. The real test is step 2.</p></li>
+    <li><h3>Turn on Developer Mode</h3>
+      <p>In the Meta Horizon phone app, pick your headset, then Headset Settings, then Developer Mode. Restart the headset afterwards.</p>
+      <p class="ok">The Developer Mode switch is on when you open that screen again.</p>
+      <p>Is the switch missing, or does it not turn on? See <a href="#fix-developer">what Meta checks</a>.</p></li>
+    <li><h3>Install adb on the Mac</h3>
+      <p>adb is the tool that talks to the headset over the cable. This command uses <a href="https://brew.sh/" target="_blank" rel="noopener">Homebrew</a>. If you do not have it, install it first.</p>
+      <div class="cmd"><code>brew install --cask android-platform-tools</code></div>
+      <p class="ok"><code>adb version</code> prints a version number.</p></li>
+    <li><h3>Plug in the headset and start the launcher</h3>
+      <p>Switch the headset on and connect the cable. Do the <a href="#before">two things before the first start</a>. Then run this in the new terminal window and leave it running.</p>
+      <div class="cmd"><code>.venv/bin/python tools/quest.py</code></div>
+      <p class="ok">The terminal says <q data-from="quest">Put the headset on and choose "Always allow from this computer".</q></p>
+      <p>If it says <q data-from="quest">No headset on adb.</q> instead, the Mac does not see the headset. See <a href="#fix-absent">what to check</a>.</p></li>
+    <li><h3>Allow the connection, inside the headset</h3>
+      <p>Put the headset on. At <q>Allow USB debugging</q>, choose <q data-from="quest">Always allow from this computer</q>. A Quest Link question can sit in front of it. Dismiss that one first. No question? See <a href="#fix-question">how to bring it back</a>.</p>
+      <p class="ok">The terminal says <q data-from="quest">Opening the page on the headset.</q></p></li>
+  </ol>
+</details>
+
+<section id="each">
+  <h2>What to do each time</h2>
+  <ol class="steps card">
+    <li><h3>Plug in and start the launcher</h3>
+      <p>In a new terminal window, in the linkurio-less folder:</p>
+      <div class="cmd"><code>.venv/bin/python tools/quest.py</code></div>
+      <p>Keep the Mac on, its lid open, and the cable in. The launcher stops the Mac from falling asleep by itself.</p></li>
+    <li><h3>Put the headset on</h3><p>The page opens when the headset wakes.</p></li>
+    <li><h3>Pull the trigger once, or pinch</h3>
+      <p>You can do it anywhere. There is no button to aim at.</p>
+      <p class="ok">The graph is around you, and the terminal says <q data-from="quest" data-has="in VR">Page: in VR</q>.</p></li>
+  </ol>
+  <p>You can take the headset off for a while. The page is still there when it wakes.</p>
+</section>
+
+<section id="controls">
+  <h2>The main controls</h2>
+  <p>In VR, look at a controller and its buttons show their names. Your right hand is the main one. If you are left-handed, open the menu and change Handedness; the letters then swap sides.</p>
+  <div class="pads">
+    <figure class="card"><figcaption>Left controller</figcaption>
+      <svg viewBox="0 0 360 232" role="img" aria-label="Left controller. Trigger: select and drag. Stick: move the view, press it for the minimap. X: undo. Y: redo, hold it for all commands. Grip: carry the graph.">
+        <use href="#pad"/>
+        <path class="lead-line" d="M165 97H112M193 84H246M196 111H246M156 170H112"/>
+        <circle class="cap" cx="165" cy="97" r="11"/>
+        <circle class="cap" cx="196" cy="84" r="9"/><text x="196" y="89">Y</text>
+        <circle class="cap" cx="190" cy="111" r="9"/><text x="190" y="116">X</text>
+        <text class="mid" x="180" y="20"><tspan class="n">Trigger</tspan> select, drag</text>
+        <text class="end" x="108" y="93"><tspan class="n">Stick</tspan> move view</text><text class="end" x="108" y="111">press: minimap</text>
+        <text x="250" y="80"><tspan class="n">Y</tspan> redo</text><text x="250" y="97">hold: commands</text>
+        <text x="250" y="122"><tspan class="n">X</tspan> undo</text>
+        <text class="end" x="108" y="167"><tspan class="n">Grip</tspan> carry</text><text class="end" x="108" y="184">the graph</text>
+      </svg></figure>
+    <figure class="card"><figcaption>Right controller, the main one</figcaption>
+      <svg viewBox="0 0 360 232" role="img" aria-label="Right controller. Trigger: select and drag. Stick: zoom and turn, press it to find the graph. A: menu, hold it to select more. B: close. Grip: carry the graph.">
+        <defs><g id="pad"><ellipse cx="180" cy="84" rx="62" ry="50" fill="none" stroke="var(--body)" stroke-width="9"/><rect x="161" y="112" width="38" height="112" rx="18" fill="var(--body)"/><circle cx="180" cy="99" r="35" fill="var(--face)" stroke="var(--body)" stroke-width="2"/><rect fill="#f3ead7" stroke="#5d6670" x="164" y="30" width="32" height="18" rx="8"/><rect fill="#f3ead7" stroke="#5d6670" x="155" y="160" width="12" height="24" rx="6"/></g></defs>
+        <use href="#pad" transform="matrix(-1 0 0 1 360 0)"/>
+        <path class="lead-line" d="M195 97H248M167 84H114M164 111H114M204 170H248"/>
+        <circle class="cap" cx="195" cy="97" r="11"/>
+        <circle class="cap" cx="164" cy="84" r="9"/><text x="164" y="89">B</text>
+        <circle class="cap" cx="170" cy="111" r="9"/><text x="170" y="116">A</text>
+        <text class="mid" x="180" y="20"><tspan class="n">Trigger</tspan> select, drag</text>
+        <text x="252" y="93"><tspan class="n">Stick</tspan> zoom, turn</text><text x="252" y="111">press: find graph</text>
+        <text class="end" x="110" y="80"><tspan class="n">B</tspan> close</text>
+        <text class="end" x="110" y="115"><tspan class="n">A</tspan> menu</text><text class="end" x="110" y="132">hold: add more</text>
+        <text x="252" y="167"><tspan class="n">Grip</tspan> carry</text><text x="252" y="184">the graph</text>
+      </svg></figure>
+  </div>
+  <table class="card">
+    <thead><tr><th scope="col">To</th><th scope="col">Controllers</th><th scope="col">Bare hands</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Select</th><td data-by="Controllers" data-bind="tap/tap">Point and pull the trigger</td><td data-by="Hands" data-bind="tap/tap">Point and pinch</td></tr>
+      <tr><th scope="row">Load neighbors</th><td data-by="Controllers" data-bind="double/tap">Double tap the trigger on a node</td><td data-by="Hands" data-bind="double/tap">Double pinch a node</td></tr>
+      <tr><th scope="row">Choose which ones</th><td data-by="Controllers" data-bind="drag/badge">Hold the trigger on a node's number and pull it out</td><td data-by="Hands" data-bind="drag/badge">Pinch a node's number and pull it out</td></tr>
+      <tr><th scope="row">Open the menu</th><td data-by="Controllers" data-bind="primary.tap/menu">A</td><td data-by="Hands" data-bind="hold/menu">Pinch a node and hold still</td></tr>
+      <tr><th scope="row">Select several</th><td data-by="Controllers" data-bind="primary.held/add">Hold A and tap the trigger on each</td><td data-by="Hands" data-bind="other/add">Hold a pinch on empty space with the other hand, then pinch each node</td></tr>
+      <tr><th scope="row">Move a node</th><td data-by="Controllers" data-bind="drag/node">Drag it with the trigger</td><td data-by="Hands" data-bind="drag/node">Pinch it and move</td></tr>
+      <tr><th scope="row">Turn the graph</th><td data-by="Controllers" data-bind="drag/turn stick.x/turn">Drag empty space, or push the right stick sideways</td><td data-by="Hands" data-bind="drag/turn">Pinch empty space and move sideways</td></tr>
+      <tr><th scope="row">Zoom</th><td data-by="Controllers" data-bind="stick.y/zoom">Right stick up or down</td><td data-by="Hands">Pinch empty space with both hands and move them apart or together</td></tr>
+      <tr><th scope="row">Carry the graph</th><td data-by="Controllers" data-bind="grip/carry">Hold the grip and move</td><td data-by="Hands" data-bind="drag/carry">Pinch the bar below the graph and move</td></tr>
+      <tr><th scope="row">Undo, redo</th><td data-by="Controllers" data-bind="primary.tap/undo secondary.tap/redo">X, Y</td><td data-by="Hands">The arrows in the bar above the graph</td></tr>
+      <tr><th scope="row">Close, go back</th><td data-by="Controllers" data-bind="secondary.tap/close">B</td><td data-by="Hands">Close, below the graph</td></tr>
+      <tr><th scope="row">All commands</th><td data-by="Controllers" data-bind="secondary.hold/commands">Hold Y</td><td data-by="Hands">Commands, below the graph</td></tr>
+    </tbody>
+  </table>
+  <p><b>With a mouse, in the browser:</b> click to select, double-click to load neighbors, drag empty space to turn, use the wheel to zoom, and right-click for the menu.</p>
+</section>
+
+<section id="know">
+  <h2>Good to know</h2>
+  <div class="three">
+    <div class="card"><h3>It only reads</h3><p>Nothing you do in 3D or VR changes the database. Through the launcher, the headset reads the graph and sees the address and name of the database, but no password. It cannot change your connections or settings, and your own saved queries are not listed there. Views you save in VR stay in the headset's browser.</p></div>
+    <div class="card"><h3>Comfort</h3><p>Clear the space around you, because VR hides the room. Take the headset off if you feel unwell. If moving graphs bother you, open the menu, then Settings, and turn on Reduce motion. The emulator cannot show you how comfortable it is.</p></div>
+    <div class="card"><h3>Stopping</h3><p>In VR, press Exit VR below the graph. For the headset and the emulator, press Ctrl+C in the terminal where the launcher runs. That stops everything the launcher started. The Neo4j database keeps running.</p></div>
+  </div>
+</section>
+
+<section id="trouble">
+  <h2>If it does not work</h2>
+  <p>Find what you see.</p>
+  <h3 class="group">In the terminal</h3>
+  <div class="trouble card">
+    <details id="fix-neo4j"><summary><q data-from="quest">Neo4j does not answer yet.</q></summary><div><p>Once or twice is normal while the database starts. If it keeps coming, the launcher has no password, or a wrong address or password. For the sample database, stop the launcher with Ctrl+C, run this in the linkurio-less folder, and start it again:</p><div class="cmd"><code>[ -e .env ] || (umask 077; echo 'NEO4J_PASSWORD=tinkerlab-test' &gt; .env)</code></div><p>If you already had a file <code>.env</code>, this changes nothing. Check <code>NEO4J_URI</code>, <code>NEO4J_USER</code> and <code>NEO4J_PASSWORD</code> in it.</p></div></details>
+    <details><summary><q data-from="quest">Docker is not running.</q>, <q data-from="quest">Docker was not found.</q> or <q data-from="quest">Docker did not answer in time.</q></summary><div><p>The sample database runs in Docker. Start Docker Desktop, or install it if you do not have it. The launcher tries again by itself. If you use a Neo4j without Docker, start that one.</p></div></details>
+    <details><summary><q data-from="quest">The explorer keeps stopping.</q></summary><div><p>The message names a log file. Its last lines say why. For the headset it is <code>.run/quest/server.log</code>, and for the emulator <code>.run/quest-emulator/server.log</code>.</p></div></details>
+    <details><summary><q>command not found: brew</q></summary><div><p>Homebrew is not installed. Follow <a href="https://brew.sh/" target="_blank" rel="noopener">brew.sh</a>, open a new terminal window, and try again.</p></div></details>
+    <details><summary><q data-from="quest">adb is missing.</q></summary><div><p>Install it, then start the launcher again.</p><div class="cmd"><code>brew install --cask android-platform-tools</code></div></div></details>
+    <details id="fix-absent"><summary><q data-from="quest">No headset on adb.</q></summary><div><p>Check that the headset is switched on. Try another cable first. Many USB cables only charge. Then check that Developer Mode is on in the phone app, and restart the headset.</p></div></details>
+    <details id="fix-question"><summary><q data-from="quest">Put the headset on and choose</q>… but there is no question in the headset</summary><div><p>Dismiss the Quest Link question, which can cover it. If nothing is there, unplug the cable and plug it in again while you wear the headset. If that fails, restart the headset.</p></div></details>
+    <details><summary><q data-from="quest">The headset is offline.</q></summary><div><p>Unplug the cable and plug it in again.</p></div></details>
+    <details><summary><q data-from="quest">This Neo4j does not hold the sample data</q></summary><div><p>The launcher shows only the sample graph unless you say otherwise. To open your own database, read-only:</p><div class="cmd"><code>.venv/bin/python tools/quest.py --any-data</code></div><p>Add <code>--emulate</code> for the emulator. The first scene is made for the sample graph, so use the search to begin.</p></div></details>
+    <details><summary><q>No such file or directory</q>, about <code>.venv/bin/python</code>, or <q data-from="quest" data-has="There is no">There is no gx-neo4j container</q></summary><div><p>First check that the terminal is in the linkurio-less folder. If it is, the local setup has not run yet. It needs Docker, and it wipes and reloads its own <code>gx-neo4j</code> sample database. If it is set to use your own Neo4j, it needs no Docker and leaves your data alone.</p><div class="cmd"><code>python3 run_local.py</code></div></div></details>
+    <details><summary><q data-from="quest">More than one Android device is connected.</q></summary><div><p>Unplug the others, or name the headset. <code>adb devices</code> lists the serials.</p><div class="cmd"><code>.venv/bin/python tools/quest.py --serial SERIAL</code></div></div></details>
+    <details><summary><q data-from="quest">is already mapped by something else</q></summary><div><p>Another tool uses the same port on the headset. Remove its mapping, if you no longer need it.</p><div class="cmd"><code>adb reverse --remove tcp:8744</code></div></div></details>
+    <details><summary><q data-from="quest">tools/quest.py is already running.</q></summary><div><p>Use the terminal where it runs, or press Ctrl+C there first.</p></div></details>
+  </div>
+  <h3 class="group">In the headset</h3>
+  <div class="trouble card">
+    <details><summary>The page opens, but nothing offers to step inside</summary><div><p>Look at the address. VR needs <code>http://localhost:8744</code>, through the cable. An address on your network cannot start it.</p></div></details>
+    <details><summary><q data-from="main">Reconnecting to your Mac</q></summary><div><p>The Mac is asleep, its lid is closed, the cable is out, or the launcher stopped. Fix that and the page connects again by itself.</p></div></details>
+    <details><summary><q data-from="main">Neo4j is not answering</q></summary><div><p>Start the database again. The page retries by itself.</p></div></details>
+  </div>
+  <h3 class="group">In the phone app</h3>
+  <div class="trouble card">
+    <details id="fix-developer"><summary>Developer Mode is missing or does not turn on</summary><div><p>The Meta account needs to be verified, to belong to an organization, and to be of someone who is at least 18. Use the account that owns the headset. A headset with restrictions on it, such as a managed one from work, can refuse Developer Mode. Meta's <a href="https://developers.meta.com/vr/documentation/native/android/mobile-device-setup/" target="_blank" rel="noopener">device setup page</a> has the current rules.</p></div></details>
+  </div>
+</section>
+
+<section><a class="btn plain" href="/">Back to the 2D explorer</a></section>
+</main>
+<div id="live" role="status"></div>
+<script>
+const $ = s => document.querySelector(s), show = (id, on = true) => { $(id).hidden = !on; };
+// A link to a folded part opens it.
+const unfold = hash => { const el = hash.length > 1 && document.getElementById(hash.slice(1)); if (el && el.tagName === 'DETAILS') el.open = true; };
+unfold(location.hash); addEventListener('hashchange', () => unfold(location.hash)); document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a) unfold(a.hash); });
+
+for (const box of document.querySelectorAll('.cmd')) {
+  const code = box.querySelector('code'), b = document.createElement('button'); b.type = 'button'; b.textContent = 'Copy'; b.setAttribute('aria-label', 'Copy: ' + code.textContent); box.append(b);
+  b.onclick = async () => {
+    let ok = true;
+    try { await navigator.clipboard.writeText(code.textContent); } catch { // no clipboard on a plain network address
+      const s = getSelection(); s.selectAllChildren(code); ok = document.execCommand('copy');
+    }
+    b.textContent = ok ? 'Copied' : 'Selected'; $('#live').textContent = ok ? 'Copied' : 'Selected. Copy it with the keyboard.'; setTimeout(() => { b.textContent = 'Copy'; $('#live').textContent = ''; }, 2000);
+  };
+}
+
+// A browser that can start VR sees that first. This asks; it starts nothing.
+(async () => {
+  const quest = /OculusBrowser/.test(navigator.userAgent); show('#emulator', !quest);
+  // On a headset, localhost is the cable. With ?quest=1 the page tells the launcher that it is open, so it is not opened twice.
+  if (quest && location.hostname === 'localhost') for (const a of document.querySelectorAll('a[href="/vr-next.html"]')) a.setAttribute('href', '/vr-next.html?quest=1');
+  let vr = false; try { vr = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch { /* not here */ }
+  show('#wrong', quest && !vr && !isSecureContext);
+  if (vr) show('#ready');
+  if (vr && quest) { show('#pick', false); show('#before', false); $('#setup h2').textContent = 'Set up another headset or computer'; }
+})();
+</script>
+</body>
+</html>

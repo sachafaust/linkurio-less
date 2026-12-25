@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -21,6 +22,7 @@ import time
 import traceback
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -128,6 +130,8 @@ def node_pos(pg, node_id):
 
 
 def run_all(pg, url):
+    requested = []
+    pg.on("request", lambda r: requested.append(r.url))
     pg.goto(url)
     # wait for the app to finish booting. (window.cy alone is not enough: before boot it is the <div id="cy">
     # element via named access, so a slow first schema load let the checks start too early.)
@@ -142,6 +146,115 @@ def run_all(pg, url):
         shot(pg, "01-landing")
         return f"{st['server']} {st['nodes']} nodes / {st['edges']} edges, landing shown, '{txt}'"
     check("connect to Neo4j and show the landing screen", t_connect)
+
+    def t_vr_entry():
+        # VR is optional. The 2D page only links to the guide, in a new tab, and loads nothing of it.
+        vr = re.compile(r"/vr[-./]|/vr$|three\.|/emulator/")
+        link = pg.locator(".land-connect a", has_text="View in VR")
+        assert link.get_attribute("href") == "/vr-guide.html" and link.get_attribute("target") == "_blank", "landing link"
+        assert pg.locator(".land-grid .land-act").count() == 4, "VR must not be a main tile"
+        early = [u for u in requested if vr.search(urlsplit(u).path)]
+        with pg.context.expect_page() as tab:
+            link.click()
+        opened = [tab.value]
+        pg.click("[data-act=main-menu]")
+        with pg.context.expect_page() as tab:
+            pg.click("#menus .mi:has-text('View in VR')")
+        opened.append(tab.value)
+        pg.keyboard.press("Control+k"); pg.fill("#cmdk-input", "view in vr"); pg.wait_for_selector(".cmdk-item.active:has-text('View in VR')")
+        with pg.context.expect_page() as tab:
+            pg.keyboard.press("Enter")
+        opened.append(tab.value)
+        for tab in opened:
+            tab.wait_for_load_state()
+            assert urlsplit(tab.url).path == "/vr-guide.html" and tab.title().startswith("3D and VR"), tab.url
+            assert tab.evaluate("opener") is None
+            tab.close()
+        late = [u for u in requested if vr.search(urlsplit(u).path)]
+        assert pg.is_visible("#landing") and "/api/status" in " ".join(requested), "the 2D page stays as it was"
+        assert not early and not late, (early, late)
+        return f"landing link, menu and palette open the guide; none of the {len(requested)} requests of the 2D page was for VR"
+    check("VR is optional: three ways to the guide, and the 2D page loads nothing of it", t_vr_entry)
+
+    def t_vr_guide():
+        ctx = pg.context.browser.new_context(viewport={"width": 390, "height": 844}); g = ctx.new_page()
+        bad = []; g.on("pageerror", lambda e: bad.append(str(e))); g.goto(url + "vr-guide.html")
+        # Links: pages of this server answer, anchors exist, and only Meta's developer site and Homebrew are outside.
+        for href in set(g.eval_on_selector_all("a[href]", "a => a.map(x => x.getAttribute('href'))")):
+            if href.startswith("#"):
+                assert g.locator(href).count() == 1, href
+            elif href.startswith("/"):
+                assert urllib.request.urlopen(url + href[1:], timeout=10).status == 200, href
+            else:
+                assert href.startswith("https://developers.meta.com/vr/") or href == "https://brew.sh/", href
+        assert g.locator("a[href='/']").count() >= 1 and g.locator("a[href='/vr-next.html']:visible").count() == 1
+        # Commands: every option is one that the launcher has.
+        text = subprocess.run([sys.executable, str(ROOT / "tools" / "quest.py"), "--help"], capture_output=True, text=True, check=True).stdout
+        known = set(re.findall(r"--[a-z-]+", text.split("options:", 1)[1]))
+        cmds = g.eval_on_selector_all(".cmd code", "a => a.map(x => x.textContent)")
+        ours = [c for c in cmds if "quest.py" in c]
+        used = {o for c in ours for o in re.findall(r"--[a-z-]+", c)}
+        assert ".venv/bin/python tools/quest.py" in ours and ".venv/bin/python tools/quest.py --emulate" in ours and used <= known, (ours, known)
+        assert g.locator(".cmd button").count() == len(cmds)
+        # The headset opens the page that the guide describes.
+        launcher = (ROOT / "tools" / "quest.py").read_text()
+        assert 'PAGE = "/vr-next.html?quest=1"' in launcher, "tools/quest.py opens another page than the guide describes"
+        # The command that saves the sample password writes what run_local.py sets, and leaves an existing .env alone.
+        password = re.search(r'^PASSWORD = "([^"]+)"', (ROOT / "run_local.py").read_text(), re.M).group(1)
+        save = {c for c in cmds if ".env" in c}
+        assert len(save) == 1, save
+        with tempfile.TemporaryDirectory() as folder:
+            env = Path(folder) / ".env"
+            subprocess.run(["sh", "-c", *save], cwd=folder, check=True)
+            assert env.read_text() == f"NEO4J_PASSWORD={password}\n" and env.stat().st_mode & 0o077 == 0
+            env.write_text("NEO4J_URI=mine\n"); subprocess.run(["sh", "-c", *save], cwd=folder, check=True)
+            assert env.read_text() == "NEO4J_URI=mine\n"
+        # Folded parts open when a link leads to them.
+        assert not g.is_visible("#setup .steps")
+        g.click("#pick a.btn[href='#setup']"); assert g.is_visible("#setup .steps")
+        g.click("a[href='#fix-absent']"); assert g.is_visible("#fix-absent > div")
+        # Quoted messages: the ones that the launcher and the page really show.
+        source = {"quest": launcher.replace('\\"', '"').replace("{CONTAINER}", "gx-neo4j").replace("Page: {view}", "Page: in VR"),
+                  "main": (ROOT / "static" / "vr" / "main.js").read_text()}
+        quotes = g.eval_on_selector_all("q[data-from]", "a => a.map(x => [x.dataset.from, x.textContent])")
+        wrong = [q for q in quotes if q[1] not in source[q[0]]]
+        assert quotes and not wrong, wrong
+        # Controls: each cell names a row of the table that the VR page dispatches from.
+        lost = g.evaluate("""async () => { const { BINDINGS } = await import('/vr/input.js'), out = [];
+            for (const td of document.querySelectorAll('td[data-bind]')) { const kind = td.dataset.by === 'Hands' ? 'hand' : 'controller';
+              for (const b of td.dataset.bind.split(' ')) { const [on, act] = b.split('/'); if (!BINDINGS.some(r => r.on === on && r.act === act && (!r.kind || r.kind === kind))) out.push(kind + ' ' + b); } }
+            return out; }""")
+        assert not lost, lost
+        shape = g.evaluate("""() => ({ wide: document.documentElement.scrollWidth - innerWidth, h1: document.querySelectorAll('h1').length,
+            small: [...document.querySelectorAll('.btn, .cmd button')].filter(b => b.offsetParent && b.offsetHeight < 44).length })""")
+        assert shape == {"wide": 0, "h1": 1, "small": 0}, shape
+        for name in ("light", "dark"):
+            g.evaluate("t => localStorage.setItem('gx:theme', t)", name); g.reload()
+            assert g.evaluate("document.documentElement.classList.contains('dark')") == (name == "dark"), name
+            shot(g, f"27-vr-guide-{name}")
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=url.rstrip("/"))
+        g.locator(".cmd button").first.click(); g.wait_for_selector(".cmd button:text-is('Copied')")
+        assert g.evaluate("navigator.clipboard.readText()") == cmds[0]
+        # A desktop browser that can start VR sees Enter VR first and keeps the other choices.
+        vr_ready = ("window.__asked = 0; Object.defineProperty(Navigator.prototype, 'xr', { configurable: true, value: { isSessionSupported: async () => true, requestSession: async () => { window.__asked++; } } })")
+        xr = ctx.new_page(); xr.add_init_script(vr_ready); xr.goto(url + "vr-guide.html"); xr.wait_for_selector("#enter")
+        assert xr.locator("main .btn:visible").first.text_content() == "Enter VR" and xr.is_visible("#emulator") and not xr.is_visible("#setup .steps")
+        assert xr.get_attribute("#enter", "href") == "/vr-next.html" and xr.evaluate("__asked") == 0
+        ctx.close()
+        # A headset on the cable: Enter VR, with the mark that makes the page report to the launcher. No emulator.
+        ctx = pg.context.browser.new_context(viewport={"width": 1200, "height": 900}, user_agent="Mozilla/5.0 (X11; Linux x86_64; Quest 2) OculusBrowser/40.0 Chrome/138.0 Safari/537.36")
+        xr = ctx.new_page(); xr.on("pageerror", lambda e: bad.append(str(e))); xr.add_init_script(vr_ready)
+        xr.goto(url.replace("127.0.0.1", "localhost") + "vr-guide.html"); xr.wait_for_selector("#enter")
+        assert xr.get_attribute("#enter", "href") == "/vr-next.html?quest=1" and not xr.is_visible("#pick") and not xr.is_visible("#wrong") and xr.evaluate("__asked") == 0
+        shot(xr, "28-vr-guide-headset")
+        # A headset on a plain network address: it is sent to the cable, and the emulator is not offered.
+        lan = ctx.new_page(); lan.add_init_script("Object.defineProperty(window, 'isSecureContext', { value: false })")
+        lan.goto(url + "vr-guide.html"); lan.wait_for_selector("#wrong")
+        assert not lan.is_visible("#ready") and not lan.is_visible("#emulator") and lan.is_visible("a[href='/vr-next.html']:text('Explore in 3D')")
+        ctx.close()
+        assert not bad, bad
+        return f"{len(cmds)} commands, {len(quotes)} quoted messages and the control table match the code; Enter VR comes first in a VR browser"
+    check("VR guide: links, commands, messages and controls are real", t_vr_guide)
 
     def t_search():
         pg.click("#search-input"); pg.fill("#search-input", FIXTURE_SEARCH)

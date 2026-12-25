@@ -252,7 +252,7 @@ def with_2d(b, url):
         mirror(pg, two)
         press(pg, "top", "menu")
         r = rows(pg)
-        same_list([x for x in r if x["id"] != "theme"], [x for x in two.evaluate("flat2d(mainMenuItems())") if x[0] not in ("Light theme", "Dark theme")], "main")
+        same_list([x for x in r if x["id"] != "theme"], [x for x in two.evaluate("flat2d(mainMenuItems())") if x[0] not in ("Light theme", "Dark theme", "View in VR")], "main")
         expect(next(x["label"] for x in r if x["id"] == "theme") == "Light theme", "the theme row")
         shot(pg, "P-38-menu")
         return f"{len(r)} rows, {sum(x['vr'] for x in r)} of them only here"
@@ -270,7 +270,7 @@ def with_2d(b, url):
     case("P-39 every badge equals hiddenCount() of the 2D page", badges, pg)
 
     def palette():
-        want = two.evaluate("commandList().map(c => c.label)")
+        want = two.evaluate("commandList().map(c => c.label).filter(l => l !== 'View in VR')")
         got = js(pg, "__vr.model().commands.map(c => [c.label, !!c.vr, c.type || ''])")
         mine = [x[0] for x in got if not x[1] and x[2] not in ("sep", "header")]
         expect(mine[:len(want)] == want, ([(a, c) for a, c in zip(mine, want) if a != c][:4], len(mine), len(want)))
