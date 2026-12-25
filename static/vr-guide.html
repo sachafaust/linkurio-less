@@ -232,10 +232,10 @@ theme(); addEventListener('storage', theme);
   <table class="card">
     <thead><tr><th scope="col">To</th><th scope="col">Controllers</th><th scope="col">Bare hands</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Select</th><td data-by="Controllers" data-bind="tap/tap">Point and pull the trigger</td><td data-by="Hands" data-bind="tap/tap">Point and pinch</td></tr>
+      <tr><th scope="row">Select</th><td data-by="Controllers" data-bind="tap/tap">Point and pull the trigger. With the right one, the menu of a node opens beside it</td><td data-by="Hands" data-bind="tap/tap">Point and pinch</td></tr>
       <tr><th scope="row">Load neighbors</th><td data-by="Controllers" data-bind="double/tap">Double tap the trigger on a node</td><td data-by="Hands" data-bind="double/tap">Double pinch a node</td></tr>
       <tr><th scope="row">Choose which ones</th><td data-by="Controllers" data-bind="drag/badge">Hold the trigger on a node's number and pull it out</td><td data-by="Hands" data-bind="drag/badge">Pinch a node's number and pull it out</td></tr>
-      <tr><th scope="row">Open the menu</th><td data-by="Controllers" data-bind="primary.tap/menu">A</td><td data-by="Hands" data-bind="hold/menu">Pinch a node and hold still</td></tr>
+      <tr><th scope="row">Open the menu</th><td data-by="Controllers" data-bind="primary.tap/menu">A, on a node, a relationship, or empty space</td><td data-by="Hands" data-bind="hold/menu">Pinch a node and hold still</td></tr>
       <tr><th scope="row">Select several</th><td data-by="Controllers" data-bind="primary.held/add">Hold A and tap the trigger on each</td><td data-by="Hands" data-bind="other/add">Hold a pinch on empty space with the other hand, then pinch each node</td></tr>
       <tr><th scope="row">Move a node</th><td data-by="Controllers" data-bind="drag/node">Drag it with the trigger</td><td data-by="Hands" data-bind="drag/node">Pinch it and move</td></tr>
       <tr><th scope="row">Turn the graph</th><td data-by="Controllers" data-bind="drag/turn stick.x/turn">Drag empty space, or push the right stick sideways</td><td data-by="Hands" data-bind="drag/turn">Pinch empty space and move sideways</td></tr>
@@ -246,7 +246,8 @@ theme(); addEventListener('storage', theme);
       <tr><th scope="row">All commands</th><td data-by="Controllers" data-bind="secondary.hold/commands">Hold Y</td><td data-by="Hands">Commands, below the graph</td></tr>
     </tbody>
   </table>
-  <p><b>With a mouse, in the browser:</b> click to select, double-click to load neighbors, drag empty space to turn, use the wheel to zoom, and right-click for the menu.</p>
+  <p><strong>Hands or controllers, not both at once.</strong> A Quest 2 follows one or the other. Put both controllers down to use your hands, and pick one up to go back. Hand tracking must be on in the headset's settings.</p>
+    <p><b>With a mouse, in the browser:</b> click to select, double-click to load neighbors, drag empty space to turn, use the wheel to zoom, and right-click for the menu.</p>
 </section>
 
 <section id="know">

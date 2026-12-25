@@ -890,6 +890,12 @@ def look(b, url):
             m = pg.evaluate(SIZES)
             tap_node(pg, free_node(pg))
             settle(pg)
+            expect(pg.evaluate("__vr.ui.menuOpen()?.kind") == "node", "no menu")
+            p0 = pg.evaluate("() => __vr.space.pose.pos.toArray()")
+            pg.wait_for_timeout(600)
+            expect(pg.evaluate("() => __vr.space.pose.pos.toArray()") == p0, "the graph left its menu behind")
+            run(pg, "close")  # the menu of the node; the graph waits for it
+            settle(pg)
             k = pg.evaluate(SIZES)
             expect(k["node"] > m["node"] * 0.78, (m, k))
             expect(pg.evaluate("() => { const f = __vr.ui.free(), T = __vr.ui.group.parent; return f.left > -30 && __vr.S.G.nodes.every((n, i) => { const w = T.worldToLocal(__vr.world(i)); return Math.atan2(w.x, -w.z) * 57.3 > f.left; }); }"), "nodes behind the panel")

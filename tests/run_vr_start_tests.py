@@ -1,6 +1,6 @@
 """What a newcomer meets first on the headset page: the opening graph, the eight steps, the first presses, and a route in view.
 
-    .venv/bin/python tests/run_vr_start_tests.py [group ...]        groups: opening, lessons, lessons_hand, presses, routes, room
+    .venv/bin/python tests/run_vr_start_tests.py [group ...]        groups: opening, lessons, lessons_hand, presses, trigger, routes, room
 
 Emulated Quest 2 (IWER) in headless Chromium, on a server of its own and the fixture snapshot. See run_vr2_tests.py.
 """
@@ -539,6 +539,129 @@ def room(b, url):
     pg.context.close()
 
 
-T.GROUPS = (opening, lessons, lessons_hand, presses, routes, room)
+def trigger(b, url):
+    """The main trigger on a node opens its menu beside it, with Expand open, as a right click and Expand do on the 2D page."""
+    pg = new_page(b, url + "?scene=aws")
+    ready(pg)
+    enter(pg)
+    is_open = lambda: js(pg, "__vr.ui.menuOpen()")  # noqa: E731
+    more = "n.kind === 'node' && __vr.S.G.badge[i] > 0"
+
+    def beside():
+        for k, i in enumerate(free_nodes(pg, 4)):
+            tap_node(pg, i)
+            m = is_open()
+            expect(m and m["kind"] == "node" and m["path"] == ["expand"], m)
+            expect(sel(pg)["nodes"] == [nid(pg, i)], sel(pg))
+            pg.wait_for_function("!!__vr.buttonAt('menu1', 'all')")
+            under = js(pg, "() => __vr.hovers().map(h => h.key)")
+            expect(not any(u.startswith("panel/menu") for u in under), ("a menu stands under the ray", under))
+            if k == 0:
+                shot(pg, "trigger-menu")
+            run(pg, "close")
+            expect(not is_open(), "B leaves the menu open")
+            js(pg, "__vr.setSel(null)")
+            settle(pg)
+        return "4 nodes, Expand open, nothing under the ray"
+    check("the main trigger opens the menu of a node with Expand showing", beside, pg)
+
+    def branch():
+        i = free_node(pg, more)
+        tap_node(pg, i)
+        pg.wait_for_function("(p => [...p.list.zones, ...(p.window?.used ? p.window.list.zones : [])])(__vr.ui.panel('menu1')).some(z => z.id?.startsWith('cat/') && !z.off)")
+        n, c = nodes(pg), js(pg, "(p => [...p.list.zones, ...(p.window?.used ? p.window.list.zones : [])])(__vr.ui.panel('menu1')).find(z => z.id?.startsWith('cat/') && !z.off).id")
+        press(pg, "menu1", c)
+        pg.wait_for_function("n => __vr.S.nodes.length > n", arg=n, timeout=15000)
+        expect(not is_open(), "the menu stays after a choice")
+        settle(pg)
+        got = nodes(pg) - n
+        run(pg, "undo")
+        settle(pg)
+        return f"{c}: {got} more nodes"
+    check("one press in it loads one kind of neighbor", branch, pg)
+
+    def double():
+        i = free_node(pg, more)
+        n = nodes(pg)
+        aim_node(pg, i)
+        pull(pg)
+        pull(pg)
+        pg.wait_for_function("n => __vr.S.nodes.length > n", arg=n, timeout=15000)
+        expect(not is_open(), "the menu stays after a double tap")
+        settle(pg)
+        run(pg, "undo")
+        settle(pg)
+        return "still expands"
+    check("a double tap still expands", double, pg)
+
+    def light():
+        js(pg, "__vr.setSel(null)")
+        settle(pg)
+        a = free_node(pg)
+        tap_node(pg, a)
+        pg.wait_for_timeout(800)
+        c = next(x for x in free_nodes(pg, 6) if x != a)
+        tap_node(pg, c)
+        expect(sel(pg)["nodes"] == [nid(pg, c)] and is_open(), "one tap does not move on to another node")
+        pg.wait_for_timeout(800)
+        tap_node(pg, c)
+        expect(not is_open() and sel(pg)["nodes"] == [nid(pg, c)], "a second tap does not put the menu away")
+        pg.wait_for_timeout(800)
+        tap_node(pg, c)
+        expect(is_open(), "a third tap does not bring it back")
+        aim(pg, empty_spot(pg))
+        pg.wait_for_timeout(250)
+        pull(pg)
+        expect(not is_open() and not sel(pg)["nodes"], "one press on empty space does not clear")
+        tap_node(pg, a)
+        pg.wait_for_timeout(300)
+        press(pg, "tools", "tool/lasso") if js(pg, "!!__vr.buttonAt('tools', 'tool/lasso')") else press(pg, "strip", js(pg, "__vr.ui.panel('strip').list.zones.find(z => /lasso/.test(z.id) && !/edge/.test(z.id)).id"))
+        expect(js(pg, "__vr.S.mode.tool") == "lasso" and not is_open(), "a button needs two presses")
+        js(pg, "() => { __vr.run({ cmd: 'tool:point' }); }")
+        js(pg, "__vr.setSel(null)")
+        settle(pg)
+        return "other node, same node, empty space, a button: one press each"
+    check("the menu never costs an extra press", light, pg)
+
+    def left():
+        run(pg, "close")
+        js(pg, "__vr.setSel(null)")
+        settle(pg)
+        i = free_nodes(pg, 1, side="left")[0]
+        tap_node(pg, i, "left")
+        expect(sel(pg)["nodes"] == [nid(pg, i)] and not is_open(), "the other trigger opened a menu")
+        return "selects, no menu"
+    check("the other trigger only selects", left, pg)
+
+    def follows():
+        a, c = free_nodes(pg, 2)
+        tap_node(pg, a)
+        expect(is_open(), "no menu")
+        run(pg, "select.only", nodes=[nid(pg, c)])
+        pg.wait_for_timeout(200)
+        expect(not is_open(), "the menu of the last node stays when the selection moves on")
+        js(pg, "__vr.setSel(null)")
+        settle(pg)
+        return "gone when another node is selected"
+    check("the menu goes with its selection", follows, pg)
+
+    def resting():
+        hidden = "() => [...__vr.S.G.hidden].filter(Boolean).length + ':' + JSON.stringify(__vr.S.mode.filters ?? null) + ':' + __vr.S.nodes.length"
+        was = js(pg, hidden)
+        spot = js(pg, "() => { const p = __vr.ui.panel('legend') || __vr.ui.panel('status'), v = p.mesh.getWorldPosition(p.mesh.position.clone()); return [v.x, v.y, v.z]; }")
+        aim(pg, spot)
+        pg.wait_for_timeout(900)
+        open_ = js(pg, "() => __vr.ui.panels.filter(p => p.visible).map(p => p.name)")
+        n = len(js(pg, "() => __vr.ran || []"))
+        pull(pg)
+        ran = js(pg, "n => (__vr.ran || []).slice(n).map(r => r.cmd || r)", n)
+        expect(not any("filter" in str(r) for r in ran) and js(pg, hidden) == was, (ran, open_))
+        return f"nothing filtered; {ran}"
+    check("a press on a chip that has just unfolded filters nothing", resting, pg)
+    expect(not pg.errors, pg.errors)
+    pg.context.close()
+
+
+T.GROUPS = (opening, lessons, lessons_hand, presses, trigger, routes, room)
 if __name__ == "__main__":
     sys.exit(T.main())

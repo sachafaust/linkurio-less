@@ -887,6 +887,8 @@ def acting(pg, hand):
         me = reach[0]
         tap_node(pg, index(pg, me[0]))  # the selection panel opens, and the graph makes room for it before the measuring
         settle(pg)
+        run(pg, "close")  # the menu that came with the tap: the graph waits for it
+        settle(pg)
         pg.wait_for_timeout(500)
         old, view = spots(pg), place(pg)
         double(pg, index(pg, me[0]))

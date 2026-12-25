@@ -178,7 +178,7 @@ export function createLabels({ scene, input, theme = 'dark', tune = {} }) {
 const hands = kind => kind === 'hand', other = hand => hand === 'left' ? 'right' : 'left';
 // `control` is the label that lights up. The words are for the source that is live: c = { kind, main, tap, key }.
 const STEPS = [
-  { id: 'select', title: 'Select a node', control: c => hands(c.kind) ? 'pinch' : 'trigger', text: c => `Point at a node. ${c.tap} it.` },
+  { id: 'select', title: 'Select a node', control: c => hands(c.kind) ? 'pinch' : 'trigger', text: c => `Point at a node. ${c.tap} it.${c.kind === 'controller' ? ' Its menu opens beside it.' : ''}` },
   { id: 'turn', title: 'Turn the graph', control: c => hands(c.kind) ? 'pinch' : 'trigger', text: c => hands(c.kind) ? 'Pinch empty space, move your hand sideways, then let go.' : 'Pull the trigger on empty space, move your hand sideways, then let go.' },
   { id: 'expand', title: 'Load its neighbors', control: c => hands(c.kind) ? 'doublePinch' : 'trigger', text: c => `${hands(c.kind) ? 'Double pinch' : 'Double tap'} a node that has a number. The number says how many neighbors are hidden.` },
   { id: 'badge', title: 'Choose what to load', control: c => hands(c.kind) ? 'pinch' : 'trigger', text: c => `Point at a node with a number. ${hands(c.kind) ? 'Pinch' : 'Hold the trigger on'} the number, pull it out, and let go on one category.` },

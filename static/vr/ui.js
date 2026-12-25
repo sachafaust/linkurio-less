@@ -228,9 +228,9 @@ export function createUi(opts) {
   function line() { for (const p of list) if (p.visible && p.pw && p.where && moves(p)) { const s = p.spot(), w = p.where; if (Math.abs(s.az - w.az) + Math.abs(s.el - w.el) + Math.abs(s.fit - w.fit) > 0.01) p.stand(); } }
   // ----- folded panels: small until a ray rests on them. Panels with the same fold name open together -----
   const folds = new Map(), under = new Map(); // fold name -> { open, since, until }, source -> panel
-  const foldOf = name => { let f = folds.get(name); if (!f) folds.set(name, f = { open: false, since: 0, opened: 0, until: 0 }); return f; };
+  const foldOf = name => { let f = folds.get(name); if (!f) folds.set(name, f = { open: false, since: 0, opened: 0, until: 0, met: new Map() }); return f; };
   ui.unfolded = name => foldOf(name).open;
-  function unfold(name, ms = 0) { const f = foldOf(name), now = performance.now(); f.until = Math.max(f.until, now + (ms || STAYS)); if (!f.open) { f.open = true; f.opened = ms ? 0 : now; sync(); } }
+  function unfold(name, ms = 0) { const f = foldOf(name), now = performance.now(); f.until = Math.max(f.until, now + (ms || STAYS)); if (!f.open) { f.open = true; f.opened = ms ? 0 : now; f.met.clear(); sync(); } }
   function breathe(now) {
     const on = new Set(); for (const p of under.values()) if (p.visible && p.def.fold) on.add(p.def.fold);
     for (const n of on) { const f = foldOf(n); f.since ||= now; if (f.open) f.until = Math.max(f.until, now + STAYS); else if (now - f.since >= POINTED) unfold(n); }
@@ -304,15 +304,15 @@ export function createUi(opts) {
    */
   const menuEl = (el, h) => clamp(el, MENU_EL[0] + h / 2, Math.max(MENU_EL[0] + h / 2, MENU_EL[1] - h / 2));
   const WAIT = () => [{ id: 'wait', type: 'item', label: 'Counting…', disabled: true, reason: 'Still counting' }];
-  function openMenu({ items, load = null, title = null, at = null, ray = null, filter = false, width = 0, kind = null, from = null }) { // load: rows that come later, through setSub([], rows)
-    hideTip(); closeMenu(true); if (load) { items = WAIT(); width ||= 20; } const p = panelOf(0), e = { items, load, title, filter, kind, from, path: [], sub: null, key: 'menu' + ++waitId, width: 0, panel: p }; e.width = width || room(e); menus = [e]; reset(p, {}); const h = tall(e), s = at ? sphere(at) : { az: 0, el: 0, dist: 1 }; const k = ui.stage === 'screen' ? [0.86, 0.83, 0.82] : ui.stage === 'eyes' ? [0.85, 0.88, 0.85] : [1, 1, 1];
+  function openMenu({ items, load = null, title = null, at = null, ray = null, filter = false, width = 0, kind = null, from = null, sub = null, loose = false }) { // sub: the row whose submenu opens with it. loose: a press elsewhere closes it and still counts. load: rows that come later, through setSub([], rows)
+    hideTip(); closeMenu(true); if (load) { items = WAIT(); width ||= 20; } const p = panelOf(0), e = { items, load, title, filter, kind, from, loose, path: [], sub: null, key: 'menu' + ++waitId, width: 0, panel: p }; e.width = width || room(e); menus = [e]; reset(p, {}); const h = tall(e), s = at ? sphere(at) : { az: 0, el: 0, dist: 1 }; const k = ui.stage === 'screen' ? [0.86, 0.83, 0.82] : ui.stage === 'eyes' ? [0.85, 0.88, 0.85] : [1, 1, 1];
     let a0 = s.az, a1 = s.az; if (ray) { toGroup(ray); const D = clamp(s.dist - 0.08, 0.6, 0.92), b = o1.dot(d1), q = b * b - o1.lengthSq() + D * D; if (q > 0) { o1.addScaledVector(d1, Math.sqrt(q) - b); const az = Math.atan2(o1.x, -o1.z) / DEG; if (Math.abs(az - s.az) < 25) { a0 = Math.min(a0, az); a1 = Math.max(a1, az); } } } // where the ray passes the menu: the hand is not at the eye, and no row may open under it
-    const left = a1 / k[0] + 3 + e.width > 38 ? -1 : 1; p.at0 = { az: clamp((left > 0 ? a1 : a0) / k[0] + left * (3 + e.width / 2), -38 + e.width / 2, 38 - e.width / 2), el: menuEl(s.el / k[1] - h / 2 + 2, h) }; p.base.dist = p.R = clamp(s.dist - 0.08, 0.6, 0.92); p.m = p.R * DEG / U; p.dist0 = null; p.shape = null; sync(); if (load) opts.sub?.(load, []);
+    const beside = sub && items.find(q => q.id === sub && q.sub && !q.disabled), left = beside ? (a1 / k[0] + 3 + e.width + 20 > 50 ? -1 : 1) : a1 / k[0] + 3 + e.width > 38 ? -1 : 1; p.at0 = { az: clamp((left > 0 ? a1 : a0) / k[0] + left * (3 + e.width / 2), -38 + e.width / 2, 38 - e.width / 2), el: menuEl(s.el / k[1] - h / 2 + 2, h) }; p.base.dist = p.R = clamp(s.dist - 0.08, 0.6, 0.92); p.m = p.R * DEG / U; p.dist0 = null; p.shape = null; sync(); if (load) opts.sub?.(load, []); if (beside) openSub(0, beside, left);
   }
-  function openSub(i, it) {
+  function openSub(i, it, way = 0) { // way: the side to open on, away from the node; 0: right if there is room
     const e = menus[i]; if (!e) return; const again = e.sub === it.id; cut(i + 1); if (again) { e.sub = null; sync(); return; } e.sub = it.id;
     const path = [...e.path, it.id], load = !Array.isArray(it.sub), items = load ? WAIT() : it.sub, p = panelOf(i + 1), s = { items, title: null, filter: false, path, sub: null, key: 'menu' + ++waitId, width: Math.max(wide(items), load ? 20 : 0), panel: p, load }; menus.push(s); reset(p, {});
-    const a = e.panel.at0, off = (e.width + s.width) / 2 + 0.4, right = a.az + off + s.width / 2 <= 40, h = tall(s), row = e.panel.boxOf(e.panel.zone(it.id) || { x: 0, y: 0, w: 0, h: 0 }), y = row ? a.el + (e.panel.ph / 2 - row[1]) / U : a.el;
+    const a = e.panel.at0, off = (e.width + s.width) / 2 + 0.4, right = way ? way > 0 : a.az + off + s.width / 2 <= 40, h = tall(s), row = e.panel.boxOf(e.panel.zone(it.id) || { x: 0, y: 0, w: 0, h: 0 }), y = row ? a.el + (e.panel.ph / 2 - row[1]) / U : a.el;
     p.at0 = { az: right ? a.az + off : a.az - off, el: menuEl(y - h / 2 + 0.6, h) }; p.base.dist = p.R = Math.max(0.5, e.panel.R - 0.02); p.m = p.R * DEG / U; p.dist0 = null; p.shape = null; sync(); if (load) opts.sub?.(it.sub, path);
   }
   /** The rows of a loaded submenu. A late answer for a closed one is dropped. */
@@ -383,8 +383,9 @@ export function createUi(opts) {
   }
   function shut(p) { if (p.slot === 'menu') { closeMenu(); return; } if (p.slot === 'dialog') { leave(dialogs.find(d => d.panel === p)); return; } const c = p.def.closeWith; if (c) result(typeof c === 'function' ? c(ui.model) : c, p, {}); else if (p.slot === 'tool') opts.run?.({ cmd: 'panel', args: { name: p.name } }, { panel: p.name, control: 'close', src: null, kind: ui.kind, at: null }); else { close(p.name); opts.closed?.(p.name); } }
   function pressZone(p, z, e) {
-    if (menus.length && p.slot !== 'menu' && p.slot !== 'keyboard') { closeMenu(); return { did: 'closed' }; } // a press outside a menu only closes it
+    if (menus.length && p.slot !== 'menu' && p.slot !== 'keyboard') { const loose = menus[0].loose; closeMenu(); if (!loose) return { did: 'closed' }; } // a press outside a menu only closes it, unless the menu came with a selection
     if (p.def.fold && e.src != null && !z.live && performance.now() - foldOf(p.def.fold).opened < SETTLES) return { did: 'nothing' }; // it has just opened: what stands under the ray now was not there when the press began
+    if (p.def.fold && e.src != null && !z.live && foldOf(p.def.fold).met.get(e.src) === z.id) { foldOf(p.def.fold).met.set(e.src, null); return { did: 'nothing' }; } // it opened under a resting ray, so nobody chose this row; the next press counts
     if (z.off) { opts.cue?.('refused', e); p.shake = 0.22; if (typeof z.off === 'string') showTip(p, z, z.off); return { did: 'refused', refused: z.off }; }
     if (ui.typing && p.slot !== 'keyboard' && !(ui.typing.panel === p) && p.slot !== 'menu') blur(); if (!z.do) return { did: 'nothing' }; hideTip(); const at = e.at || place(p, z), ev = { count: 1, repeated: 0, x: 0.5, y: 0.5, ...e, at, control: z.id }, r = typeof z.do === 'function' ? z.do(ev) : z.do; opts.cue?.('press', e); result(r, p, ev); relay(p); return { did: 'pressed', panel: p.name, control: z.id };
   }
@@ -441,7 +442,7 @@ export function createUi(opts) {
   /** An intent of input.js whose hit is a panel. Gives { did, ... }, or null when it is not for the panels. */
   function handle(i) {
     ui.kind = i.kind === 'mouse' ? ui.kind : i.kind || ui.kind; const on = i.hit?.on === 'panel', p = on ? all.get(i.hit.panel) : null;
-    if (i.type === 'hover') { if (p) under.set(i.src, p); else under.delete(i.src); const z = p && i.hit.control ? i.hit.control : null; if (z) hovers.set(i.src, { panel: p, control: z, down: false }); else hovers.delete(i.src); if (tip.panel && !(p === tip.panel && z === tip.zone)) hideTip(); return on ? { did: 'hover' } : null; }
+    if (i.type === 'hover') { if (p) under.set(i.src, p); else under.delete(i.src); const z = p && i.hit.control ? i.hit.control : null; if (z) hovers.set(i.src, { panel: p, control: z, down: false }); else hovers.delete(i.src); if (p?.def.fold && ui.unfolded(p.def.fold)) { const f = foldOf(p.def.fold); if (!f.met.has(i.src)) f.met.set(i.src, f.opened ? z : null); else if (f.met.get(i.src) !== z) f.met.set(i.src, null); } if (tip.panel && !(p === tip.panel && z === tip.zone)) hideTip(); return on ? { did: 'hover' } : null; }
     if (!p) return null; const z = i.hit.control ? p.zone(i.hit.control) : null;
     if (i.type === 'press') { const h = hovers.get(i.src); if (h) h.down = true; return { did: 'press' }; }
     if (i.type === 'dwell') { if (z && (!menus.length || p.slot === 'menu')) showTip(p, z, (typeof z.off === 'string' && z.off) || z.tip, z.do?.cmd && !z.off ? opts.shortcut?.(z.do.cmd, ui.kind) : null); return { did: 'tip' }; }
@@ -503,7 +504,7 @@ export function createUi(opts) {
   const fresh = () => { all.get('keyboard').state = {}; repaint(); }; if (typeof document !== 'undefined' && document.fonts && !document.fonts.check('500 20px GXRoboto')) Promise.all([400, 500, 600].map(w => document.fonts.load(`${w} 20px GXRoboto`))).then(fresh, () => {}); // text drawn before the web font arrives would keep the wrong face
 
   return {
-    unfold, folded: name => { const f = all.get(name)?.def.fold; return !!f && !ui.unfolded(f); }, group, register, refresh, update, setTheme, arrange, open, close, toggle, isOpen: name => !!all.get(name)?.open || dialogs.some(d => d.name === name), ask, answer, dialog: () => dialog()?.name || null, leave, openMenu, setMenu, setSub, closeMenu, menuOpen: () => menus.length ? { kind: menus[0].kind, path: menus[menus.length - 1].path } : null,
+    unfold, folded: name => { const f = all.get(name)?.def.fold; return !!f && !ui.unfolded(f); }, group, register, refresh, update, setTheme, arrange, open, close, toggle, isOpen: name => !!all.get(name)?.open || dialogs.some(d => d.name === name), ask, answer, dialog: () => dialog()?.name || null, leave, openMenu, setMenu, setSub, closeMenu, menuLoose: () => !!menus[0]?.loose, menuOpen: () => menus.length ? { kind: menus[0].kind, path: menus[menus.length - 1].path } : null,
     toast, tip: () => (tip.mesh?.visible ? tip.text : null), hit, target, poke, handle, closeOne, key, fromKeyboard, focus: (name, id) => focus(all.get(name), id), blur, typing: () => ui.typing && { field: `${ui.typing.panel.name}/${ui.typing.id}` }, field: (name, id) => all.get(name)?.fields.get(id)?.value ?? null, setField: (name, id, v) => setField(all.get(name), id, v), panelsBack, free, edge, buttonWorld, reveal,
     get panels() { return list; }, panel: name => all.get(name) || null, get moved() { return ui.moved; }, stats: () => ({ panels: list.filter(p => p.mesh.visible).length, uploads: list.reduce((a, p) => a + p.uploads, 0), draws: list.reduce((a, p) => a + (p.mesh.visible ? 1 + (p.window?.mesh?.visible ? 1 : 0) + (p.window?.thumb?.visible ? 1 : 0) : 0), 0) + glows.filter(g => g.visible).length + (tip.mesh?.visible ? 1 : 0), pixels: list.reduce((a, p) => a + (p.surface ? p.pw * p.ph : 0) + (p.window?.surface ? p.window.w * p.window.H : 0), 0) }),
   };

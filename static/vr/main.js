@@ -97,7 +97,7 @@ function model() {
 }
 let uiOld = true; const touchUi = () => { uiOld = true; };
 function refreshUi() {
-  uiOld = false; ui.group.visible = !!style && live(); if (style) ui.refresh(model()); if (S.mode.menu && ui.menuOpen()) ui.setMenu(menu(S.mode.menu.kind, menuEnv(), S.mode.menu.target || undefined)); else S.mode.menu = null;
+  uiOld = false; ui.group.visible = !!style && live(); if (style) ui.refresh(model()); if (S.mode.menu && ui.menuOpen()) ui.setMenu(menuRows(S.mode.menu.kind, S.mode.menu.target, ui.menuLoose())); else S.mode.menu = null;
   const card = VR.ready && flat() && xrOk && !exploring; $('#start').hidden = !card; document.body.classList.toggle('start', card); $('#import').hidden = !GATE.importQuery.ok; paintStatus(); paintKept();
 }
 let kept = ''; function paintKept() { // what was made or saved in VR and needs a browser: files and web links
@@ -172,7 +172,7 @@ function appear() { graph.visible = true; if (prefs.reduceMotion) return; S.pos.
 // ---------- selection --------------------------------------------------------------------
 const walks = { list: [{ sel: Sel.EMPTY, cam: null }], at: 0 }; let lost = null, counting = 0;
 function setSel(next, why = '') {
-  next = Sel.prune(S.G, next || Sel.EMPTY); if (Sel.same(next, S.sel) && next.last?.id === S.sel.last?.id) return false; const before = S.sel; S.sel = next; masksOld = true; touchUi(); if (why !== 'lasso' && S.chip?.kind === 'loop') S.chip = S.mode.peel ? peelChip() : null;
+  next = Sel.prune(S.G, next || Sel.EMPTY); if (Sel.same(next, S.sel) && next.last?.id === S.sel.last?.id) return false; const before = S.sel; S.sel = next; masksOld = true; touchUi(); if (ui.menuLoose() && !(S.mode.menu?.target && Sel.has(S.G, next, S.mode.menu.target))) ui.closeMenu(); if (why !== 'lasso' && S.chip?.kind === 'loop') S.chip = S.mode.peel ? peelChip() : null;
   if (why === 'paint') return true; if (why !== 'walk') { const w = walks; w.list[w.at].cam = space.goal(); w.list[w.at].cam.framed = space.framed; if (!Sel.isEmpty(next) || why === 'replace') { w.list.length = w.at + 1; w.list.push({ sel: next, cam: null }); if (w.list.length > 60) w.list.shift(); w.at = w.list.length - 1; } }
   if (why !== 'restore' && Sel.isEmpty(next)) lost = before; clearTimeout(counting); const ids = [...next.nodes]; if (ids.length === 1 && S.G.badge[S.G.index.get(ids[0])] > 0) counting = setTimeout(() => { if (!ops.running) ops.neighbors(ids).then(s => { summary = { id: ids[0], s, n: history.doc.nodes.size }; }, () => {}); }, 300); // a badge pull needs them
   return true;
@@ -270,12 +270,14 @@ function openFinder(name) { handleAll(input.cancel('replaced')); ui.closeMenu();
 let before = null; function locate(back) { if (back && before) { space.restore(before); before = null; return; } before = space.goal(); before.framed = space.framed; const at = selIndexes(); if (at.length) space.locate(at); else space.fit(); }
 
 // ---------- menus --------------------------------------------------------------------------
-function openMenu(kind, target, at, ray) { S.mode.menu = { kind, target, items: null }; const title = target && kind !== 'hub' ? kind === 'edge' ? S.G.curves[S.G.curveIndex.get(target.id)]?.type : S.sel.nodes.size > 1 ? `${S.sel.nodes.size} nodes` : nameOf(target.id) : null; ui.openMenu({ items: menu(kind, menuEnv(), target || undefined), title, at, ray, kind }); touchUi(); }
+/** With a tap: the rows of the 2D menu and the way to Path. The rest of "In VR" is on the menu button, so this one stays narrow. */
+function menuRows(kind, target, short) { const all = menu(kind, menuEnv(), target || undefined), cut = short ? all.findIndex(q => q.label === 'In VR') : -1; return cut < 0 ? all : [...all.slice(0, cut), ...all.slice(cut).filter(q => q.id === 'path')]; }
+function openMenu(kind, target, at, ray, more) { S.mode.menu = { kind, target, items: null }; const title = target && kind !== 'hub' ? kind === 'edge' ? S.G.curves[S.G.curveIndex.get(target.id)]?.type : S.sel.nodes.size > 1 ? `${S.sel.nodes.size} nodes` : nameOf(target.id) : null; ui.openMenu({ items: menuRows(kind, target, more?.loose), title, at, ray, kind, ...more }); touchUi(); }
 /** A press that comes without moving the ray after a menu opened was meant for what stood there before. */
 let menuRay = null; const menuFresh = i => /^menu/.test(i.hit.panel || '') && menuRay?.src === i.src && performance.now() - menuRay.t < 900 && v1.fromArray(rayOf(i.src)).angleTo(v2.fromArray(menuRay.d)) < 1.5 * DEG;
-function menuAt(hit, i) {
+function menuAt(hit, i, withTap = false) { // withTap: it came with the tap that selected the node, with Expand open, as a right click and Expand do on the 2D page
   const t = hit.on === 'badge' ? { ...hit, on: 'node' } : hit; if (['node', 'frame', 'link'].includes(t.on)) { if (!Sel.has(S.G, S.sel, t)) setSel(Sel.toggle(S.G, Sel.EMPTY, t)); } const kind = t.on === 'link' ? 'edge' : t.on === 'frame' ? 'group' : t.on === 'node' ? t.kind : 'background';
-  cue('menu', i); menuRay = i?.src == null || i.src === MOUSE ? null : { src: i.src, d: [...rayOf(i.src)], t: performance.now() }; learn({ menu: kind }); openMenu(kind, t.id == null ? null : { id: t.id, ids: t.ids, on: t.on, kind: t.kind }, hit.on === 'empty' ? null : hit.point, i?.src === MOUSE ? mouseRay : hands.slot(i?.src)?.ray);
+  if (!withTap) cue('menu', i); menuRay = i?.src == null || i.src === MOUSE ? null : { src: i.src, d: [...rayOf(i.src)], t: performance.now() }; if (!withTap) learn({ menu: kind }); openMenu(kind, t.id == null ? null : { id: t.id, ids: t.ids, on: t.on, kind: t.kind }, hit.on === 'empty' ? null : hit.point, i?.src === MOUSE ? mouseRay : hands.slot(i?.src)?.ray, withTap ? { sub: 'expand', loose: true } : undefined);
 }
 async function countNeighbors(load, path) { let s = null; try { s = await ops.neighbors(load.ids); if (load.ids.length === 1) summary = { id: load.ids[0], s, n: history.doc.nodes.size }; } catch { /* the list then offers all neighbors without a count */ } ui.setSub(path, expandItems(load.ids, s, menuEnv())); }
 /** Close, one step: menu, typing, dialog, the panel pointed at, tool or path, peel, selection. A running press is ended by input.js. */
@@ -362,13 +364,14 @@ function setHover(i) {
   clearTimeout(resting); if (S.chip?.kind === 'peek') peekCard(null); if (['node', 'badge', 'link'].includes(i.hit.on)) resting = setTimeout(() => { if (hovers.get(i.src)?.key === i.hit.key && !gestures.size && !ui.menuOpen() && S.sel.last?.id !== i.hit.id) peekCard(i.hit); }, 400);
   hovers.set(i.src, i.hit); let h = null; for (const x of hovers.values()) if (['node', 'link', 'frame', 'badge'].includes(x.on)) h = x; if (h?.key === hover?.key) return; hover = h; if (Sel.isEmpty(S.sel)) masksOld = true; }
 function tap(i) {
-  const h = i.hit, m = modsOf(i), tool = S.mode.tool; if (ui.menuOpen()) { ui.closeMenu(); return; } if (!S.ready) return refuse('Initializing…', i); // a press outside a menu only closes it
+  const h = i.hit, m = modsOf(i), tool = S.mode.tool; let was = null; if (ui.menuOpen()) { const loose = ui.menuLoose(); was = loose ? S.mode.menu?.target?.id : null; ui.closeMenu(); if (!loose) return; } if (!S.ready) return refuse('Initializing…', i); // a press outside a menu only closes it, unless the menu came with a selection
   if (h.on === 'empty' || h.on === 'handle') { if (tool === 'point' && !m.add && !m.near) clearSel(); return; } if (LOOP.has(tool)) return refuse('Hold and draw a loop around the nodes', i);
   if (capture) { if (h.on !== 'node' && h.on !== 'badge') return refuse('Choose a node', i); if (capture(h.id, i) !== false) { cue('select', i); return; } }
   if (i.count === 2 && !i.mods.add && !m.near && h.on !== 'link') { if (tool === 'add' && !S.sel.nodes.has(h.id)) setSel(Sel.add(S.sel, { nodes: [h.id] })); return void run({ cmd: 'expand.default', args: { id: h.id } }, { src: i.src, kind: i.kind }); }
   const t = h.on === 'badge' ? { ...h, on: 'node' } : h;
   if (m.near) return void run({ cmd: 'select.grow', args: { target: t } }, { src: i.src }); if (m.add) return void run({ cmd: 'select.toggle', args: { target: t } }, { src: i.src }); again = h.on === 'link' ? null : { hit: { ...h, on: t.on, key: `${t.on}/${h.id}` }, d: i.kind === 'hand' && i.via === 'near' ? [0, 0, 0] : rayOf(i.src), until: i.t + STILL };
   setSel(Sel.toggle(S.G, Sel.EMPTY, t)); cue('select', i); if (t.on === 'node') learn({ cmd: 'select.only', args: {}, ok: true }); $('#say').textContent = h.on === 'link' ? S.G.curves[S.G.curveIndex.get(h.id)]?.type || '' : nameOf(h.id);
+  if (i.kind === 'controller' && i.role === 'tool' && t.on !== 'link' && t.id !== was) menuAt(t, i, true); // the main trigger. A second tap on the same node puts the menu away
 }
 const rayOf = src => (src === MOUSE ? mouseRay.d : hands.slot(src)?.ray?.d) || [0, 0, 0], mouseRay = { o: [0, 0, 0], d: [0, 0, -1] };
 function pastBy(i) {
@@ -387,7 +390,7 @@ const reachIn = p => rig.worldToLocal(new THREE.Vector3(...p));
 /** Something held at the end of the ray. Pushing the hand forward sends it further than the hand went. */
 function carried(g, i) { if (i.via === 'near') return v1.fromArray(i.reach); const { o, d } = i.ray; if (g.o) g.depth = clamp(g.depth + ((o[0] - g.o[0]) * d[0] + (o[1] - g.o[1]) * d[1] + (o[2] - g.o[2]) * d[2]) * 2.5, 0.25, 6); g.o = o; return v1.set(o[0] + d[0] * g.depth, o[1] + d[1] * g.depth, o[2] + d[2] * g.depth); }
 function drag(i) {
-  if (i.phase === 'start') { pose.spin = 0; pose.to = null; const g = { verb: i.verb, src: i.src, at: performance.now() }; if (GRAB[i.verb] && GRAB[i.verb](g, i) !== false) gestures.set(i.id, g); busyHand(i.src, true); return; }
+  if (i.phase === 'start') { if (ui.menuLoose()) ui.closeMenu(); pose.spin = 0; pose.to = null; const g = { verb: i.verb, src: i.src, at: performance.now() }; if (GRAB[i.verb] && GRAB[i.verb](g, i) !== false) gestures.set(i.id, g); busyHand(i.src, true); return; }
   if (i.phase !== 'move') busyHand(i.src, false); const g = gestures.get(i.id); if (!g) return; if (i.phase === 'move') return void MOVE[i.verb]?.(g, i); if (i.phase === 'end') MOVE[i.verb]?.(g, i);
   gestures.delete(i.id); if (i.phase === 'end' && g.turned) learn({ type: 'drag', verb: i.verb, phase: 'end', travel: g.turned }); DROP[i.verb]?.(g, i, i.phase === 'end'); if (simOld && !gestures.size) loadSim(); touchUi();
 }
@@ -478,7 +481,7 @@ function busyAiming(now) {
 const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null }, frameIn = { t: 0, dt: 0, head: { p: [0, 0, 0], q: [0, 0, 0, 1] }, ctx, sources: [] }, caster = new THREE.Raycaster(), xy = new THREE.Vector2();
 const mouseSample = { id: MOUSE, hand: 'right', kind: 'mouse', profile: '', tracked: true, ray: mouseRay, grip: null, buttons: [{ pressed: false, touched: false, value: 0 }], axes: [], joints: null, hit: EMPTY, near: null, poke: null };
 function readInput(now, dt) {
-  const list = frameIn.sources; list.length = 0; ctx.typing = !!ui.typing(); ctx.dialog = !!ui.dialog(); ctx.menu = !!ui.menuOpen(); ctx.peel = !!S.mode.peel; ctx.selection = S.sel.nodes.size + S.sel.edges.size; ctx.path = !!S.path; ctx.busy = !!S.busy; ctx.ready = S.ready; ctx.blocked = modal() ? 'graph' : null; ctx.tool = S.mode.tool;
+  const list = frameIn.sources; list.length = 0; ctx.typing = !!ui.typing(); ctx.dialog = !!ui.dialog(); ctx.menu = !!ui.menuOpen() && !ui.menuLoose(); ctx.peel = !!S.mode.peel; ctx.selection = S.sel.nodes.size + S.sel.edges.size; ctx.path = !!S.path; ctx.busy = !!S.busy; ctx.ready = S.ready; ctx.blocked = modal() ? 'graph' : null; ctx.tool = S.mode.tool;
   if (flat()) {
     if (live()) { const m = mouse.m, over = mouse.over(); if (over) { caster.setFromCamera(xy.set(m.x, m.y), camera); mouseSample.ray = { o: caster.ray.origin.toArray(), d: caster.ray.direction.toArray() }; mouseRay.o = mouseSample.ray.o; mouseRay.d = mouseSample.ray.d; mouseHit = hit(mouseSample.ray, input.aimFor(MOUSE), 2); } else mouseHit = EMPTY; mouseSample.hit = mouseHit; const b = mouseSample.buttons[0]; b.pressed = b.touched = m.down; b.value = +m.down; list.push(mouseSample); if (ctx.tool === 'point' && (m.mod === 'add' || m.mod === 'edge') && !['node', 'frame', 'badge', 'panel'].includes(mouseHit.on)) ctx.tool = m.mod === 'edge' ? 'edge-lasso' : 'lasso'; }
   } else hands.samples(list);
