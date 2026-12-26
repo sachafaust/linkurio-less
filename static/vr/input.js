@@ -50,6 +50,7 @@ export const BINDINGS = [
   row('tap', 'tap', '+ select', c => graph(c) && c.add && !c.pinchAdd, { cmd: ['select.toggle'], kind: 'controller', keys: 'Hold {tool1} + tap' }),
   row('tap', 'tap', '+ select', c => graph(c) && c.add, { cmd: ['select.toggle'], kind: 'hand', keys: 'Other hand holds a pinch + pinch' }),
   row('tap', 'tap', '+ select', c => graph(c) && c.on !== 'empty' && c.tool === 'add'),
+  row('tap', 'tap', 'Pick up', c => c.on === 'thing' && graph(c)),
   row('tap', 'tap', 'Select', c => graph(c) && c.on !== 'empty' && c.on !== 'handle' && !loop(c) && c.tool !== 'brush'),
   row('tap', 'tap', 'Clear', c => graph(c) && c.on === 'empty' && c.selection > 0 && c.tool === 'point'),
   row('tap', 'tap', '', c => graph(c)),
@@ -61,12 +62,15 @@ export const BINDINGS = [
   row('hold', null, '', c => !graph(c) || c.add || c.near || loop(c) || c.tool === 'brush' || c.on === 'badge'),
   row('hold', 'menu', 'Menu', c => thing(c) || c.on === 'link', { kind: 'hand' }),
   row('hold', 'menu', 'Menu', c => thing(c) || c.on === 'link', { kind: 'controller', role: 'off' }),
+  row('hold', 'menu', 'Put away', c => c.on === 'thing', { kind: 'hand' }), // something of app.things in main.js
   // Grip
   row('grip', 'panel', 'Move the panel', c => c.on === 'panel', { kind: 'controller' }),
+  row('grip', 'carry', 'Pick up', c => c.on === 'thing'),
   row('grip', 'carry', 'Push, pull or turn', c => c.wall && graph(c) && !c.stroke && !c.badge),
   row('grip', 'carry', 'Carry the graph', c => graph(c) && !c.stroke && !c.badge),
   // Face buttons
   row('primary.tap', 'pin-flip', 'Pin on release', c => c.moving && !c.wall, { kind: 'controller', role: 'tool' }),
+  row('primary.tap', 'menu', 'Put away', c => c.on === 'thing' && graph(c) && !c.editing, { kind: 'controller', role: 'tool' }),
   row('primary.tap', 'menu', 'Menu', c => !c.editing && (c.on === 'panel' || graph(c)), { kind: 'controller', role: 'tool' }),
   row('primary.held', 'add', '+ select', () => true, { kind: 'controller', role: 'tool' }),
   row('primary.tap', 'undo', 'Undo', c => !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['undo'], keys: '{off1}' }),
