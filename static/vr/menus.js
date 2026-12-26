@@ -218,14 +218,15 @@ function selectionExpand(env) {
 }
 
 // ---------- the menus of the data model room ----------
-const modelNode = ({ G, sel }, target) => {
-  const ids = nodesFor(G, sel, target.id), wall = G.doc.layout.name === 'wall', pinned = allPinned(G, ids);
+const isMoved = (a, b) => !!a && !!b && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.02;
+const modelNode = ({ G, sel, home }, target) => {
+  const ids = nodesFor(G, sel, target.id), wall = G.doc.layout.name === 'wall', pinned = allPinned(G, ids), away = wall && ids.some(id => isMoved(G.doc.pos.get(id), home?.get(id)));
   return [
     item('expand', 'Open what it links to', 'ArrowExpandAll', cmd('model.expand', { ids })),
+    ...(wall ? [away ? item('put', 'Put it back', 'ArrowCollapseAll', cmd('model.put', { ids })) : item('pull', 'Pull it out', 'SelectionDrag', cmd('model.pull', { ids }))] : []),
     item('bring', 'Bring here', 'CrosshairsGps', cmd('centre', { ids: [target.id] })),
     item('select', 'Select its neighbors', 'Select', cmd('select.neighbors', { ids }), { right: String(neighborFacts(G, ids).total) }),
-    sep(1), item('pin', pinned ? 'Unpin' : 'Pin', 'PinOutline', cmd('pin', { ids, on: !pinned })),
-    item('away', 'Put away', 'MinusCircleOutline', cmd('model.remove', { ids }), off(wall, 'The wall always shows the whole model')),
+    ...(wall ? [] : [sep(1), item('pin', pinned ? 'Unpin' : 'Pin', 'PinOutline', cmd('pin', { ids, on: !pinned })), item('away', 'Put away', 'MinusCircleOutline', cmd('model.remove', { ids }))]),
   ];
 };
 const modelBack = env => [

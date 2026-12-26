@@ -45,6 +45,13 @@ def opened(b, url, query="?scene=homer", **kw):
     return pg
 
 
+def choose(pg, bar, source):
+    """Another source, from the one button that names it."""
+    press(pg, bar, "source")
+    settle(pg)
+    press(pg, "menu", "source/" + source)
+
+
 def switching(b, url):
     pg = opened(b, url)
 
@@ -59,7 +66,7 @@ def switching(b, url):
         expect(mine["n"] != first["n"], (first, mine))
         js(pg, "() => { __vr.setSel({ nodes: new Set([__vr.id(2)]), edges: new Set(), last: null }); }")
         sel = js(pg, "__vr.sel().nodes")
-        press(pg, "top", "source/wiz")
+        choose(pg, "top", "wiz")
         wiz = at(pg, "wiz", least=10)
         kinds = js(pg, "[...new Set(__vr.S.nodes.map(n => n.category))]")
         expect("VIRTUAL_MACHINE" in kinds and not any(k.startswith(("AWS", "GitHub")) for k in kinds) and wiz["links"] > 10, (wiz, kinds))
@@ -67,13 +74,13 @@ def switching(b, url):
         shot(pg, "wiz-graph")
         run(pg, "view.new")
         settle(pg)
-        press(pg, "top", "source/neo4j")
+        choose(pg, "top", "neo4j")
         back = at(pg, "neo4j")
         expect(back == mine and js(pg, "__vr.sel().nodes") == sel, (back, mine))
         run(pg, "undo")
         settle(pg)
         expect(state(pg)["n"] == first["n"], "undo is lost")
-        press(pg, "top", "source/wiz")
+        choose(pg, "top", "wiz")
         expect(at(pg, "wiz", least=0)["n"] == 0, "New is not kept")
         run(pg, "scene.open", id="wiz-open")
         got = at(pg, "wiz", least=5)
@@ -88,14 +95,14 @@ def switching(b, url):
         shot(pg, "wiz-model")
         links = js(pg, "__vr.app.data.datamodel.model.links.length")
         expect(links > 100, links)
-        press(pg, "model-top", "source/neo4j")
+        choose(pg, "model-top", "neo4j")
         neo = at(pg, "neo4j", "model", 300)
-        press(pg, "model-top", "source/wiz")
+        choose(pg, "model-top", "wiz")
         expect(at(pg, "wiz", "model", 50)["n"] == wiz["n"], state(pg))
         run(pg, "model.go", name="BUCKET")
         settle(pg)
         expect(js(pg, "__vr.sel().nodes") == ["model:BUCKET"], js(pg, "__vr.sel()"))
-        press(pg, "model-top", "source/neo4j")
+        choose(pg, "model-top", "neo4j")
         expect(at(pg, "neo4j", "model", 300)["n"] == neo["n"] and not js(pg, "__vr.sel().nodes"), state(pg))
         press(pg, "model-top", "back")
         settle(pg)
@@ -105,7 +112,7 @@ def switching(b, url):
     check("the switch in the data model stays in the data model", model)
 
     def reads():
-        press(pg, "top", "source/wiz")
+        choose(pg, "top", "wiz")
         at(pg, "wiz", least=0)
         run(pg, "view.new")
         settle(pg)
@@ -322,13 +329,13 @@ def rooms(b, url):
         pg = opened(b, url)
         js(pg, "() => __vr.setSel({ nodes: new Set([__vr.id(0)]), edges: new Set(), last: null })")
         settle(pg)
-        expect(run(pg, "model.open") and "all around you" in js(pg, "__vr.said"), js(pg, "__vr.said"))
+        expect(run(pg, "model.open") and "All of Cartography" in js(pg, "__vr.said"), js(pg, "__vr.said"))
         for to in ("wiz", "neo4j", "wiz"):
             js(pg, "() => __vr.setSel({ nodes: new Set(), edges: new Set([__vr.S.doc.raw.keys().next().value]), last: null })")
             settle(pg)
             run(pg, "source.switch", id=to)
             at(pg, to, "model", 50)
-            expect("all around you" in js(pg, "__vr.said"), js(pg, "__vr.said"))
+            expect(("Wiz: " if to == "wiz" else "Cartography: 1,") in js(pg, "__vr.said"), js(pg, "__vr.said"))
         run(pg, "model.close")
         settle(pg)
         expect(run(pg, "model.open", at="BUCKET") and js(pg, "__vr.sel().nodes") == ["model:BUCKET"], (js(pg, "__vr.sel()"), js(pg, "__vr.said")))
@@ -419,13 +426,13 @@ def products(b, url):
         expect(js(pg, "__vr.app.data.datamodel.area") == "snowflake", "the product is forgotten")
         run(pg, "model.area", id="*")
         settle(pg)
-        expect(js(pg, "[__vr.S.nodes.length, __vr.app.data.datamodel.model.total > 1000]") == [600, True], state(pg))
+        expect(state(pg)["n"] == mine and js(pg, "__vr.app.data.datamodel.model.left") == 0, state(pg))
         run(pg, "model.area", id="")
         settle(pg)
-        expect(state(pg)["n"] == mine and not js(pg, "__vr.S.nodes.some(n => n.absent)"), state(pg))
+        expect(300 < state(pg)["n"] < 600 and not js(pg, "__vr.S.nodes.some(n => n.absent)"), state(pg))
         run(pg, "model.close")
         settle(pg)
-        expect(js(pg, "Object.keys(__vr.S.schema.categories).length") == mine and not pg.wrong, pg.wrong)
+        expect(js(pg, "Object.keys(__vr.S.schema.categories).length") < 600 and not pg.wrong, pg.wrong)
         pg.context.close()
         return f"{aws[0]} of AWS, {aws[1]} of them grey, and back to {mine}"
     check("the data model by product", choose)
@@ -504,7 +511,7 @@ def trouble(b, url):
         run(pg, "model.area", id="zizmor")
         settle(pg)
         run(pg, "model.expand", ids=["model:ZizmorFinding"])
-        expect("other products" in js(pg, "__vr.said"), js(pg, "__vr.said"))
+        expect("not shown" in js(pg, "__vr.said"), js(pg, "__vr.said"))
         run(pg, "model.close")
         settle(pg)
         plain = {"labels": {"Person": 2, "Movie": 1}, "types": {"SAW": 1}, "categories": {"Person": {"count": 2, "labels": ["Person"], "props": {}}, "Movie": {"count": 1, "labels": ["Movie"], "props": {}}}, "links": [{"source": "Person", "type": "SAW", "target": "Movie"}]}
@@ -524,9 +531,9 @@ def trouble(b, url):
         pg.route("**/api/schema*", lambda r: r.fulfill(json=whole if "known=1" in r.request.url else {**nothing, "known": known_schema.summary(known_schema.read("cartography"), nothing)}))
         run(pg, "model.open")
         settle(pg)
-        expect(state(pg)["n"] == 600 and js(pg, "__vr.app.data.datamodel.area") == "*", (state(pg), js(pg, "__vr.said")))
+        expect(state(pg)["n"] == len(whole["categories"]) and "none of them" in js(pg, "__vr.said") and js(pg, "__vr.app.data.datamodel.area") == "*", (state(pg), js(pg, "__vr.said")))
         pg.context.close()
-        return "600 of the whole schema"
+        return "all of the schema, in grey"
     check("an empty Neo4j shows the schema of Cartography", empty)
 
 

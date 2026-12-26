@@ -322,7 +322,7 @@ def model(b, url, hand=False):
         pg.wait_for_function("__vr.S.room === 'model'", timeout=60000)
         settle(pg)
         shot(pg, f"model-{who}")
-        expect(js(pg, "async () => { const s = await (await fetch('/api/schema')).json(); return Object.keys(s.categories).length === __vr.S.nodes.length; }"), "categories differ from /api/schema")
+        expect(js(pg, "async () => { const s = await (await fetch('/api/schema')).json(); const all = await (await fetch('/api/schema?known=1')).json(), here = new Set(__vr.S.nodes.map(n => n.category)); return Object.keys(all.categories).length === here.size && Object.keys(s.categories).every(c => here.has(c)); }"), "categories differ from the whole schema")
         far = js(pg, "(() => { const out = __vr.S.nodes.map((n, i) => { const w = __vr.world(i); return [Math.abs(Math.hypot(w.x, w.y - 1.6, w.z) - 2), Math.atan2(w.x, -w.z) * 180 / Math.PI]; }); return [Math.max(...out.map(o => o[0])), Math.min(...out.map(o => o[1])), Math.max(...out.map(o => o[1]))]; })()")
         expect(far[0] < 0.05 and far[1] < -80 and far[2] > 80, f"not all around: {far}")
         for p in ("model-top", "model-dock"):
@@ -337,8 +337,13 @@ def model(b, url, hand=False):
         T.tap_node(pg, i)
         settle(pg)
         expect(pick() == nid(pg, i), pick())
+        small = state(pg, "model-card")
+        expect("in your data" in ops(pg, "model-card").lower(), ops(pg, "model-card"))
+        js(pg, "__vr.ui.closeMenu()")
+        press(pg, "model-card", "more")
+        settle(pg)
         text = ops(pg, "model-card")
-        expect("in your data" in text and "LINKS (" in text.upper() and "Labels:" in text, text[:300])
+        expect("in your data" in text.lower() and "LINKS (" in text.upper() and "Labels:" in text, text[:300])
         readable(pg, "model-card")
         shot(pg, f"model-card-{who}")
         js(pg, "__vr.ui.closeMenu()")
@@ -896,6 +901,235 @@ def wall_hand(b, url):
     wall(b, url, True)
 
 
+def wall_parts(b, url, hand=False):
+    """One category comes out of the wall alone, its card stands aside and moves, and every category of the schema is there."""
+    pg = page(b, url, hand=hand)
+    who = "hand" if hand else "controller"
+    run(pg, "model.open")
+    settle(pg)
+    how = "hand" if hand else "trigger"
+    home = "id => { const a = __vr.S.doc.pos.get(id), b = __vr.app.data.datamodel.pos.get(id); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }"
+    others = "id => __vr.S.nodes.filter(n => n.id !== id).every(n => { const a = __vr.S.doc.pos.get(n.id), b = __vr.app.data.datamodel.pos.get(n.id); return a[0] === b[0] && a[1] === b[1] && a[2] === b[2]; })"
+    away = "id => { const w = __vr.world(__vr.index(id)), h = dev.position; return Math.hypot(w.x - h.x, w.y - h.y, w.z - h.z); }"
+    pose = "JSON.stringify([__vr.view.yaw, __vr.view.pitch, __vr.view.out, __vr.view.scale, __vr.view.pos.toArray()])"
+
+    def whole():
+        got = js(pg, """async () => { const s = await (await fetch('/api/schema?known=1')).json(), m = __vr.app.data.datamodel.model, pair = (a, t, b) => JSON.stringify([a, t, b]), have = new Set(m.links.map(l => pair(m.nodes.get(l.source).category, l.type, m.nodes.get(l.target).category)));
+          for (const n of m.nodes.values()) for (const t of n.loops) have.add(pair(n.category, t, n.category)); const doc = __vr.S.doc; return { cats: Object.keys(s.categories).filter(c => !doc.nodes.has('model:' + c)), links: s.links.filter(l => !have.has(pair(l.source, l.type, l.target))).length, n: Object.keys(s.categories).length, l: s.links.length, drawn: doc.raw.size, own: m.links.length, view: __vr.graphView.cut?.() ?? 0 }; }""")
+        expect(not got["cats"] and not got["links"] and got["n"] > 1080 and got["l"] > 2800 and got["drawn"] == got["own"], got)
+        near = js(pg, "(() => { let m = 9; const p = __vr.S.nodes.map((_, i) => __vr.world(i)); for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) m = Math.min(m, p[i].distanceTo(p[j])); return m; })()")
+        expect(near > 0.04, f"two categories {near:.3f} m apart")
+        shot(pg, f"whole-{who}")
+        return f"{got['n']} categories and {got['l']} links, nearest two {near * 100:.0f} cm apart"
+    check(f"the whole schema is on the wall by {who}", whole, pg)
+
+    def out():
+        name = "model:AWSRole"
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        run(pg, "select.clear")
+        settle(pg)
+        i, was, d0 = js(pg, "id => __vr.index(id)", name), js(pg, pose), js(pg, away, name)
+        T.aim_node(pg, i)
+        pull(pg, "right")
+        settle(pg)
+        expect(js(pg, "[...__vr.S.sel.nodes]") == [name], "not selected")
+        expect(js(pg, pose) == was, "a press moved the wall")
+        shot(pg, f"out-selected-{who}")
+        T.aim_node(pg, i)
+        push(pg, how, 0.25)
+        d1 = js(pg, away, name)
+        shot(pg, f"out-{who}")
+        expect(d1 < d0 * 0.65 and d1 > 0.4, (d0, d1))
+        expect(js(pg, others, name) and js(pg, pose) == was, "something else moved")
+        # again, without selecting it first
+        run(pg, "select.clear")
+        settle(pg)
+        T.aim_node(pg, i)
+        push(pg, how, -0.12)
+        d2 = js(pg, away, name)
+        expect(d2 > d1 * 1.15 and js(pg, others, name), (d1, d2))
+        # the wall goes, and what is out keeps clear of the face
+        for _ in range(8):
+            run(pg, "zoom", by=1.4)
+        settle(pg)
+        expect(js(pg, away, name) > 0.4, js(pg, away, name))
+        for _ in range(16):
+            run(pg, "zoom", by=0.75)
+        settle(pg)
+        far = js(pg, away, name)
+        T.aim_node(pg, i)
+        push(pg, how, 0.2)
+        expect(js(pg, away, name) < far * 0.8, ("far wall", far, js(pg, away, name)))
+        shot(pg, f"out-far-{who}")
+        press(pg, "model-top", "undo")
+        settle(pg)
+        expect(abs(js(pg, away, name) - far) < 0.05, "undo")
+        run(pg, "model.whole")
+        settle(pg)
+        expect(js(pg, home, name) == 0, "Around you did not put it back")
+        # and by a button
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        press(pg, "model-card", "pull")
+        settle(pg)
+        expect(js(pg, home, name) > 0.5, "the button did not pull it out")
+        press(pg, "model-card", "put")
+        settle(pg)
+        expect(js(pg, home, name) == 0, "the button did not put it back")
+        return f"{d0:.2f} m, pulled to {d1:.2f}, pushed to {d2:.2f}; nothing else moved"
+    check(f"one category comes out of the wall by {who}", out, pg)
+
+    def stays():
+        """What is out stays out and in front, whatever the wall does. A small slip goes home."""
+        name, far = "model:AWSRole", "model:SnowflakeDatabase"
+        front = "id => { const w = __vr.world(__vr.index(id)), h = dev.position, d = Math.hypot(w.x - h.x, w.y - h.y, w.z - h.z); return [d, Math.abs(Math.atan2(w.x - h.x, -(w.z - h.z))) * 180 / Math.PI]; }"
+        run(pg, "model.whole")
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        T.aim_node(pg, js(pg, "id => __vr.index(id)", name))
+        push(pg, how, 0.02)
+        settle(pg)
+        pg.wait_for_timeout(600)
+        slip = js(pg, "id => { const p = __vr.S.pos, i = __vr.index(id) * 3, h = __vr.app.data.datamodel.pos.get(id), d = __vr.S.doc.pos.get(id); return [Math.hypot(p[i] - d[0], p[i + 1] - d[1], p[i + 2] - d[2]), Math.hypot(d[0] - h[0], d[1] - h[1], d[2] - h[2])]; }", name)
+        expect(slip[0] < 0.005, f"it hangs {slip[0]:.3f} m beside its place")
+        # two selected: only the one that is held comes
+        js(pg, "ids => __vr.setSel({ nodes: new Set(ids), edges: new Set(), last: null })", [name, far])
+        settle(pg)
+        js(pg, "() => __vr.ui.closeMenu()")
+        T.aim_node(pg, js(pg, "id => __vr.index(id)", name))
+        push(pg, how, 0.25)
+        expect(js(pg, home, name) > 0.4 and js(pg, home, far) == 0, (js(pg, home, name), js(pg, home, far)))
+        a = js(pg, front, name)
+        for _ in range(16):
+            run(pg, "zoom", by=0.75)
+        settle(pg)
+        c = js(pg, front, name)
+        expect(abs(c[1] - a[1]) < 25, ("it went to the side as the wall went away", a, c))
+        for _ in range(26):
+            run(pg, "zoom", by=1.4)
+        settle(pg)
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        c = js(pg, front, name)
+        expect(c[0] > 0.4 and c[1] < 45, ("not in front after Bring here", c))
+        press(pg, "model-dock", "module")
+        settle(pg)
+        expect(js(pg, home, name) > 0.3, "By module put it back")
+        run(pg, "model.area", id="aws")
+        settle(pg)
+        expect(js(pg, "__vr.app.data.datamodel.districts.length") > 5, "one module has no parts")
+        expect(js(pg, "__vr.ui.panel('model-dock').list.zones.find(z => z.id === 'module').off"), "By module is offered for one module")
+        run(pg, "model.area", id="*")
+        settle(pg)
+        press(pg, "model-dock", "module")
+        settle(pg)
+        for _ in range(16):
+            run(pg, "zoom", by=0.75)
+        settle(pg)
+        out = js(pg, "__vr.view.out")
+        expect(out > 3.5, f"the whole wall goes only {out:.2f} times as far after one module")
+        run(pg, "model.whole")
+        settle(pg)
+        expect(js(pg, home, name) == 0, "Around you did not put it back")
+        run(pg, "select.clear")
+        return f"in front at {c[0]:.2f} m; the wall goes {out:.2f} times as far"
+    check(f"what is out stays in front by {who}", stays, pg)
+
+    def card():
+        run(pg, "fit")
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        js(pg, "__vr.ui.closeMenu()")
+        at = lambda: js(pg, "(() => { const p = __vr.ui.panel('model-card'), u = p.m * p.where.fit / p.where.dist * 180 / Math.PI / 2, k = p.pw * u, h = p.ph * u; return { az: p.where.az, el: p.where.el, top: p.where.el + h, bottom: p.where.el - h, right: p.where.az + k }; })()")
+        a = at()
+        expect(a["top"] < -5 and a["right"] < -8, f"the card stands in the view: {a}")
+        spot = js(pg, "__vr.buttonAt('model-card', 'grab').toArray()")
+        # its middle may be a button: hold it by the upper edge
+        spot = js(pg, "() => { const p = __vr.ui.edge('model-card', 0, 0.93), v = p.applyMatrix4(__vr.ui.group.matrixWorld); return v.toArray(); }")
+        aim(pg, spot)
+        pg.wait_for_timeout(200)
+        js(pg, HOLD, ["right", how, 1])
+        pg.wait_for_timeout(120)
+        T.sweep(pg, [spot, [spot[0] - 0.25, spot[1] + 0.35, spot[2]]], steps=16, wait=25)
+        js(pg, HOLD, ["right", how, 0])
+        settle(pg)
+        c = at()
+        expect(c["el"] > a["el"] + 6 and c["az"] < a["az"] - 2, ("not moved", a, c))
+        shot(pg, f"card-moved-{who}")
+        press(pg, "model-card", "more")
+        settle(pg)
+        d = at()
+        expect(d["top"] > c["top"] - 0.5 and d["bottom"] > -19.5 and d["top"] - d["bottom"] > 20, ("it grew over the bars, or down from its upper edge", c, d))
+        run(pg, "model.go", name="S3Bucket")
+        settle(pg)
+        e = at()
+        expect(abs(e["az"] - d["az"]) < 0.1 and abs(e["el"] - d["el"]) < 0.1, "the next card did not come where the last one was put")
+        press(pg, "model-card", "less")
+        settle(pg)
+        f = at()
+        expect(abs(f["top"] - c["top"]) < 0.6, ("Make it small did not bring it back to where it was put", c, f))
+        js(pg, "__vr.ui.panelsBack()")
+        run(pg, "select.clear")
+        return f"it stands from {a['bottom']:.0f} to {a['top']:.0f} degrees, dragged to {c['el']:.0f}, and the next one came there"
+    check(f"the card of a category stands aside and moves by {who}", card, pg)
+
+    def modules():
+        run(pg, "model.whole")
+        press(pg, "model-dock", "module")
+        settle(pg)
+        got = js(pg, """async () => { const s = await (await fetch('/api/schema?known=1')).json(), d = __vr.app.data.datamodel, box = new Map(d.districts.map(x => [x.id, x])), wrong = []; for (const n of __vr.S.nodes) { const p = __vr.S.doc.pos.get(n.id), b = box.get('module:' + s.categories[n.category].area), az = Math.atan2(p[0], -p[2]) * 180 / Math.PI, el = Math.asin(p[1] / 2) * 180 / Math.PI; if (!b || az < b.x - 0.1 || az > b.x + b.w + 0.1 || el < b.y - 0.1 || el > b.y + b.h + 0.1) wrong.push(n.category); } return { wrong, n: d.districts.length, areas: s.known.areas.length, nodes: __vr.S.nodes.length, names: d.districts.slice(0, 4).map(x => x.label) }; }""")
+        expect(not got["wrong"] and got["n"] == got["areas"] > 60 and got["nodes"] > 1080, got)
+        shot(pg, f"modules-{who}")
+        for _ in range(16):
+            run(pg, "zoom", by=0.75)
+        settle(pg)
+        shot(pg, f"modules-far-{who}")
+        press(pg, "model-dock", "module")
+        settle(pg)
+        expect(js(pg, "__vr.app.data.datamodel.districts.every(d => !d.id.startsWith('module:'))"), "not back to names")
+        run(pg, "model.area", id="")
+        settle(pg)
+        few = nodes(pg)
+        expect(js(pg, "__vr.S.nodes.every(n => n.count !== 0)") and 100 < few < 600, few)
+        run(pg, "model.area", id="*")
+        settle(pg)
+        return f"{got['n']} modules, each category in its own; {few} categories are in the data"
+    check(f"the wall by module by {who}", modules, pg)
+
+    if not hand:
+        def left():
+            say = js(pg, "() => { const c = { tool: 'point', wall: true, room: 'model', selection: 0, ready: true, blocked: null }; return [0, 1].map(i => __vr.input.describe(c, i).map(t => [t.control, t.label, t.off])); }")
+            run(pg, "help")
+            settle(pg)
+            shot(pg, "help-wall")
+            text = ops(pg, "help")
+            js(pg, "__vr.ui.close('help')")
+            settle(pg)
+            js(pg, "__vr.app.space.turn(0.6, 0.2)")
+            settle(pg)
+            js(pg, "dev.controllers.left.updateButtonValue('thumbstick', 1)")
+            pg.wait_for_timeout(100)
+            js(pg, "dev.controllers.left.updateButtonValue('thumbstick', 0)")
+            settle(pg)
+            expect(abs(js(pg, "__vr.view.yaw")) < 0.01, "the left stick click did not straighten it")
+            aim(pg, T.empty_spot(pg, "left"), "left")
+            js(pg, "dev.controllers.left.updateAxes('thumbstick', 1, 0)")
+            pg.wait_for_timeout(400)
+            js(pg, "dev.controllers.left.updateAxes('thumbstick', 0, 0)")
+            settle(pg)
+            expect(abs(js(pg, "__vr.view.yaw")) > 0.1, "the left stick did not turn it")
+            expect("Pull" in text or "pull" in text, text[:300])
+            quiet(pg)
+            return str(say)
+        check("what the left hand does", left, pg)
+    pg.context.close()
+
+
+def wall_parts_hand(b, url):
+    wall_parts(b, url, True)
+
+
 def model_hand(b, url):
     model(b, url, True)
 
@@ -1345,7 +1579,7 @@ def startup(b, url):
     pg.context.close()
 
 
-GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_mode, wall, wall_hand, views, views_hand, export, export_hand, desk, desk_hand, writes]
+GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_mode, wall, wall_hand, wall_parts, wall_parts_hand, views, views_hand, export, export_hand, desk, desk_hand, writes]
 
 
 def main():

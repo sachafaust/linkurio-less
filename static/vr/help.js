@@ -272,24 +272,24 @@ const words = (s, main) => { const right = main === 'right'; return cap1(s.repla
 export const shortcutRows = (main = 'right') => KEYS_2D.map(([keys, label, controller, hand]) => ({ keys: keys.split(/(?<=.)\+(?=.)/), label, controller: words(controller, main), hand: words(hand, main) }));
 
 // The same places a label is asked about: [title, what the ray is on, a button held].
-const PLACES = [['Node', 'node'], ['Link', 'link'], ['Empty space', 'empty'], ['Panel', 'panel']];
+const PLACES = [['Node', 'node'], ['Link', 'link'], ['Empty space', 'empty'], ['Panel', 'panel']], ON_WALL = [['Category', 'node'], ['Selected category', 'node', true], ['Link', 'link'], ['Empty space', 'empty'], ['Panel', 'panel']];
 /**
  * What every control does, for the two pictures in Help: [{ side, hand, controls: [{ control, name, does: [{ on, label }], held }] }].
  * It asks an input of its own that is shown a node, a link, nothing and a panel in turn, so it is always the real table.
  */
-export function inputMap(kind = 'controller', main = 'right') {
+export function inputMap(kind = 'controller', main = 'right', wall = false) {
   const profile = kind === 'hand' ? 'generic-hand' : 'oculus-touch-v3', list = kind === 'hand' ? HAND : CONTROLLER;
-  const ask = (hand, on, held) => {
-    const input = createInput({ main }), ctx = { tool: 'point', selection: 1, ready: true, blocked: null };
-    const hit = { on, key: on === 'empty' ? 'empty' : `${on}/x`, id: on === 'empty' ? null : 'x', ids: [], kind: on === 'node' ? 'node' : null, panel: on === 'panel' ? 'x' : null, control: null, drag: on === 'panel' ? 'scroll' : 'none', off: false, dist: 1, point: [0, 0, -1] };
+  const places = wall ? ON_WALL : PLACES, ask = (hand, on, held, loose = false) => {
+    const input = createInput({ main }), ctx = { tool: 'point', selection: 1, ready: true, blocked: null, wall, room: wall ? 'model' : 'graph' };
+    const hit = { on, key: on === 'empty' ? 'empty' : `${on}/x`, id: on === 'empty' ? null : 'x', ids: [], kind: on === 'node' ? 'node' : null, panel: on === 'panel' ? 'x' : null, control: null, drag: on === 'panel' ? 'scroll' : 'none', off: false, loose, dist: 1, point: [0, 0, -1] };
     const sources = down => [main, other(main)].map((h, id) => ({ id, hand: h, kind, profile, tracked: true, ray: { o: [0, 1, 0], d: [0, 0, -1] }, grip: { p: [0, 1, 0], q: [0, 0, 0, 1] }, axes: [0, 0, 0, 0], joints: kind === 'hand' ? { pinch: [0, 1, 0], indexTip: [0, 1, 0], palm: [0, -1, 0] } : null, hit, near: null, poke: null, buttons: Array.from({ length: 6 }, (_, i) => ({ pressed: down === i, touched: false, value: down === i ? 1 : 0 })) }));
     let t = 0; for (const down of [-1, held ?? -1]) { t += 100; input.update({ t, dt: 0.1, head: { p: [0, 1.6, 0], q: [0, 0, 0, 1] }, ctx, sources: sources(down) }); } return input.describe(ctx, hand === main ? 0 : 1);
   };
   return (kind === 'hand' ? [main] : [main, other(main)]).map(hand => {
-    const seen = PLACES.map(([title, on]) => [title, ask(hand, on)]), tool = hand === main;
+    const seen = places.map(([title, on, loose]) => [title, ask(hand, on, undefined, loose)]), tool = hand === main;
     return { side: tool ? 'main' : 'other', hand, controls: list.map(control => {
-      const does = []; for (const [title, tags] of seen) { const t = tags.find(x => x.control === control); if (!t || t.off || control === 'doublePinch' && title !== 'Node') continue; const same = does.find(d => d.label === t.label); if (same) same.on.push(title); else does.push({ on: [title], label: cap1(t.label.replace(/^Other hand /, '')).replace(/\+ /, '+\u00a0') }); }
-      for (const d of does) d.on = d.on.length === PLACES.length ? '' : cap1(d.on.join(', ').toLowerCase());
+      const does = []; for (const [title, tags] of seen) { const t = tags.find(x => x.control === control); if (!t || t.off || control === 'doublePinch' && title !== places[0][0]) continue; const same = does.find(d => d.label === t.label); if (same) same.on.push(title); else does.push({ on: [title], label: cap1(t.label.replace(/^Other hand /, '')).replace(/\+ /, '+\u00a0') }); }
+      for (const d of does) d.on = d.on.length === places.length ? '' : cap1(d.on.join(', ').toLowerCase());
       const held = tool && kind !== 'hand' && (control === 'primary' || control === 'secondary') ? ask(hand, 'node', control === 'primary' ? 4 : 5).find(t => t.control === 'trigger')?.label : null;
       return { control, name: controlName(control, hand), does, held: held ? `Held, with the trigger: ${(held[0].toLowerCase() + held.slice(1)).replace('+ ', '+\u00a0')}` : null };
     }).filter(c => c.does.length) };
@@ -315,13 +315,13 @@ export const ABOUT = 'Unofficial Explore-phase prototype inspired by a commercia
 
 const maps = new Map();
 /** Everything the Help panel shows, as data. Buttons and switches are commands for main.run(). */
-export function helpContent({ kind = 'controller', prefs = {}, status = null } = {}) {
-  const main = prefs.mainHand || 'right', key = `${kind === 'mouse' ? 'controller' : kind}|${main}`; if (!maps.has(key)) maps.set(key, inputMap(key.split('|')[0], main));
+export function helpContent({ kind = 'controller', prefs = {}, status = null, wall = false } = {}) {
+  const main = prefs.mainHand || 'right', key = `${kind === 'mouse' ? 'controller' : kind}|${main}|${wall}`; if (!maps.has(key)) maps.set(key, inputMap(key.split('|')[0], main, wall));
   const flip = (id, label, value) => ({ id, label, on: !!value, run: { cmd: 'pref', args: { key: id } } });
   return {
     title: 'Help', about: ABOUT,
     tabs: [{ id: 'shortcuts', label: 'Shortcuts' }, { id: 'controller', label: 'Controllers' }, { id: 'hand', label: 'Hands' }, { id: 'connection', label: 'Connection' }], open: kind === 'hand' ? 'hand' : 'controller',
-    shortcuts: shortcutRows(main), moves: HAND_MOVES(main), map: maps.get(key), mapOf: k => { const id = `${k}|${main}`; if (!maps.has(id)) maps.set(id, inputMap(k, main)); return maps.get(id); },
+    shortcuts: shortcutRows(main), moves: HAND_MOVES(main), map: maps.get(key), mapOf: k => { const id = `${k}|${main}|${wall}`; if (!maps.has(id)) maps.set(id, inputMap(k, main, wall)); return maps.get(id); },
     hand: { label: 'Main hand', value: main, options: ['left', 'right'].map(h => ({ id: h, label: cap1(h), on: h === main, run: { cmd: 'pref', args: { key: 'mainHand', value: h } } })) },
     switches: [flip('mirror', 'Mirror the panels', prefs.mirror), flip('single', 'Use one controller', prefs.single), flip('sound', 'Sound', prefs.sound !== false), flip('haptics', 'Haptics', prefs.haptics !== false), flip('reduceMotion', 'Reduce motion', prefs.reduceMotion)],
     actions: [{ id: 'coach', label: prefs.coached ? 'Repeat the lesson' : 'Learn in 8 steps', run: { cmd: 'help.coach', args: { do: 'start' } } }],
@@ -335,6 +335,8 @@ export const HAND_MOVES = main => [
   ['Zoom and turn', 'Pinch empty space with both hands. Move them apart, together, or around each other.'],
   ['Carry', 'Pinch the bar below the graph and move it.'],
   ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
+  ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand toward you. It stays where you let go.'],
+  ['Move a panel', 'Pinch the bar at its upper edge, or any part of the card of a category that is no button, and move it.'],
   ['Select several', `Hold a pinch on empty space with the ${other(main)} hand and pinch nodes with the ${main} one. Or press Add below the graph.`],
   ['Draw a loop', 'Press Lasso or Edge lasso below the graph, then pinch and draw.'],
   ['Look closer', 'Rest the ray on a node or a relationship for a moment.'],

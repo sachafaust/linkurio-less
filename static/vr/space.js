@@ -8,7 +8,7 @@ import { bend } from './schema.js';
 export const DEG = Math.PI / 180, EYE = 1.5, NEAREST = 0.4;
 const DIST = 1.8, DIST_SCREEN = 2.05, HEIGHT = 0.02, SCALE = [0.3, 3];
 const KEEP = { one: 0.85, two: 0.3, screen: 0.8 }; // how much of its size the graph keeps at least when panels open at one side, at both, or on a flat screen
-const CLOSE = 1.15, FAR = 2.8; // the wall: metres to the part that is nearest, a little behind the panels, and how many times its first distance it goes away; all of it is in view there
+const CLOSE = 1.15, FAR = 2.8, FACE = 0.45, OUT = 0.97; // the wall: metres to the part that is nearest, a little behind the panels, and how many times its first distance it goes away; all of it is in view there. What was pulled out of the wall comes no nearer to the face than FACE; it is out when it stands nearer than OUT of the radius
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
@@ -20,20 +20,27 @@ export function createSpace(env) {
   const place = () => new THREE.Vector3(0, HEIGHT, env.screen() ? -DIST_SCREEN : -DIST);
   const pose = { yaw: 0, pitch: 0, scale: 1, spin: 0, roll: 0, out: 1, pos: place(), to: null }; // relative to the head as it was at the start
   const v = new THREE.Vector3(), w = new THREE.Vector3(), w0 = new THREE.Vector3(), axis = new THREE.Vector3(1, 0, 0), q0 = new THREE.Quaternion(), e0 = new THREE.Euler();
+  let far = FAR, free = []; // free: the nodes that stand in front of the wall
   let inside = 0; // the radius of a wall the wearer stands in the middle of, or 0: the graph is in front of them
   let framed = true, size = 0.85;   // framed: the page keeps the graph fitted, until the wearer carries or scales it. size: radius that holds nearly every node
 
   /** How far the shown nodes reach. Call it when the positions they come to rest at have changed. */
   function measure() {
     const p = env.rest(), off = env.hidden(), d = []; for (let i = 0; i < env.count(); i++) if (!off[i]) d.push(Math.hypot(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])); d.sort((a, b) => a - b);
+    free = []; if (inside) for (let i = 0; i < env.count(); i++) if (Math.hypot(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) < inside * OUT) free.push(i);
     size = Math.max(0.1, d[Math.ceil((d.length - 1) * 0.95)] || 0, (d.at(-1) || 0) * 0.9);
+    if (free.length) { const t = goal(), was = t.pos.clone(); keepClear(t); if (was.distanceTo(t.pos) > 1e-3) go(t); }
   }
+  /** Out of the wall, in front of it. */
+  const isOut = i => inside > 0 && Math.hypot(env.rest()[i * 3], env.rest()[i * 3 + 1], env.rest()[i * 3 + 2]) < inside * OUT;
   const goal = () => ({ yaw: pose.to?.yaw ?? pose.yaw, pitch: pose.to?.pitch ?? pose.pitch, scale: pose.to?.scale ?? pose.scale, out: pose.to?.out ?? pose.out, pos: (pose.to?.pos ?? pose.pos).clone() });
   /** Nothing comes nearer than 40 cm or gets behind the head. whole: the ball round the graph keeps out, not only its nodes. */
   function keepClear(p = pose, whole = false) {
     if (inside) {
-      p.scale = clamp(p.scale, 1, 3); p.pitch = clamp(p.pitch, -0.6, 0.6); p.out = clamp(p.out ?? 1, 1, FAR);
-      const most = p.scale * inside * p.out - CLOSE, d = p.pos.length(); if (d > most) p.pos.multiplyScalar(most / d); return;
+      p.scale = clamp(p.scale, 1, 3); p.pitch = clamp(p.pitch, -0.6, 0.6); p.out = clamp(p.out ?? 1, 1, far);
+      const most = p.scale * inside * p.out - CLOSE, d = p.pos.length(); if (d > most) p.pos.multiplyScalar(most / d); if (!free.length) return;
+      const rest = env.rest(), q = spin(p), at = free.map(i => new THREE.Vector3().fromArray(bend([rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]], 0, p.out)).multiplyScalar(p.scale).applyQuaternion(q)), l2 = p.pos.lengthSq() || 1, ok = f => at.every(x => w.copy(p.pos).multiplyScalar(clamp(-x.dot(p.pos) / l2, 0, f)).add(x).length() >= FACE); // all the way there, so that none goes through the head and out behind it
+      if (!ok(1)) { let a = 0, b = 1; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } p.pos.multiplyScalar(a); } return;
     }
     p.scale = clamp(p.scale, ...SCALE); const d = p.pos.length(); if (d < 1e-3) { p.pos.set(0, 0, -size * p.scale - NEAREST); return; } let near = d - size * p.scale; if (d > 6) p.pos.multiplyScalar(6 / d); if (near >= NEAREST) return;
     if (!whole) { // the way to the graph, seen by its nodes
@@ -63,7 +70,7 @@ export function createSpace(env) {
     } else {
       if (t.scale > 1) { const f = Math.min(k, t.scale); about(1 / f); k /= f; }
       const along = t.pos.dot(d); if (along < 0 && k > 1) { const from = wallAt(t, d), used = Math.min(from * (k - 1), -along); t.pos.addScaledVector(d, used); k *= from / wallAt(t, d); } // it was pulled in on this side: back the same way
-      if (k > 1.0001) { const to = wallAt(t, d) * k; t.pos.multiplyScalar(k ** -3); t.out = clamp(w0.copy(d).multiplyScalar(to).sub(t.pos).length() / inside, was, FAR); } // what is left of a pull on another side goes as the wall unbends, and here it never comes nearer
+      if (k > 1.0001) { const to = wallAt(t, d) * k; t.pos.multiplyScalar(k ** -3); t.out = clamp(w0.copy(d).multiplyScalar(to).sub(t.pos).length() / inside, was, far); } // what is left of a pull on another side goes as the wall unbends, and here it never comes nearer
     }
     if (t.out !== was) { // what dir points at stays there; the further away, the more the middle of the wall comes to the front
       const a = Math.atan2(d.x, -d.z), at = wrap(a + t.yaw) * was / t.out - a, z = 1 / t.out, most = Math.max(0, 170 * DEG * (z - 0.42) / 0.58), y = clamp(wrap(at + a), -most, most) - a; t.yaw += wrap(y - t.yaw); t.pitch *= was / t.out;
@@ -117,8 +124,9 @@ export function createSpace(env) {
   /** Turns the wall so that the middle of these nodes is in the free part of the view, at a height that is easy to look at. */
   function toFront(ids, s) {
     const t = goal(), R = room(); v.set(0, 0, 0); for (const i of ids) v.add(w.fromArray(env.rest(), i * 3)); v.divideScalar(ids.length); if (v.length() < 0.05) return;
-    const big = clamp(s ?? nearness(t), 1, 3); if (s) t.out = 1; v.setLength(inside); v.fromArray(bend(v.toArray(), 0, t.out)); const d = v.length(), az = Math.atan2(v.x, -v.z), el = Math.asin(clamp(v.y / d, -1, 1)), to = Math.atan((R.l + R.r) / 2), up = clamp(el, -4 * DEG, 12 * DEG);
-    t.yaw = pose.yaw + wrap(az - to - pose.yaw); t.pitch = 0; const away = Math.max(CLOSE, d / big); t.scale = t.out > 1 ? 1 : clamp(big * away / d, 1, 3); tiltTo(t, up, to); w.copy(v).multiplyScalar(t.scale).applyQuaternion(spin(t)); t.pos.set(Math.sin(to) * Math.cos(up), Math.sin(up), -Math.cos(to) * Math.cos(up)).multiplyScalar(t.out > 1 ? d : away).sub(w); framed = false; keepClear(t); go(t);
+    const single = ids.every(isOut), own = single ? Math.min(...ids.map(i => w.fromArray(env.rest(), i * 3).length())) : inside; // in front of the wall already: a turn is enough
+    const big = single ? 1 : clamp(s ?? nearness(t), 1, 3); if (s) t.out = 1; v.setLength(own); v.fromArray(bend(v.toArray(), 0, t.out)); const d = v.length(), az = Math.atan2(v.x, -v.z), el = Math.asin(clamp(v.y / d, -1, 1)), to = Math.atan((R.l + R.r) / 2), up = clamp(el, -4 * DEG, 12 * DEG);
+    t.yaw = pose.yaw + wrap(az - to - pose.yaw); t.pitch = 0; const away = single ? d : Math.max(CLOSE, d / big); t.scale = t.out > 1 ? 1 : clamp(big * away / d, 1, 3); tiltTo(t, up, to); w.copy(v).multiplyScalar(t.scale).applyQuaternion(spin(t)); t.pos.set(Math.sin(to) * Math.cos(up), Math.sin(up), -Math.cos(to) * Math.cos(up)).multiplyScalar(t.out > 1 ? d : away).sub(w); framed = false; keepClear(t); go(t);
   }
   /** The pitch at which what v points at stands at the height `up`. */
   function tiltTo(t, up, to) { w.copy(v).normalize().applyAxisAngle(w0.set(0, 1, 0), t.yaw); const a = Math.atan2(w.y, -w.z), b = Math.atan2(Math.sin(up), Math.cos(up) * Math.cos(to)); t.pitch = clamp(b - a, -0.6, 0.6); }
@@ -173,5 +181,5 @@ export function createSpace(env) {
   return { pose, measure, goal, room, fitPose, settle, fit, locate, centre, turn, zoom, push, nearness, move, step, keepClear, go, camera,
     /** A stored camera or an earlier goal(). */
     restore(c, animate = true) { const t = { yaw: c.yaw, pitch: c.pitch, scale: c.scale, out: inside ? c.out ?? 1 : 1, pos: Array.isArray(c.pos) ? new THREE.Vector3(...c.pos) : c.pos.clone() }; framed = !!c.framed; keepClear(t); if (animate) go(t); else { Object.assign(pose, t, { spin: 0, to: null }); } },
-    get framed() { return framed; }, set framed(on) { framed = on; }, get size() { return size; }, follow, get inside() { return inside; }, set inside(r) { inside = r; pose.out = 1; pose.to = null; } };
+    get framed() { return framed; }, set framed(on) { framed = on; }, get size() { return size; }, follow, isOut, /** How wide the wall is, in degrees: a wider one goes further away until all of it is in view. */ set wide(deg) { far = FAR * Math.max(1, deg / 200); pose.out = Math.min(pose.out, far); if (pose.to?.out > far) pose.to.out = far; }, get inside() { return inside; }, set inside(r) { inside = r; pose.out = 1; pose.to = null; } };
 }

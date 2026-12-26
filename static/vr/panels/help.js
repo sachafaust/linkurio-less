@@ -3,7 +3,7 @@
 export default {
   name: 'help', slot: 'dialog', title: 'Help', icon: 'KeyboardOutline', size: [46, 38], state: a => ({ tab: a?.tab || null }),
   layout(l, m) {
-    const H = m.data.help; if (!H) { l.empty('Loading…', { busy: true }); return; } const c = H.helpContent({ kind: m.data.kind, prefs: m.S.prefs, status: m.S.status }), s = l.state; s.tab ||= c.open; l.tabs('tab', c.tabs, s.tab, id => { s.tab = id; });
+    const H = m.data.help; if (!H) { l.empty('Loading…', { busy: true }); return; } const c = H.helpContent({ kind: m.data.kind, prefs: m.S.prefs, status: m.S.status, wall: m.S.room === 'model' && m.G.doc.layout.name === 'wall' }), s = l.state; s.tab ||= c.open; l.tabs('tab', c.tabs, s.tab, id => { s.tab = id; });
     if (s.tab === 'controller' || s.tab === 'hand') {
       const map = [...c.mapOf(s.tab)].sort((p, q) => (p.hand === 'left' ? 0 : 1) - (q.hand === 'left' ? 0 : 1)), said = d => (d.on ? `${d.on}: ${d.label[0].toLowerCase() + d.label.slice(1)}` : d.label);
       l.footer(3.2, () => l.columns([1.5, 1], [q => q.segment('main', c.hand.options.map(o => ({ id: o.id, label: `${o.label} hand first` })), c.hand.value, id => c.hand.options.find(o => o.id === id).run), q => q.buttons(c.actions.map(a => ({ id: a.id, label: a.label, do: [a.run, { close: true }] })), { align: 'right' })]));

@@ -50,3 +50,7 @@ test('with more links than can be drawn, each category keeps one, the asked one 
 test('no step of the layout holds a frame up, also with every category in one district', () => {
   const names = many('AWS', 600), m = readModel({ categories: cats(names), links: [] }), g = wallOf(m, () => null); const took = []; for (;;) { const t = performance.now(), r = g.next(); took.push(performance.now() - t); if (r.done) break; } took.sort((a, b) => a - b); assert.ok(took.length > 100, String(took.length)); const most = took[Math.floor(took.length * 0.95)]; assert.ok(most < 12, String(most)); // not the longest: another program can hold any one up
 });
+test('what stands in front of the wall keeps its direction while the wall goes away, and the way back is exact', async () => {
+  const { bend, WALL } = await import('../../static/vr/schema.js'); const az = p => Math.atan2(p[0], -p[2]) * 180 / Math.PI;
+  for (const out of [1.5, 2.8, 3.92]) for (const r of [0.6, 0.9, 1.4, 1.9, WALL.radius]) for (const a of [-40, 10, 40]) { const p = [Math.sin(a * Math.PI / 180) * r, 0.1, -Math.cos(a * Math.PI / 180) * r], q = bend([...p], 0, out), b = bend([...q], 0, out, true); assert.ok(Math.hypot(b[0] - p[0], b[1] - p[1], b[2] - p[2]) < 1e-3, `${out} ${r} ${a}: ${b} for ${p}`); if (r < 1) assert.ok(Math.abs(az(q) - az(p)) < 7, `${az(p)} to ${az(q)}`); }
+});

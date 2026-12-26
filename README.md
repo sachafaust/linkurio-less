@@ -115,9 +115,13 @@ The Mac must stay on, open, and connected. The launcher prevents idle sleep. Web
 What the 3D and VR page does differently from the 2D page:
 
 - It opens the last graph you had there, or the AWS starter scene. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`, `none`) picks one, and `?viz=<id>` opens a saved view.
-- **Data model** is a mode of its own, not a window: **Explore the data model** on the start screen, or **Data model** in the bar. Every category stands on a wall around you, grouped by product. Press one for its links and properties, press twice to open what it links to, and use **Back to your graph** to leave. Your graph waits unchanged. Grab it anywhere, with one hand or both, and push: it goes away from you until the whole model is in one view. Pull, and it comes close. **Around you** puts it back.
-- **Two sources.** The start screen and the bar have a switch, for example **Cartography** and **Wiz**. It works on the graph and in the data model, and each source keeps its graph, its undo steps and your place in it. The first time, Wiz opens with its internet-exposed machines and what they link to. `tools/quest.py` uses the Wiz connection saved on this machine and reads the setting when it starts. Without one, **Wiz** shows placeholder data (`tools/wiz_sample.py`): the names are invented and the model is a simplified picture, not the schema of a tenant. `--no-wiz` leaves Wiz out.
-- **Products**, in the bar of the data model, shows the whole schema of Cartography one product at a time. A grey category is one that your data does not hold. See [Schemas](#schemas).
+- **Graph** and **Data model** are the two modes. Choose one on the start screen, and switch between them at the left of the bar. Your graph waits unchanged.
+- **The data model** stands on a wall around you: the whole schema of Cartography, and grey for what your data does not hold. Press a category for its links and properties, and press twice to open what it links to. Grab the wall anywhere, with one hand or both. Push, and it goes away until all of it is in view. Pull, and it comes close.
+- **Pull one category out.** Select it, then drag it: it comes alone and stays where you let go. **Put it back** returns it, and **Around you** returns all of them.
+- **The card** of a category opens small, under the view. **Details** opens it in full. Drag it by any part that is no button; the next card opens where you put it.
+- **Show** chooses the whole schema, one module, or only what your data holds. **By module** gives every intel module a field of its own. See [Schemas](#schemas).
+- **The left controller**, in the data model: the trigger selects and drags like the right one, the grip pushes, pulls and turns the wall, the stick turns it, a press on the stick straightens it, X is undo, and Y is redo, or finds a category when you hold it. **Controls** in the lower bar shows this for both hands.
+- **Two sources.** **Data from** on the start screen, and the button with the name of the source in the bar, choose where the data comes from, for example **Cartography** or **Wiz**. This works on the graph and in the data model, and each source keeps its graph, its undo steps and your place in it. The first time, Wiz opens with its internet-exposed machines and what they link to. `tools/quest.py` uses the Wiz connection saved on this machine and reads the setting when it starts. Without one, **Wiz** shows placeholder data (`tools/wiz_sample.py`): the names are invented and the model is a simplified picture, not the schema of a tenant. `--no-wiz` leaves Wiz out.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
@@ -190,7 +194,7 @@ The client sends queries only. A mutation is refused before the request is built
 
 ## Schemas
 
-A connected database shows only the types it holds. `data/schemas/` has the whole schema of a supported source, so the data model can show the rest too. In 2D choose a product above the map in **Understand your data model**. In VR press **Products** in the data model. Each product says how many of its categories your data holds, and the others are grey.
+A connected database shows only the types it holds. `data/schemas/` has the whole schema of a supported source, so the data model can show the rest too. In 2D choose a product above the map in **Understand your data model**. In VR the data model starts with all of it, and **Show** chooses a product. Each product says how many of its categories your data holds, and the others are grey.
 
 | File | From |
 |---|---|

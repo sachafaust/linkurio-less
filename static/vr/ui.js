@@ -109,7 +109,7 @@ class Panel {
     this.stale = !sameOps(this.painted, l.ops) || (b?.used && !sameOps(b.painted, b.list.ops)) || !this.mesh.visible;
   }
   resize(w, h) {
-    if (w === this.pw && h === this.ph) return; this.pw = w; this.ph = h; this.w = w * this.m; this.h = h * this.m; this.surface?.dispose(); this.surface = new Surface(w, h); this.painted = null; if (this.window) this.window.now && (this.window.x = null);
+    if (w === this.pw && h === this.ph) return; const m = this.pw && this.ui.moved.get(this.name); if (m) { const k = this.m / m.dist / DEG / 2, bars = (this.ui.low ? -18.8 : -23.8) + h * k, top = m.top ?? m.el + this.ph * k, low = m.low ?? this.ph, el = top - h * k; this.ui.moved.set(this.name, { ...m, top, low, el: h > low ? Math.max(el, bars) : el }); } /* one that was moved keeps its upper edge, by which it is held, unless it would grow over the bars */ this.pw = w; this.ph = h; this.w = w * this.m; this.h = h * this.m; this.surface?.dispose(); this.surface = new Surface(w, h); this.painted = null; if (this.window) this.window.now && (this.window.x = null);
     this.stand(); this.mesh.material.map = this.surface.tex; this.mesh.material.needsUpdate = true;
   }
   fitWindow(b) {
@@ -153,6 +153,7 @@ class Panel {
       if (base.above) { const q = ui.seen?.(base.above); if (q) el += q.ph / U + 0.4; }
       const wide = this.pw / U / 2 / Math.cos(el * DEG); if (base.row != null) az = ui.rowAt(this).az; else if (base.flank) az = base.flank * Math.min(ui.rowAt(null).half + FLANK_GAP + wide, (ui.tight() ? EDGE : 54) - wide); if (ui.mirror && base.side) az = -az;
       if (ui.tight() && (this.slot === 'left' || this.slot === 'tool')) { fit = ui.both() ? BOTH : 1; az = Math.sign(az) * (EDGE - this.pw / U / 2 * fit); }
+      if (base.above === 'legend' && ui.low) { const bar = ui.seen('top'); if (bar?.where && el + hh > bar.where.el - bar.ph / U / 2) az = Math.sign(az) * Math.max(Math.abs(az), bar.pw / U / 2 / Math.cos(bar.where.el * DEG) + 0.4 + wide); } // beside the end of the bar
       if (base.above === 'zoom') { const bar = ui.seen(ui.low ? 'top' : 'toolbar'), s = ui.beside(Math.sign(az)); if (bar) el = Math.max(el, bar.where.el + bar.ph / U / 2 + 0.4 + hh); if (s) az = Math.sign(az) * (Math.abs(s.where.az) - s.pw / U / 2 * s.where.fit - 0.6 - wide); }
       if (ui.typing && !ui.near() && ui.tight() && ['left', 'tool', 'dialog', 'center'].includes(this.slot)) el = Math.max(el, hh * fit - 15.1); // clear of the keys
     }
@@ -222,7 +223,9 @@ export function createUi(opts) {
   ui.both = () => { const on = list.filter(p => atSide(p) && p.visible); return on.some(p => p.slot === 'left') && on.some(p => p.slot !== 'left'); };
   ui.beside = way => list.find(p => atSide(p) && p.visible && p.pw && p.where && Math.sign(p.where.az) === way) || null;
   ui.seen = name => { const p = all.get(name); return p?.visible && p.pw ? p : null; }; ui.chipUp = () => !!ui.seen('chip');
-  ui.middle = () => { const f = free(), l = f.left > -40, r = f.right < 40; return l === r ? 0 : l ? Math.min(12, (f.left + 45) / 2) : Math.max(-12, (f.right - 45) / 2); };
+  ui.middle = () => {
+    const f = free(); for (const p of list) if (p.def.grab && seen(p) && p.where && p.where.el - p.ph / U / 2 < -12) { const w = p.pw / U * p.where.fit / 2; if (p.where.az < -8) f.left = Math.max(f.left, p.where.az + w); if (p.where.az > 8) f.right = Math.min(f.right, p.where.az - w); } // a small card takes nothing of the view, but a notice goes beside it
+    const l = f.left > -40, r = f.right < 40; return l === r ? 0 : l ? Math.min(12, (f.left + 45) / 2) : Math.max(-12, (f.right - 45) / 2); };
   /** The dock row: where p stands in it, and half its width, both in degrees of azimuth. */
   ui.rowAt = p => { const row = list.filter(q => q.base.row != null && (q === p || q.visible) && q.pw).sort((a, b) => a.base.row - b.base.row), k = 1 / Math.cos(PLACE.strip.el * DEG), all_ = row.reduce((a, q) => a + q.pw / U, 0) + ROW_GAP * Math.max(0, row.length - 1); let x = -all_ / 2, az = 0; for (const q of row) { const w = q.pw / U; if (q === p) az = (x + w / 2) * k; x += w + ROW_GAP; } return { az, half: Math.max(all_ / 2, 27) * k }; };
   const moves = p => p.base.row != null || p.base.flank || p.slot === 'toast' || p.name === 'chip' || atSide(p) || p.slot === 'dialog' || p.slot === 'center';
@@ -470,9 +473,9 @@ export function createUi(opts) {
   const GLOW_F = 'uniform vec2 size; uniform float r; uniform float fill; uniform vec3 color; varying vec2 vUv;\nvoid main() { vec2 p = (vUv - 0.5) * size; vec2 d = abs(p) - (size - 0.008) * 0.5 + r; float s = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; float e = max(fwidth(s), 0.0002); float a = max((1.0 - smoothstep(-e, e, s)) * fill, 1.0 - smoothstep(0.0012, 0.0012 + e, abs(s))); if (a < 0.01) discard; gl_FragColor = vec4(color, a);\n#include <colorspace_fragment>\n}';
   const glows = [0, 1].map(() => { const g = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 12, 2), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: GLOW_F, transparent: true, depthWrite: false, uniforms: { size: { value: new THREE.Vector2() }, r: { value: 0 }, fill: { value: 0.16 }, color: { value: new THREE.Color() } } })); g.visible = false; g.frustumCulled = false; g.name = 'ui-glow'; g.userData = { key: '' }; g.matrixAutoUpdate = false; group.add(g); return g; });
   function paintGlow() {
-    let n = 0; for (const [, h] of hovers) { if (n > 1) break; const { panel: p } = h, z = p.visible && p.mesh.visible && !blocked(p) ? p.zone(h.control) : null, b = z && !z.move && !z.off && (z.do || z.slide || z.menu || z.pull) ? p.boxOf(z) : null; if (!b) continue; const g = glows[n++], u = g.material.uniforms, k = p.m, e = 0.004 / k;
+    let n = 0; for (const [, h] of hovers) { if (n > 1) break; const { panel: p } = h, z = p.visible && p.mesh.visible && !blocked(p) ? p.zone(h.control) : null, b = z && (!z.move || p.def.grab) && !z.off && (z.move || z.do || z.slide || z.menu || z.pull) ? p.boxOf(z) : null; if (!b) continue; const g = glows[n++], u = g.material.uniforms, k = p.m, e = 0.004 / k;
       if (g.userData.p !== p || g.userData.x !== b[0] || g.userData.y !== b[1] || g.userData.w !== b[2] || g.userData.h !== b[3] || g.userData.shape !== p.shape) { Object.assign(g.userData, { p, x: b[0], y: b[1], w: b[2], h: b[3], shape: p.shape }); const q = g.geometry.attributes.position, uv = g.geometry.attributes.uv; for (let i = 0; i < q.count; i++) { p.at(b[0] - e + uv.getX(i) * (b[2] + 2 * e), b[1] - e + (1 - uv.getY(i)) * (b[3] + 2 * e), 0.004, v3); q.setXYZ(i, v3.x, v3.y, v3.z); } q.needsUpdate = true; u.size.value.set((b[2] + 2 * e) * k, (b[3] + 2 * e) * k); u.r.value = Math.min(z.r, b[2] / 2, b[3] / 2) * k; }
-      g.matrix.copy(p.mesh.matrix); g.matrixWorldNeedsUpdate = true; g.renderOrder = p.order + 0.5; g.material.depthTest = !p.base.over; u.fill.value = h.down ? 0.36 : 0.16; u.color.value.set(p.def.look === 'bar' ? '#2dd4bf' : ui.C.teal); g.visible = true; }
+      g.matrix.copy(p.mesh.matrix); g.matrixWorldNeedsUpdate = true; g.renderOrder = p.order + 0.5; g.material.depthTest = !p.base.over; u.fill.value = z.move ? 0 : h.down ? 0.36 : 0.16; u.color.value.set(p.def.look === 'bar' ? '#2dd4bf' : ui.C.teal); g.visible = true; }
     for (; n < 2; n++) glows[n].visible = false;
   }
   function tidyHover() { for (const [k, h] of hovers) if (!h.panel.visible) hovers.delete(k); }

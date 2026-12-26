@@ -28,14 +28,15 @@ const row = (on, act, label, when, more = {}) => ({ on, act, label, when, ...mor
 export const BINDINGS = [
   // Trigger or pinch, moved
   row('drag', null, '', c => !graph(c) && c.on !== 'panel'),
+  row('drag', 'node', 'drag to pull it out', c => c.wall && c.loose && (c.tool === 'point' || c.tool === 'add') && !c.near && !c.add), // selected, or out already. Any other is part of the wall
   row('drag', 'turn', 'drag to turn, push or pull', c => c.wall && (c.tool === 'point' || c.tool === 'add') && !c.near && (!c.add || c.pinchAdd) && (thing(c) || space(c))),
   row('drag', null, '', c => c.pinchAdd && graph(c) && c.on !== 'handle'),
   row('drag', 'stroke', 'paint', c => graph(c) && c.tool === 'brush', { stroke: 'brush' }),
   row('drag', 'stroke', 'draw a loop', c => graph(c) && c.tool === 'lasso', { stroke: 'node' }),
   row('drag', 'stroke', 'draw a loop', c => graph(c) && c.tool === 'edge-lasso', { stroke: 'edge' }),
+  row('drag', 'stroke', 'drag for a link lasso', c => (space(c) || c.wall && thing(c)) && c.near, { stroke: 'edge', kind: 'controller', cmd: ['tool:edge-lasso'], keys: 'Hold {tool2} + drag' }),
+  row('drag', 'stroke', 'drag for a lasso', c => (space(c) || c.wall && thing(c)) && c.add, { stroke: 'node', kind: 'controller', cmd: ['tool:lasso'], keys: 'Hold {tool1} + drag' }),
   row('drag', null, '', c => thing(c) && (c.add || c.near)),
-  row('drag', 'stroke', 'drag for a link lasso', c => space(c) && c.near, { stroke: 'edge', kind: 'controller', cmd: ['tool:edge-lasso'], keys: 'Hold {tool2} + drag' }),
-  row('drag', 'stroke', 'drag for a lasso', c => space(c) && c.add, { stroke: 'node', kind: 'controller', cmd: ['tool:lasso'], keys: 'Hold {tool1} + drag' }),
   row('drag', 'badge', 'pull for categories', c => c.on === 'badge'),
   row('drag', 'node', 'drag to move', thing),
   row('drag', 'turn', 'drag to turn', space),
@@ -65,7 +66,7 @@ export const BINDINGS = [
   row('grip', 'carry', 'Push, pull or turn', c => c.wall && graph(c) && !c.stroke && !c.badge),
   row('grip', 'carry', 'Carry the graph', c => graph(c) && !c.stroke && !c.badge),
   // Face buttons
-  row('primary.tap', 'pin-flip', 'Pin on release', c => c.moving, { kind: 'controller', role: 'tool' }),
+  row('primary.tap', 'pin-flip', 'Pin on release', c => c.moving && !c.wall, { kind: 'controller', role: 'tool' }),
   row('primary.tap', 'menu', 'Menu', c => !c.editing && (c.on === 'panel' || graph(c)), { kind: 'controller', role: 'tool' }),
   row('primary.held', 'add', '+ select', () => true, { kind: 'controller', role: 'tool' }),
   row('primary.tap', 'undo', 'Undo', c => !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['undo'], keys: '{off1}' }),
@@ -73,6 +74,7 @@ export const BINDINGS = [
   row('secondary.tap', 'close', 'Close', () => true, { kind: 'controller', role: 'tool', cmd: ['close'], keys: '{tool2}' }),
   row('secondary.held', 'near', '+ neighbors', () => true, { kind: 'controller', role: 'tool' }),
   row('secondary.tap', 'redo', 'Redo', c => !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['redo'], keys: '{off2}' }),
+  row('secondary.hold', 'commands', 'hold to find a category', c => c.room === 'model' && !c.dialog && !c.editing, { kind: 'controller', role: 'off' }),
   row('secondary.hold', 'commands', 'hold for commands', c => !c.dialog && !c.editing, { kind: 'controller', role: 'off', cmd: ['commands'], keys: 'Hold {off2}' }),
   // Sticks. The larger axis picks the row and keeps it until the stick is centred.
   row('stick.y', 'radius', 'Brush size', c => c.stroke === 'brush'), row('stick.x', null, '', c => c.stroke === 'brush'),
@@ -82,9 +84,12 @@ export const BINDINGS = [
   row('stick.y', 'scroll', 'Scroll', c => c.on === 'panel'), row('stick.x', 'columns', 'columns', c => c.on === 'panel'),
   row('stick.y', null, '', c => c.blocked), row('stick.x', null, '', c => c.blocked),
   row('stick.y', 'radius', 'Brush size', c => c.tool === 'brush', { role: 'off' }),
+  row('stick.y', 'zoom', 'Nearer, farther', c => c.wall, { role: 'tool' }), row('stick.x', 'turn', 'turn the wall', c => c.wall, { role: 'tool' }),
+  row('stick.y', 'pan', 'Up, down', c => c.wall, { role: 'off' }), row('stick.x', 'pan', 'turn the wall', c => c.wall, { role: 'off' }),
   row('stick.y', 'zoom', 'Zoom', () => true, { role: 'tool', kind: 'controller', cmd: ['zoom'], keys: 'Stick up / down' }), row('stick.x', 'turn', 'turn', () => true, { role: 'tool' }),
   row('stick.y', 'pan', 'Pan', () => true, { role: 'off' }), row('stick.x', 'pan', 'Pan', () => true, { role: 'off' }),
   row('stick.click', 'locate', 'Locate', c => !c.blocked && !c.editing, { kind: 'controller', role: 'tool', cmd: ['locate'], keys: 'Stick click' }),
+  row('stick.click', 'home', 'Straighten the wall', c => c.wall && !c.blocked && !c.editing, { kind: 'controller', role: 'off' }),
   row('stick.click', 'minimap', 'Minimap', c => c.room !== 'model' && !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['minimap'], keys: '{offHand} stick click' }),
   // Microgestures of a hand, by gamepad button. Off until the headset probe passes.
   row('micro.9', 'menu', 'Menu', c => c.on === 'panel' || graph(c), { kind: 'hand', role: 'tool' }),
@@ -103,7 +108,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a
 const angle = (a, b) => { const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; return Math.atan2(len(c), dot(a, b)); };
 const rightOf = ([x, y, z, w]) => { const v = [1 - 2 * (y * y + z * z), 0, 2 * (x * z - w * y)], l = len(v); return l > 1e-6 ? [v[0] / l, 0, v[2] / l] : [1, 0, 0]; }; // level, whatever the head tilt
 const EMPTY = Object.freeze({ on: 'empty', key: 'empty', id: null, ids: Object.freeze([]), kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: Object.freeze([0, 0, 0]) });
-const CTX = { typing: false, dialog: false, menu: false, tool: 'point', wall: false, peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null };
+const CTX = { typing: false, dialog: false, menu: false, tool: 'point', wall: false, room: 'graph', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null };
 const isTouch = profile => /(oculus|meta-quest)-touch/i.test(profile || '');
 const EDITS = new Set(['node', 'stroke', 'badge', 'slide', 'row', 'panel']), GRAPH_EDITS = new Set(['node', 'stroke', 'badge']), VIEWS = new Set(['turn', 'carry', 'both']);
 
@@ -132,7 +137,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
 
   function context(s, hit, mods = modsOf(s)) {
     const g = [...gestures], own = g.find(x => x.srcs.includes(s));
-    return { on: hit.on, node: hit.kind, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', wall: !!ctx.wall, blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, selection: ctx.selection || 0,
+    return { on: hit.on, node: hit.kind, loose: !!hit.loose, room: ctx.room, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', wall: !!ctx.wall, blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, selection: ctx.selection || 0,
       own: own?.verb || null, moving: g.some(x => x.verb === 'node'), stroke: g.find(x => x.verb === 'stroke')?.stroke || null, badge: g.some(x => x.verb === 'badge'), editing: !!history || g.some(x => EDITS.has(x.verb)) };
   }
   const fits = (r, s, on) => r.on === on && (!r.kind || r.kind === s.kind) && (!r.role || r.role === role(s));
