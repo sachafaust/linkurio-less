@@ -17,6 +17,6 @@ export const SHORTCUTS = {
 /** What a shortcut is in this room: { name, label, icon, run, off }. off: why it cannot be used now. m: the model of the panels. */
 export function shortcut(name, m) {
   const room = m.S.room === 'model' ? 'model' : 'graph', s = SHORTCUTS[name]?.[room]; if (!s) { const g = SHORTCUTS[name]?.graph; return { name, label: g?.label || 'Empty', icon: g?.icon || 'Close', run: null, off: g ? 'That works on your graph' : 'Choose one in Settings' }; }
-  const run = s.by ? cmd('model.sort', { by: m.data?.datamodel?.by === 'module' ? 'name' : 'module' }) : s.run, h = m.history, off = name === 'undo' && !h?.canUndo ? 'Nothing to undo' : name === 'redo' && !h?.canRedo ? 'Nothing to redo' : ['expand', 'pin'].includes(name) && !m.sel.nodes.size ? 'Select a node first' : null;
+  const run = s.by ? cmd('model.sort', { by: m.data?.datamodel?.by === 'module' ? 'name' : 'module' }) : s.run, h = m.history, own = !!m.S.power /* it may have steps of its own, and says itself when there are none */, off = name === 'undo' && !h?.canUndo && !own ? 'Nothing to undo' : name === 'redo' && !h?.canRedo && !own ? 'Nothing to redo' : ['expand', 'pin'].includes(name) && !m.sel.nodes.size ? 'Select a node first' : null;
   return { name, label: s.label, icon: s.icon, run, off };
 }

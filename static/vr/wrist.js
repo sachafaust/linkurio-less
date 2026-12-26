@@ -110,7 +110,7 @@ export function factsOf(node, caption = '', most = 3) {
 export const POCKETS = 3;
 /** Three places for nodes that stay with the wearer. load() gives what was kept, save(list) keeps it. */
 export function createPockets({ load = () => null, save = () => {} } = {}) {
-  const ok = p => p && typeof p === 'object' && p.node?.id != null && Array.isArray(p.node.labels) && p.source?.id != null, was = load(), list = Array.from({ length: POCKETS }, (_, i) => (ok(was?.[i]) ? was[i] : null)); let next = Math.max(0, ...list.map(p => (p?.n || 0) + 1));
+  const text = x => typeof x === 'string', ok = p => text(p?.node?.id) && Array.isArray(p.node.labels) && p.node.labels.every(text) && text(p.node.category) && !!p.node.props && typeof p.node.props === 'object' && text(p.source?.id) && text(p.source.label), was = load(), list = Array.from({ length: POCKETS }, (_, i) => (ok(was?.[i]) ? { ...was[i], n: Number.isFinite(was[i].n) ? was[i].n : 0 } : null)); let next = Math.max(0, ...list.map(p => (p?.n || 0) + 1));
   const find = (id, source) => list.findIndex(p => p && p.node.id === id && p.source.id === source);
   /** Which pocket a node goes to that is let go over pocket i, or anywhere on the wrist (-1): an empty one while there is one, else i, else the oldest. */
   function slotFor(i = -1, id = null, source = null) {

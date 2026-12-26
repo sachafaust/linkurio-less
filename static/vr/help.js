@@ -63,11 +63,12 @@ const SKIN = {
 // Rows from the top. `in` is the side of the other hand, where the thumb buttons are.
 const PLACE = { controller: { in: ['secondary', 'primary', 'trigger'], out: ['stick', 'stickClick', 'grip'] }, hand: { in: [], out: HAND } };
 
-/** Breaks a label at a comma when it is too long for one line. */
+/** Breaks a label at a comma when it is too long for one line. When two lines do not hold it either: as even as can be, and four parts on three lines. */
 export function twoLines(label, fits) {
   if (fits(label)) return [label]; const parts = label.split(', '); if (parts.length < 2) return [label];
   let best = 1; for (let i = 1; i < parts.length; i++) if (fits(parts.slice(0, i).join(', ') + ',')) best = i;
-  return [parts.slice(0, best).join(', ') + ',', parts.slice(best).join(', ')];
+  const cut = (a, b = parts.length) => [parts.slice(0, a), parts.slice(a, b), parts.slice(b)].filter(q => q.length).map((q, i, all) => q.join(', ') + (i < all.length - 1 ? ',' : '')), two = cut(best); if (two.every(fits)) return two;
+  const ways = parts.slice(1).flatMap((_, i) => (parts.length > 3 ? parts.slice(i + 2).map((x, k) => cut(i + 1, i + 2 + k)) : [cut(i + 1)])), wide = q => Math.max(...q.map(s => s.length)); return ways.reduce((a, q) => (wide(q) < wide(a) ? q : a));
 }
 
 class LabelSet {
@@ -114,12 +115,12 @@ class LabelSet {
     const { g } = this, cx = slot % COLS * CELL_W, cy = Math.floor(slot / COLS) * CELL_H, size = 41, name = controlName(t.control, this.hand), round = name.length === 1, plain = t.control === 'otherHand';
     g.save(); g.translate(cx, cy); g.textBaseline = 'middle'; g.font = `600 ${round ? 38 : 32}px ${FONT}`; const capW = plain ? 0 : round ? 58 : Math.ceil(g.measureText(name).width) + 26;
     g.font = `500 ${size}px ${FONT}`; const left = plain ? 22 : capW + 26, room = CELL_W - 6 - left - 20, lines = twoLines(t.label, s => g.measureText(s).width <= room);
-    let k = 1; for (const s of lines) k = Math.min(k, room / g.measureText(s).width); const px = Math.max(24, Math.floor(size * k)); g.font = `500 ${px}px ${FONT}`;
-    const w = Math.min(CELL_W - 4, Math.ceil(left + Math.max(...lines.map(s => g.measureText(s).width)) + 20)), h = lines.length > 1 ? 114 : 76, hot = t.held, call = t.control === this.call;
+    const three = lines.length > 2, step = three ? 35 : 44; let k = three ? 0.8 : 1; for (const s of lines) k = Math.min(k, room / g.measureText(s).width); const px = Math.max(24, Math.floor(size * k)); g.font = `500 ${px}px ${FONT}`;
+    const w = Math.min(CELL_W - 4, Math.ceil(left + Math.max(...lines.map(s => g.measureText(s).width)) + 20)), h = three ? 120 : lines.length > 1 ? 114 : 76, hot = t.held, call = t.control === this.call;
     g.globalAlpha = t.off && !hot ? 0.62 : 1;
     g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, 18); g.fillStyle = hot ? C.on : C.fill; g.fill(); g.strokeStyle = call ? C.call : hot ? C.onEdge : C.edge; g.lineWidth = call ? 6 : 3; g.stroke();
     if (!plain) { g.beginPath(); g.roundRect(12, h / 2 - 27, capW, 54, round ? 27 : 12); g.fillStyle = C.cap; g.fill(); g.fillStyle = C.capText; g.textAlign = 'center'; g.font = `600 ${round ? 38 : 32}px ${FONT}`; g.fillText(name, 12 + capW / 2, h / 2 + 2); }
-    g.textAlign = 'left'; g.font = `500 ${px}px ${FONT}`; g.fillStyle = hot ? '#ffffff' : t.off ? C.muted : C.text; lines.forEach((s, i) => g.fillText(s, left, h / 2 + 2 + (i - (lines.length - 1) / 2) * 44));
+    g.textAlign = 'left'; g.font = `500 ${px}px ${FONT}`; g.fillStyle = hot ? '#ffffff' : t.off ? C.muted : C.text; lines.forEach((s, i) => g.fillText(s, left, h / 2 + 2 + (i - (lines.length - 1) / 2) * step));
     g.restore(); return { control: t.control, held: t.held, cx, cy, w: w / PX, h: h / PX, y: 0, side: 1 };
   }
   dispose() { this.tex.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.removeFromParent(); }
@@ -322,7 +323,7 @@ export function helpContent({ kind = 'controller', prefs = {}, status = null, wa
   return {
     title: 'Help', about: ABOUT,
     tabs: [{ id: 'shortcuts', label: 'Shortcuts' }, { id: 'controller', label: 'Controllers' }, { id: 'hand', label: 'Hands' }, { id: 'connection', label: 'Connection' }], open: kind === 'hand' ? 'hand' : 'controller',
-    shortcuts: shortcutRows(main), moves: HAND_MOVES(main).filter(q => wheel || q[0] !== 'Quick wheel'), map: maps.get(key), mapOf: k => { const id = `${k}|${main}|${wall}|${wheel}`; if (!maps.has(id)) maps.set(id, inputMap(k, main, wall, wheel)); return maps.get(id); },
+    shortcuts: shortcutRows(main), moves: HAND_MOVES(main).filter(q => (wheel || q[0] !== 'Quick wheel') && (prefs.fetch !== false || q[0] !== 'Fetch') && (prefs.wrist !== false || q[0] !== `Your ${other(main)} wrist`)), map: maps.get(key), mapOf: k => { const id = `${k}|${main}|${wall}|${wheel}`; if (!maps.has(id)) maps.set(id, inputMap(k, main, wall, wheel)); return maps.get(id); },
     hand: { label: 'Main hand', value: main, options: ['left', 'right'].map(h => ({ id: h, label: cap1(h), on: h === main, run: { cmd: 'pref', args: { key: 'mainHand', value: h } } })) },
     switches: [flip('mirror', 'Mirror the panels', prefs.mirror), flip('single', 'Use one controller', prefs.single), flip('sound', 'Sound', prefs.sound !== false), flip('haptics', 'Haptics', prefs.haptics !== false), flip('reduceMotion', 'Reduce motion', prefs.reduceMotion)],
     actions: [{ id: 'coach', label: prefs.coached ? 'Repeat the lesson' : 'Learn in 8 steps', run: { cmd: 'help.coach', args: { do: 'start' } } }],
