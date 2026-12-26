@@ -137,7 +137,7 @@ What the 3D and VR page does differently from the 2D page:
   - **Black hole**: close your fist on a node, and all of its kind come to you.
   - **Zip line**: float inside the graph and glide along its links.
   - **Open to the internet**: look at another layer of the graph through a frame between your hands.
-- **The camera** in the bar takes a screenshot after a count of three: the graph alone, or with the panels and your hands.
+- **The camera** in the bar takes a screenshot after a count of three: the graph alone, or with the panels and your hands. With `tools/quest.py`, **Save** writes it to `Pictures/Linkurio-Less` on your computer. Without it, the picture waits under **Ready to download** on the page until you close it.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.

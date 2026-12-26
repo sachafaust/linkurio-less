@@ -1,7 +1,7 @@
 // Screenshot: counts down so that one can look at what matters, takes the picture, and shows it before it is kept.
 // Two are taken at once, the graph alone and with the panels and hands, so there is nothing to choose beforehand.
 // While the director's frame is up it can take what is seen through it instead, next to the whole view.
-const cmd = (name, args) => ({ cmd: name, args }), WAITS = 'It waits under "Ready to download" on the page outside VR.', COUNT = 3;
+const cmd = (name, args) => ({ cmd: name, args }), WAITS = 'It waits under "Ready to download" on the page outside VR. Download it before you close the page.', COUNT = 3;
 let app = null, timer = 0, left = 0, taking = false, turn = 0, framed = false; // framed: through the window of the power that runs
 const drop = shots => { for (const c of Object.values(shots || {})) c.width = c.height = 0; }; // a canvas keeps its memory until then
 export const LONG = 1920, FRAMED = 1600; // pixels on the long side, of a whole view and of one through a frame
@@ -14,6 +14,10 @@ export function upright(from, w, h, to = new Uint8ClampedArray(w * h * 4)) {
 /** screenshot-2026-12-26-14-05-09.png, in the time of the wearer. */
 export function fileName(d = new Date()) { const two = n => String(n).padStart(2, '0'); return `screenshot-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}.png`; }
 
+/** Through the launcher a picture goes straight to a folder of the computer. Null: there is no launcher, or it could not. */
+export async function toComputer(blob, { quest = new URLSearchParams(globalThis.location?.search || '').has('quest'), ask = globalThis.fetch } = {}) {
+  if (!quest) return null; try { const r = await ask('/quest/shot', { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: blob, signal: AbortSignal.timeout(15000) }); return r.ok ? await r.json() : null; } catch { return null; }
+}
 function count() {
   if (left > 0) { app.say({ text: `${framed ? 'Hold the frame over' : 'Look at'} what you want in the picture. ${left}`, ms: 0, cue: 'strand' }); left--; timer = setTimeout(count, 1000); return; }
   timer = 0; void snap();
@@ -40,7 +44,8 @@ export default {
     },
     async 'shot.save'({ shots, what }) {
       const c = shots[what], note = `${c.width} × ${c.height}`; let blob = null; try { blob = await new Promise(done => c.toBlob(done, 'image/png')); } finally { drop(shots); }
-      if (!blob) return app.refuse('This picture could not be saved. Try again.'); app.store.addExport({ name: fileName(), type: 'image/png', data: blob, note }); app.say({ text: `Saved. ${WAITS}`, ms: 5000, cue: 'arrive' }); return true;
+      if (!blob) return app.refuse('This picture could not be saved. Try again.'); const there = await toComputer(blob); if (there) { app.say({ text: `Saved on your computer, in ${there.folder}`, ms: 5000, cue: 'arrive' }); return true; }
+      app.store.addExport({ name: fileName(), type: 'image/png', data: blob, note }); app.say({ text: `Saved. ${WAITS}`, ms: 5000, cue: 'arrive' }); return true;
     },
   },
 };
