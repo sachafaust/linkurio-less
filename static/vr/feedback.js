@@ -33,7 +33,7 @@ const makeContext = () => { const C = globalThis.AudioContext || globalThis.webk
 const turn = ([x, y, z, w], [a, b, c]) => { const u = 2 * (y * c - z * b), v = 2 * (z * a - x * c), t = 2 * (x * b - y * a); return [a + w * u + y * t - z * v, b + w * v + z * u - x * t, c + w * t + x * v - y * u]; };
 
 export function createFeedback({ audio = makeContext, now = () => performance.now() } = {}) {
-  let ctx = null, out = null, sound = true, haptics = true, dead = false;
+  let ctx = null, out = null, sound = true, haptics = true, loud = 1, dead = false;
   const running = new Map(), last = new Map(), voices = new Set(), none = {}; // running: gamepad -> { rank, until, timers }
 
   function pulse(c, source, force = 1) {
@@ -81,7 +81,7 @@ export function createFeedback({ audio = makeContext, now = () => performance.no
     async resume() {
       if (dead) return false;
       try {
-        if (!ctx) { ctx = audio(); if (!ctx) return false; out = ctx.createGain(); out.gain.value = VOLUME; out.connect(ctx.destination); }
+        if (!ctx) { ctx = audio(); if (!ctx) return false; out = ctx.createGain(); out.gain.value = VOLUME * loud; out.connect(ctx.destination); }
         if (ctx.state !== 'running') await ctx.resume(); return ctx.state === 'running';
       } catch { return false; }
     },
@@ -91,7 +91,7 @@ export function createFeedback({ audio = makeContext, now = () => performance.no
         if (l.positionX) { [l.positionX.value, l.positionY.value, l.positionZ.value] = p; [l.forwardX.value, l.forwardY.value, l.forwardZ.value] = f; [l.upX.value, l.upY.value, l.upZ.value] = u; } else { l.setPosition(...p); l.setOrientation(...f, ...u); }
       } catch { /* a bad pose for one frame is not worth a stop */ }
     },
-    set(next) { if (next.sound !== undefined) { sound = !!next.sound; if (!sound) { for (const v of voices) { try { v.osc.stop(); } catch { /* already over */ } } } } if (next.haptics !== undefined) { haptics = !!next.haptics; if (!haptics) { for (const r of running.values()) r.timers.forEach(clearTimeout); running.clear(); } } },
+    set(next) { if (Number.isFinite(next.volume)) { loud = Math.max(0, next.volume); if (out) out.gain.value = VOLUME * loud; } if (next.sound !== undefined) { sound = !!next.sound; if (!sound) { for (const v of voices) { try { v.osc.stop(); } catch { /* already over */ } } } } if (next.haptics !== undefined) { haptics = !!next.haptics; if (!haptics) { for (const r of running.values()) r.timers.forEach(clearTimeout); running.clear(); } } },
     stop,
     dispose() { if (dead) return; stop(); dead = true; try { ctx?.close?.()?.catch?.(() => {}); } catch { /* already closed */ } ctx = out = null; },
   };

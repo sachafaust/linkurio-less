@@ -234,7 +234,7 @@ const modelNode = ({ G, sel, home }, target) => {
 const modelBack = env => [
   item('find', 'Find a category', 'Magnify', cmd('model.find')), item('whole', 'Around you: the whole model', 'Earth', cmd('model.whole')), item('fit', 'Fit', 'ArrowExpandAll', cmd('fit')), sep(1),
   item('about', 'About this data model…', 'DatabaseOutline', cmd('dialog', { name: 'model-about' })), item('refresh-model', 'Refresh data model', 'Refresh', cmd('cache.refresh', { what: 'model' }), gated(env, 'cacheRefresh')),
-  item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')), item('shot', 'Take a screenshot', 'Camera', cmd('shot.take')), item('help', 'Help', 'HelpCircleOutline', cmd('help')), sep(2), item('back', 'Back to your graph', 'ArrowLeft', cmd('model.close')),
+  item('settings', 'Settings…', 'Cog', cmd('dialog', { name: 'settings' })), item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')), item('shot', 'Take a screenshot', 'Camera', cmd('shot.take')), item('help', 'Help', 'HelpCircleOutline', cmd('help')), sep(2), item('back', 'Back to your graph', 'ArrowLeft', cmd('model.close')),
 ];
 const modelEdge = ({ G }, target) => { const c = G.curves[G.curveIndex.get(target.id)]; return c ? [item('ends', 'Select source and target', 'Select', cmd('select.add', { nodes: [G.nodes[c.a].id, G.nodes[c.b].id] }))] : []; };
 const MODEL = { node: modelNode, edge: modelEdge };

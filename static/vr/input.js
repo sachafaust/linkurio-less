@@ -5,11 +5,11 @@
 export const TUNE = {
   nodeConeDeg: { controller: 1.5, hand: 2.5, mouse: 0.6 }, linkConeDeg: { controller: 0.9, hand: 1.5, mouse: 0.45 }, badgeConeDeg: 1.25,
   hoverMs: 80, dwellMs: 400, doubleMs: 650, latchMs: { controller: 0, hand: 100, mouse: 0 },
-  dragNodeDeg: { controller: 2, hand: 4, mouse: 0.5 }, dragEmptyDeg: { controller: 4, hand: 6, mouse: 0.5 }, dragLoopDeg: { controller: 1.2, hand: 2.5, mouse: 0.5 }, dragPanelDeg: { controller: 3, hand: 6, mouse: 0.5 },
+  dragNodeDeg: { controller: 2, hand: 4, mouse: 0.5 }, dragEmptyDeg: { controller: 4, hand: 6, mouse: 0.5 }, dragLoopDeg: { controller: 1.2, hand: 2.5, mouse: 0.5 }, dragPanelDeg: { controller: 3, hand: 6, mouse: 0.5 }, dragSlideDeg: { controller: 1, hand: 2.5, mouse: 0.5 }, // a handle goes along at once: a tap there sets it too, so nothing can go wrong
   pinchSettleMs: 100, dragM: { controller: 0.02, hand: 0.03, mouse: Infinity }, rowPullM: 0.06,
   peekOn: 0.10, peekOff: 0.05, peekLockDeg: 1,
   faceTapMs: 500, historyMs: 400, commandsMs: 500, historyStepM: 0.04, historySlackM: 0.005,
-  holdMs: 600, holdShowMs: 250, holdM: 0.015, holdDeg: 2, menuRunDeg: 3,
+  holdMs: 600, holdShowMs: 250, holdM: 0.015, holdDeg: 2, menuRunDeg: 3, wheelM: 0.8, wheelDeadDeg: 4, // the quick wheel stands that far along the ray, and this much in its middle is no slice
   lostMs: 300, locateAgainMs: 3000, repeatMs: 400, repeatEveryMs: 90,
   stickDead: 0.15, stickClickMax: 0.3, turnDegS: 72, panMS: 0.6, zoomRate: 1.1, push: 2.5,
   bothMs: 300, gripOn: 0.6, gripM: 0.01, gripDeg: 2.5,          // a hand that pulls the trigger squeezes a little too: a grip counts when it is firm and the hand moves
@@ -63,6 +63,9 @@ export const BINDINGS = [
   row('hold', 'menu', 'Menu', c => thing(c) || c.on === 'link', { kind: 'hand' }),
   row('hold', 'menu', 'Menu', c => thing(c) || c.on === 'link', { kind: 'controller', role: 'off' }),
   row('hold', 'menu', 'Put away', c => c.on === 'thing', { kind: 'hand' }), // something of app.things in main.js
+  // The quick wheel, for either hand. Not for the mouse, which rests with the button down before it turns the graph
+  row('hold', 'wheel', 'hold for shortcuts', c => c.on === 'empty' && c.wheel && c.tool === 'point' && !c.typing && !c.dialog, { kind: 'controller' }),
+  row('hold', 'wheel', 'Shortcuts', c => c.on === 'empty' && c.wheel && c.tool === 'point' && !c.typing && !c.dialog, { kind: 'hand' }),
   // Grip
   row('grip', 'panel', 'Move the panel', c => c.on === 'panel', { kind: 'controller' }),
   row('grip', 'carry', 'Pick up', c => c.on === 'thing'),
@@ -112,7 +115,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a
 const angle = (a, b) => { const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; return Math.atan2(len(c), dot(a, b)); };
 const rightOf = ([x, y, z, w]) => { const v = [1 - 2 * (y * y + z * z), 0, 2 * (x * z - w * y)], l = len(v); return l > 1e-6 ? [v[0] / l, 0, v[2] / l] : [1, 0, 0]; }; // level, whatever the head tilt
 const EMPTY = Object.freeze({ on: 'empty', key: 'empty', id: null, ids: Object.freeze([]), kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: Object.freeze([0, 0, 0]) });
-const CTX = { typing: false, dialog: false, menu: false, tool: 'point', wall: false, room: 'graph', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null };
+const CTX = { typing: false, dialog: false, menu: false, tool: 'point', wall: false, room: 'graph', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, wheel: true };
 const isTouch = profile => /(oculus|meta-quest)-touch/i.test(profile || '');
 const EDITS = new Set(['node', 'stroke', 'badge', 'slide', 'row', 'panel']), GRAPH_EDITS = new Set(['node', 'stroke', 'badge']), VIEWS = new Set(['turn', 'carry', 'both']);
 
@@ -141,7 +144,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
 
   function context(s, hit, mods = modsOf(s)) {
     const g = [...gestures], own = g.find(x => x.srcs.includes(s));
-    return { on: hit.on, node: hit.kind, loose: !!hit.loose, room: ctx.room, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', wall: !!ctx.wall, blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, selection: ctx.selection || 0,
+    return { on: hit.on, node: hit.kind, loose: !!hit.loose, room: ctx.room, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', wall: !!ctx.wall, blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, typing: !!ctx.typing, wheel: !!ctx.wheel, selection: ctx.selection || 0,
       own: own?.verb || null, moving: g.some(x => x.verb === 'node'), stroke: g.find(x => x.verb === 'stroke')?.stroke || null, badge: g.some(x => x.verb === 'badge'), editing: !!history || g.some(x => EDITS.has(x.verb)) };
   }
   const fits = (r, s, on) => r.on === on && (!r.kind || r.kind === s.kind) && (!r.role || r.role === role(s));
@@ -158,7 +161,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   }
   function begin(verb, by, list, { hit, via = 'ray', from = list[0].ray, mods = modsOf(list[0]), ...more }) {
     if (verb === 'stroke' || verb === 'badge') for (const g of [...gestures]) if (VIEWS.has(g.verb)) stop(g, 'cancel', 'second'); // the graph stands still while a loop is drawn on it
-    const g = { id: nextId++, t0: now, verb, by, srcs: list, hit, via, from, mods, travel: 0, ...more }; gestures.add(g);
+    closeWheels('second', list); const g = { id: nextId++, t0: now, verb, by, srcs: list, hit, via, from, mods, travel: 0, ...more }; gestures.add(g);
     for (const s of list) { if (by === 'press') s.press.g = g; else if (by === 'grip') s.gripG = g; else s.poke.g = g; }
     if (verb === 'node') pinFlip = false;
     emitDrag(g, 'start'); return g;
@@ -169,8 +172,17 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     emitDrag(g, phase, why); if (g.verb === 'node') pinFlip = false;
   }
   function dropHold(s) { const p = s.press; if (p?.hold === 'fill') emit(s, 'hold', { hit: p.hit, phase: 'stop', k: 0 }, p.mods); if (p) p.hold = 'off'; }
+  // ---------- the quick wheel: a press on nothing that was held still. Where the ray points then is its middle ----------
+  /** How far the ray has gone from the middle, in degrees to the right and up as the wearer sees its end move. A hand that moves without turning counts too: it is measured where the wheel stands. */
+  function wheelAt(p, ray) {
+    const { o, d, at, f } = p.wheel, l = Math.hypot(f[0], f[2]), R = l > 0.05 ? [-f[2] / l, 0, f[0] / l] : rightOf(head.q), U = [R[1] * f[2] - R[2] * f[1], R[2] * f[0] - R[0] * f[2], R[0] * f[1] - R[1] * f[0]];
+    const tip = [0, 1, 2].map(i => ray.o[i] + ray.d[i] * T.wheelM), move = sub(tip, at), x = dot(move, R), y = dot(move, U), side = Math.hypot(x, y), a = angle(d, sub(tip, o)) / RAD; return side < 1e-6 ? { dx: 0, dy: 0 } : { dx: a * x / side, dy: a * y / side };
+  }
+  function endWheel(s, phase, at = { dx: 0, dy: 0 }, why) { const p = s.press; if (!p?.wheel) return false; p.wheel = null; emit(s, 'wheel', { phase, hit: p.hit, ...at, ...(why && { why }) }, p.mods); return true; }
+  /** The other hand does something, so the wheel goes. The press that opened it stays and counts as a held pinch, as it would without a wheel. */
+  function closeWheels(why, but = []) { let any = false; for (const s of srcs.values()) if (s.press?.wheel) { any = true; if (!but.includes(s)) s.press.spent = true; endWheel(s, 'cancel', undefined, why); } return any; }
   /** Ends a press without a result. */
-  function dropPress(s, why) { if (!s.press) return; dropHold(s); if (s.press.g) stop(s.press.g, 'cancel', why); s.press = null; }
+  function dropPress(s, why) { if (!s.press) return; endWheel(s, 'cancel', undefined, why); dropHold(s); if (s.press.g) stop(s.press.g, 'cancel', why); s.press = null; }
   function dropHistory() { if (!history) return; const h = history; history = null; emit(h.s, 'history', { phase: 'cancel', steps: 0 }); }
   function dropStick(s) { if (s.stick?.verb) { emit(s, 'stick', { verb: s.stick.verb, x: 0, y: 0, hit: s.stick.hit, phase: 'end' }); s.stick.verb = null; } }
   function dropAll(why) {
@@ -221,12 +233,13 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     dropPress(s, 'lost');
     if (s.gripG && s.kind !== 'hand') { emit(s, 'gripped', { hit: s.hit }); return; } if (s.squeeze) s.squeeze.wait = true; // the trigger goes first: the light squeeze that came with it starts nothing
     if (s.lostAt !== null || palmToHead(s) || s.poke.down || history) return;
+    closeWheels('second', [s]);
     if (!asked && s.kind !== 'mouse') { asked = true; emit(s, 'ask-hand'); }
     for (const o of srcs.values()) { if (o !== s) dropHold(o); if (o.primary.down && (o === s || role(o) === 'tool')) o.primary.used = true; if (o.secondary.down && (o === s || role(o) === 'tool')) o.secondary.used = true; }
     if (s.peek) { s.peek = false; emit(s, 'peek', { hit: s.hover, on: false }); }
     const e = latched(s, t), hit = effective(e.hit); s.pinchAt = t;
     if (ctx.blocked === 'graph' && hit.on !== 'panel') return;
-    const mods = modsOf(s), p = s.press = { t0: t, hit, via: e.via, ray0: s.ray, at0: spot(s), mods, up: null, whole: false, apart: false, g: null, hold: 'off', open: null, n: 0, last: 0, spent: false, k: 0,
+    const mods = modsOf(s), p = s.press = { t0: t, hit, via: e.via, ray0: s.ray, at0: spot(s), mods, up: null, whole: false, apart: false, g: null, hold: 'off', open: null, wheel: null, n: 0, last: 0, spent: false, k: 0,
       outside: !!ctx.menu && hit.on !== 'panel', quiet: hit.on !== 'panel' && editingBy(s, GRAPH_EDITS) };
     emit(s, 'press', { hit }, mods); if (p.outside) return;
     const other = s.kind === 'hand' && [...srcs.values()].find(o => o !== s && holdsEmpty(o));
@@ -266,6 +279,9 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
       if (h.on === 'panel' && /^menu/.test(h.panel || '') && h.control && !h.off && angle(p.open.d, e.ray.d) >= T.menuRunDeg * RAD) emit(s, 'menu-run', { hit: h }, p.mods);
       return;
     }
+    if (p.wheel) { // opening the fingers drags the ray, so a hand let go where it pointed a little earlier, unless it was still on its way out, or is back in the middle
+      const far = a => Math.hypot(a.dx, a.dy) >= T.wheelDeadDeg, last = wheelAt(p, s.ray), was = wheelAt(p, latched(s, t)?.ray || s.ray); endWheel(s, 'end', far(last) && far(was) ? was : last); s.press = null; return;
+    }
     dropHold(s); s.press = null; if (p.spent || p.quiet) return;
     if (p.hit.on === 'empty' && [...srcs.values()].some(o => o.press && o.press.hit.on !== 'panel' && o.press.hit.on !== 'empty')) return; // the other hand is busy with something: this must not clear the selection
     if (p.hit.on !== 'panel' && ctx.blocked === 'graph') return;
@@ -273,6 +289,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     tap(s, p.hit, p.via, p.mods, { ...(p.outside && { single: true }), ...(p.n && { repeated: p.n }) });
   }
   const isDown = s => { const b = s.sample.buttons?.[0]; return b ? !!b.pressed : null; };
+  const showMs = () => Math.min(T.holdShowMs, T.holdMs * 0.42); // a short hold shows its ring sooner
   function pollPress(s) {
     const p = s.press; if (!p) return;
     if (s.returned && p.up === null && isDown(s) === false) p.up = now; // it was let go while nobody could see it
@@ -284,18 +301,22 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     if (s.lostAt !== null) { if (now - s.lostAt >= T.lostMs) dropPress(s, 'lost'); return; }
     if (p.polled && isDown(s) === false) return onEnd(s, now, true);
     if (p.g) { if (p.g.srcs[0] === s && p.g.srcs.every(o => o.lostAt === null && o.press?.up == null) && p.g.since !== now) emitDrag(p.g, 'move'); return; }
+    if (p.wheel) { emit(s, 'wheel', { phase: 'move', hit: p.hit, ...wheelAt(p, s.ray) }, p.mods); return; }
     if (p.open || p.outside) return;
     if (s.kind === 'hand' && now - p.t0 < T.pinchSettleMs) p.at0 = spot(s); // the fingers still close after the pinch counts, and the point between them moves
     const k = s.kind, turn = p.via === 'near' ? 0 : angle(p.ray0.d, s.ray.d) / RAD, move = sub(spot(s), p.at0), dist = len(move), age = now - p.t0;
     if (p.hold === 'wait' || p.hold === 'fill') {
       if (turn >= T.holdDeg || dist >= T.holdM) dropHold(s);
-      else if (age >= T.holdMs) { p.hold = 'done'; p.open = s.ray; emit(s, 'hold', { hit: p.hit, phase: 'open', k: 1 }, p.mods); emit(s, 'menu', { hit: p.hit, by: 'hold' }, p.mods); return; }
-      else if (age >= T.holdShowMs) { p.hold = 'fill'; p.k = (age - T.holdShowMs) / (T.holdMs - T.holdShowMs); emit(s, 'hold', { hit: p.hit, phase: 'fill', k: p.k }, p.mods); }
+      else if (age >= T.holdMs) {
+        p.hold = 'done'; emit(s, 'hold', { hit: p.hit, phase: 'open', k: 1 }, p.mods);
+        if (p.hit.on === 'empty') { const o = [...s.ray.o], d = [...s.ray.d], at = o.map((v, i) => v + d[i] * T.wheelM), f = sub(at, head.p), l = len(f) || 1; p.wheel = { o, d, at, f: f.map(v => v / l) }; emit(s, 'wheel', { phase: 'open', hit: p.hit, at, dx: 0, dy: 0 }, p.mods); return; }
+        p.open = s.ray; emit(s, 'menu', { hit: p.hit, by: 'hold' }, p.mods); return;
+      } else if (age >= showMs()) { p.hold = 'fill'; p.k = (age - showMs()) / (T.holdMs - showMs()); emit(s, 'hold', { hit: p.hit, phase: 'fill', k: p.k }, p.mods); }
     }
     if (p.spent) return;
     const r = acts(s, 'drag', context(s, p.hit, p.mods));
     if (r) {
-      const deg = p.hit.on === 'panel' ? T.dragPanelDeg : r.act === 'stroke' ? T.dragLoopDeg : p.hit.on === 'empty' || p.hit.on === 'link' ? T.dragEmptyDeg : T.dragNodeDeg, limit = T.dragM[k];
+      const deg = r.act === 'slide' ? T.dragSlideDeg : p.hit.on === 'panel' ? T.dragPanelDeg : r.act === 'stroke' ? T.dragLoopDeg : p.hit.on === 'empty' || p.hit.on === 'link' ? T.dragEmptyDeg : T.dragNodeDeg, limit = T.dragM[k];
       if (r.act === 'row') { // toward the wearer pulls the row out, along the panel scrolls
         const to = sub(head.p, p.at0), pull = dot(move, to) / (len(to) || 1), along = Math.sqrt(Math.max(0, dist * dist - pull * pull));
         if (pull >= T.rowPullM) return startDrag(s, r); if (turn > deg[k] || along > limit) return startDrag(s, { act: 'scroll' });
@@ -349,7 +370,8 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   const pressed = (s, i) => here(s) && touch(s) && !!s.sample.buttons?.[i]?.pressed;
   function faceDown(s) {
     for (const [name, i] of FACE) { const b = s[name]; if (b.down || !pressed(s, i)) continue; if (b.stale) continue; // held since before we listened
-      s[name] = { ...button(), down: true, at: now, used: name === 'primary' && !!s.press && !s.press.g, during: [...gestures].some(g => g.verb === 'node') }; }
+      const shut = [...srcs.values()].filter(o => o.press?.wheel); shut.forEach(o => dropPress(o, 'close')); // any of these buttons puts the wheel away, and does nothing else then
+      s[name] = { ...button(), down: true, at: now, used: shut.length > 0 || name === 'primary' && !!s.press && !s.press.g, during: [...gestures].some(g => g.verb === 'node') }; }
   }
   function pollFace(s) {
     for (const [name, i] of FACE) {
@@ -467,6 +489,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     setMain(hand) { if (hand === mainHand) return; mainHand = hand; stale(); },
     setSingle(on) { if (single === !!on) return; single = !!on; stale(); },
     setMicro(on) { micro = !!on; },
+    /** How long a press is held still for a menu or the wheel. */ setHold(ms) { T.holdMs = ms; },
     modes() {
       const f = flags(), h = [...srcs.values()].find(s => s.press && (s.press.hold === 'wait' || s.press.hold === 'fill')), g = [...gestures].find(x => EDITS.has(x.verb)) || [...gestures][0];
       return { add: f.add, near: f.near, hold: h ? { key: h.press.hit.key, k: h.press.hold === 'fill' ? h.press.k : 0 } : null, gesture: g?.verb || null, pinFlip };
@@ -479,9 +502,9 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
         const words = [...new Set(any.map(r => r.label))].join(', '); tags.push({ control, label: words[0].toUpperCase() + words.slice(1), held: !!held, off: !rows.length || (hit.off && ons.includes('tap')) });
       };
       const plain = !at.add && !at.near, b = i => !!s.sample.buttons?.[i]?.pressed;
-      if (s.kind === 'hand') { tag('pinch', plain ? ['tap', 'drag'] : ['tap'], s.press); tag('doublePinch', ['double']); tag('pinchHold', ['hold'], s.press?.hold === 'fill' || s.press?.open); tag('otherHand', ['other'], pinchAdd(s)); }
+      if (s.kind === 'hand') { tag('pinch', plain ? ['tap', 'drag'] : ['tap'], s.press); tag('doublePinch', ['double']); tag('pinchHold', ['hold'], s.press?.hold === 'fill' || s.press?.open || s.press?.wheel); tag('otherHand', ['other'], pinchAdd(s)); }
       else {
-        tag('trigger', plain ? ['tap', 'drag'] : ['tap'], s.press); tag('grip', ['grip'], s.squeezed || s.squeeze);
+        tag('trigger', plain ? ['tap', 'drag', ...(resolve(s, 'hold', at)?.act === 'wheel' ? ['hold'] : [])] : ['tap'], s.press); tag('grip', ['grip'], s.squeezed || s.squeeze);
         if (touch(s)) { tag('stick', ['stick.y', 'stick.x'], s.stick); tag('stickClick', ['stick.click'], b(3)); for (const [name] of FACE) { const d = s[name].down; tag(name, d && role(s) === 'tool' && !at.moving ? [name + '.held'] : [name + '.tap', name + '.hold'], d); } }
       }
       ctx = was; return tags;

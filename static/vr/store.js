@@ -290,6 +290,8 @@ export function createStore({
     },
 
     exportGraph, toCsv, exportQueries,
+    /** Every setting as it was made, without what the wearer only answered once. */
+    madePrefs() { const { coached, askedHand, selPanel, mainHand, ...made } = cleanPrefs({}); return made; },
     queue: () => [...exports],
     addExport({ name, type, data, note = '' }) {
       const blob = typeof data === 'string' ? new Blob([data], { type }) : data;

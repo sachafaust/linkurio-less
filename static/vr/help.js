@@ -183,7 +183,7 @@ const STEPS = [
   { id: 'turn', title: 'Turn the graph', control: c => hands(c.kind) ? 'pinch' : 'trigger', text: c => hands(c.kind) ? 'Pinch empty space, move your hand sideways, then let go.' : 'Pull the trigger on empty space, move your hand sideways, then let go.' },
   { id: 'expand', title: 'Load its neighbors', control: c => hands(c.kind) ? 'doublePinch' : 'trigger', text: c => `${hands(c.kind) ? 'Double pinch' : 'Double tap'} a node that has a number. The number says how many neighbors are hidden.` },
   { id: 'badge', title: 'Choose what to load', control: c => hands(c.kind) ? 'pinch' : 'trigger', text: c => `Point at a node with a number. ${hands(c.kind) ? 'Pinch' : 'Hold the trigger on'} the number, pull it out, and let go on one category.` },
-  { id: 'menu', title: 'Open a menu', control: c => hands(c.kind) ? 'pinchHold' : 'primary', text: c => hands(c.kind) ? 'Pinch a node and hold still until the ring is full.' : `Point at a node and press ${c.key('A', 'X')}.` },
+  { id: 'menu', title: 'Open a menu', control: c => hands(c.kind) ? 'pinchHold' : 'primary', text: c => (hands(c.kind) ? 'Pinch a node and hold still until the ring is full.' : `Point at a node and press ${c.key('A', 'X')}.`) + (c.wheel ? hands(c.kind) ? ' On empty space the same opens the quick wheel.' : ' The trigger, held still on empty space, opens the quick wheel.' : '') },
   { id: 'add', title: 'Select a second node', control: c => hands(c.kind) ? 'otherHand' : 'primary', text: c => hands(c.kind) ? `Hold a pinch on empty space with your ${other(c.main)} hand. Pinch another node with the ${c.main} one.` : `Hold ${c.key('A', 'X')} and tap another node.` },
   { id: 'lasso', title: 'Draw a loop', control: c => hands(c.kind) ? 'pinch' : 'primary', text: c => hands(c.kind) ? 'Press Lasso below the graph. Then pinch and draw a loop around some nodes.' : `Hold ${c.key('A', 'X')}, start on empty space, and draw a loop around some nodes with the trigger.` },
   { id: 'undo', title: 'Take it back', control: c => hands(c.kind) ? null : 'primary', text: c => hands(c.kind) ? 'Press Undo below the graph. It takes back every change, up to 50.' : `Press ${c.key('X', 'A')} on the ${other(c.main)} controller. It takes back every change, up to 50.` },
@@ -220,8 +220,8 @@ export function createCoach({ done = false, onEnd = () => {} } = {}) {
     /** Returns the id of the step this finished, or null. Only the step on show can finish. */
     saw(x) { if (at < 0) return null; const id = stepOf(x); if (id !== STEPS[at].id) return null; finished.add(id); told = STEPS[at].title; forward(); return id; },
     /** What the card shows, or null. The buttons are commands for main.run(). */
-    view({ kind = 'controller', main = 'right' } = {}) {
-      if (at < 0) return null; const s = STEPS[at], c = { kind, main, tap: hands(kind) ? 'Pinch' : kind === 'mouse' ? 'Click' : 'Tap the trigger on', key: (r, l) => main === 'right' ? r : l }, call = s.control(c);
+    view({ kind = 'controller', main = 'right', wheel = kind !== 'mouse' } = {}) {
+      if (at < 0) return null; const s = STEPS[at], c = { kind, main, wheel, tap: hands(kind) ? 'Pinch' : kind === 'mouse' ? 'Click' : 'Tap the trigger on', key: (r, l) => main === 'right' ? r : l }, call = s.control(c);
       const button = (id, label, disabled = false) => ({ id, label, disabled, run: { cmd: 'help.coach', args: { do: id } } });
       return { step: at + 1, of: STEPS.length, id: s.id, title: s.title, text: s.text(c), call: call ? { control: call, hand: s.id === 'undo' ? other(main) : main } : null, praise: told ? `Done: ${told}` : null, finished: STEPS.map(x => finished.has(x.id)), buttons: [button('back', 'Back', at === 0), button('skip', at === STEPS.length - 1 ? 'Finish' : 'Skip'), button('stop', 'Close')] };
     },
@@ -278,10 +278,10 @@ const PLACES = [['Node', 'node'], ['Link', 'link'], ['Empty space', 'empty'], ['
  * What every control does, for the two pictures in Help: [{ side, hand, controls: [{ control, name, does: [{ on, label }], held }] }].
  * It asks an input of its own that is shown a node, a link, nothing and a panel in turn, so it is always the real table.
  */
-export function inputMap(kind = 'controller', main = 'right', wall = false) {
+export function inputMap(kind = 'controller', main = 'right', wall = false, wheel = true) {
   const profile = kind === 'hand' ? 'generic-hand' : 'oculus-touch-v3', list = kind === 'hand' ? HAND : CONTROLLER;
   const places = wall ? ON_WALL : PLACES, ask = (hand, on, held, loose = false) => {
-    const input = createInput({ main }), ctx = { tool: 'point', selection: 1, ready: true, blocked: null, wall, room: wall ? 'model' : 'graph' };
+    const input = createInput({ main }), ctx = { tool: 'point', selection: 1, ready: true, blocked: null, wall, wheel, room: wall ? 'model' : 'graph' };
     const hit = { on, key: on === 'empty' ? 'empty' : `${on}/x`, id: on === 'empty' ? null : 'x', ids: [], kind: on === 'node' ? 'node' : null, panel: on === 'panel' ? 'x' : null, control: null, drag: on === 'panel' ? 'scroll' : 'none', off: false, loose, dist: 1, point: [0, 0, -1] };
     const sources = down => [main, other(main)].map((h, id) => ({ id, hand: h, kind, profile, tracked: true, ray: { o: [0, 1, 0], d: [0, 0, -1] }, grip: { p: [0, 1, 0], q: [0, 0, 0, 1] }, axes: [0, 0, 0, 0], joints: kind === 'hand' ? { pinch: [0, 1, 0], indexTip: [0, 1, 0], palm: [0, -1, 0] } : null, hit, near: null, poke: null, buttons: Array.from({ length: 6 }, (_, i) => ({ pressed: down === i, touched: false, value: down === i ? 1 : 0 })) }));
     let t = 0; for (const down of [-1, held ?? -1]) { t += 100; input.update({ t, dt: 0.1, head: { p: [0, 1.6, 0], q: [0, 0, 0, 1] }, ctx, sources: sources(down) }); } return input.describe(ctx, hand === main ? 0 : 1);
@@ -317,12 +317,12 @@ export const ABOUT = 'Unofficial Explore-phase prototype inspired by a commercia
 const maps = new Map();
 /** Everything the Help panel shows, as data. Buttons and switches are commands for main.run(). */
 export function helpContent({ kind = 'controller', prefs = {}, status = null, wall = false } = {}) {
-  const main = prefs.mainHand || 'right', key = `${kind === 'mouse' ? 'controller' : kind}|${main}|${wall}`; if (!maps.has(key)) maps.set(key, inputMap(key.split('|')[0], main, wall));
+  const main = prefs.mainHand || 'right', wheel = prefs.wheel !== false, key = `${kind === 'mouse' ? 'controller' : kind}|${main}|${wall}|${wheel}`; if (!maps.has(key)) maps.set(key, inputMap(key.split('|')[0], main, wall, wheel));
   const flip = (id, label, value) => ({ id, label, on: !!value, run: { cmd: 'pref', args: { key: id } } });
   return {
     title: 'Help', about: ABOUT,
     tabs: [{ id: 'shortcuts', label: 'Shortcuts' }, { id: 'controller', label: 'Controllers' }, { id: 'hand', label: 'Hands' }, { id: 'connection', label: 'Connection' }], open: kind === 'hand' ? 'hand' : 'controller',
-    shortcuts: shortcutRows(main), moves: HAND_MOVES(main), map: maps.get(key), mapOf: k => { const id = `${k}|${main}|${wall}`; if (!maps.has(id)) maps.set(id, inputMap(k, main, wall)); return maps.get(id); },
+    shortcuts: shortcutRows(main), moves: HAND_MOVES(main).filter(q => wheel || q[0] !== 'Quick wheel'), map: maps.get(key), mapOf: k => { const id = `${k}|${main}|${wall}|${wheel}`; if (!maps.has(id)) maps.set(id, inputMap(k, main, wall, wheel)); return maps.get(id); },
     hand: { label: 'Main hand', value: main, options: ['left', 'right'].map(h => ({ id: h, label: cap1(h), on: h === main, run: { cmd: 'pref', args: { key: 'mainHand', value: h } } })) },
     switches: [flip('mirror', 'Mirror the panels', prefs.mirror), flip('single', 'Use one controller', prefs.single), flip('sound', 'Sound', prefs.sound !== false), flip('haptics', 'Haptics', prefs.haptics !== false), flip('reduceMotion', 'Reduce motion', prefs.reduceMotion)],
     actions: [{ id: 'coach', label: prefs.coached ? 'Repeat the lesson' : 'Learn in 8 steps', run: { cmd: 'help.coach', args: { do: 'start' } } }],
@@ -334,6 +334,7 @@ export function helpContent({ kind = 'controller', prefs = {}, status = null, wa
 export const HAND_MOVES = main => [
   ['Turn', `Pinch empty space with either hand and move it sideways.`],
   ['Zoom and turn', 'Pinch empty space with both hands. Move them apart, together, or around each other.'],
+  ['Quick wheel', 'Pinch empty space and hold still until the ring is full. Move towards a slice and let go. Let go in the middle to cancel. Settings has the eight slices.'],
   ['Carry', 'Pinch the bar below the graph and move it.'],
   ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
   ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand toward you. It stays where you let go.'],

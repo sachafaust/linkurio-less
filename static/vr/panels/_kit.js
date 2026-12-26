@@ -312,6 +312,20 @@ export class List {
     const set = (v, phase) => { if (phase === 'cancel') { delete s[k]; return live?.(value); } if (phase === 'end') { delete s[k]; return v === value ? undefined : pick(v); } s[k] = v; return live?.(v); };
     this.zone(id, this.x, this.y, this.w, 3.2, { off, do: e => set(near(min + this.along(e, 0.9) * (max - min)), 'end'), slide: { x: px(x), w: px(w), move: (q, phase) => set(near(min + q * (max - min)), phase), nudge: by => set(near((s[k] ?? value) + by * (step || (max - min) / 20)), 'end') } }); this.y += 3.4; return this;
   }
+  /**
+   * A setting with a range in one row of 3°: minus, the name over a track, the value, plus. It counts at once, also while the handle is held.
+   * made: the value it came with. When it was changed a small mark stands under the value, and a press there puts it back.
+   */
+  dial(id, { label, value, min, max, step, made, format = tidy, pick, tip }) {
+    const C = this.C, s = this.state, k = '~' + id, y = this.y, h = 3, kw = 2.9, vw = 3.7, x = this.x + kw + 0.35, w = this.w - 2 * kw - vw - 0.7, vx = x + w + 0.35, f = clamp((value - min) / (max - min), 0, 1), changed = Math.abs(value - made) > step / 10;
+    const near = v => clamp(Math.round((min + Math.round((v - min) / step) * step) * 1000) / 1000, min, max), to = v => { const n = near(v); return n === value ? undefined : pick(n); };
+    for (const [way, icon, kx, end] of [[-1, 'Minus', this.x, value <= min && 'This is the least'], [1, 'Plus', this.x + this.w - kw, value >= max && 'This is the most']]) {
+      this.box(kx + 0.1, y + 0.25, kw - 0.2, h - 0.5, { r: 0.4, line: end ? C.line : C.edge }); this.key({ id: id + (way < 0 ? '/-' : '/+'), icon, tone: 'link', off: end || null, repeat: true, do: () => to(value + way * step) }, kx, y, kw, h); // the press counts between the rows too
+    }
+    this.put(label, x, y + 0.85, { size: T.label, w }); const mid = y + 2.2, sx = x + 0.5, sw = w - 1; this.box(sx, mid - 0.16, sw, 0.32, { r: 0.16, fill: C.track }); this.box(sx + sw * clamp((made - min) / (max - min), 0, 1) - 0.06, mid - 0.45, 0.12, 0.9, { r: 0, fill: C.muted }); this.box(sx, mid - 0.16, sw * f, 0.32, { r: 0.16, fill: C.tealFill }); this.box(sx + sw * f - 0.55, mid - 0.6, 1.1, 1.2, { r: 0.4, fill: CREAM, line: C.tealFill, lw: 0.12 });
+    this.put(format(value), vx + vw / 2, changed ? y + 0.85 : y + h / 2, { size: T.label, weight: 600, align: 'center', color: changed ? C.teal : C.text, w: vw }); if (changed) { this.glyph('Refresh', vx + vw / 2, mid, 1.4, C.teal, true); this.zone(id + '/made', vx, y, vw, h, { do: () => pick(made), tip: `Put back ${format(made)}` }); }
+    this.zone(id, x, y, w, h, { tip, do: e => to(min + clamp((e.x * w - 0.5) / sw, 0, 1) * (max - min)), slide: { x: px(sx), w: px(sw), nudge: by => to(value + by * step), move: (q, phase) => { if (phase === 'cancel') { const was = s[k]; delete s[k]; return was === undefined || was === value ? undefined : pick(was); } s[k] ??= value; if (phase === 'end') delete s[k]; return to(min + q * (max - min)); } } }); this.y += h; return this;
+  }
   along(e, inset) { return clamp((e.x * this.w - inset) / (this.w - 2 * inset), 0, 1); }
   handle(x, y, off = false, on = false) { this.box(x - 0.7, y - 0.95, 1.4, 1.9, { r: 0.45, fill: off ? this.C.line : CREAM, line: off ? this.C.off : on ? this.C.teal : this.C.tealFill, lw: 0.13 }); }
   /**

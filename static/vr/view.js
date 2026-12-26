@@ -652,7 +652,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
   }
 
   // ---------- labels ----------------------------------------------------------------------
-  const EM = 1.12 * DEG, EM_LINK = 0.92 * DEG, CARDS = 6;
+  let EM = 1.12 * DEG, EM_LINK = 0.92 * DEG; const CARDS = 6; // Settings scale both
   const scr = f32(maxNodes * 4), rank = f32(maxNodes); // x, y, angular radius, distance, as seen from the head
   // Nodes by where they stand in the view, so a label is only tested against those around it.
   const GX = 30, GY = 26, GS = 0.11, first = new Int32Array(GX * GY), next = new Int32Array(maxNodes), column = x => Math.max(0, Math.min(GX - 1, Math.floor(x / GS + GX / 2))), row = y => Math.max(0, Math.min(GY - 1, Math.floor(y / GS + GY / 2))); let widest = 0;
@@ -759,6 +759,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
     return { nodes: n, links: m, cut: cut_, near: D.node.k, labels: shown.length, glyphs, shrink, draws: meshes.filter(on).length, trisPerEye: meshes.filter(x => on(x) && !x.isPoints).reduce((s, x) => s + tri(x.geometry), 0), updateMs: ms };
   }
   const api = { setTheme, setFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; }, setState, setStroke, setStrands, setBrush, pulse, minimap, tint,
+    /** How large the captions are, 1 = as made. */ labelSize: k => { if (EM === 1.12 * DEG * k) return; EM = 1.12 * DEG * k; EM_LINK = 0.92 * DEG * k; shown = []; dirty = true; },
     /** 0..1: fades the graph behind a dialog. */ setVeil: k => { u.uVeil.value = Math.max(0, Math.min(1, k)); },
     /** Metres in the graph: as drawn now, and before the common factor. */ radius: i => rad[i] || 0, baseRadius: i => base[i] || 0,
     pickNode, pickLink, pickBadge, pickFrame, badgePoint, linkPoint, lastT: 0, lastU: 0.5, update, /** How a link is meant to look: how far it is dimmed, and its width. */ linkLook: k => ({ dim: wL[k], wide: wW[k] }), labelBudget: k => { budget = Math.max(0, k | 0); dirty = true; }, stats,
