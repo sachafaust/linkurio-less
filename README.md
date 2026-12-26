@@ -194,12 +194,12 @@ The client sends queries only. A mutation is refused before the request is built
 
 ## Schemas
 
-A connected database shows only the types it holds. `data/schemas/` has the whole schema of a supported source, so the data model can show the rest too. In 2D choose a product above the map in **Understand your data model**. In VR the data model starts with all of it, and **Show** chooses a product. Each product says how many of its categories your data holds, and the others are grey.
+A connected database shows only the types it holds. `data/schemas/` has the whole schema of a supported source, so the data model can show the rest too. In 2D choose a product above the map in **Understand your data model**. In VR the data model starts with all of it, and **Show** chooses a product. Each product says how many of its categories your data holds, and the others are grey. Wiz has no counts, so none of its categories is grey.
 
 | File | From |
 |---|---|
 | `data/schemas/cartography.json` | the data model in the code of [Cartography](https://github.com/cartography-cncf/cartography) 0.145.0: 1,087 types and 2,879 relationships. Cartography is Apache-2.0, and so is this file: see `data/schemas/cartography.LICENSE` |
-| `data/schemas/wiz.json` | not here yet. It comes from a Wiz tenant |
+| `data/schemas/wiz.json` | the 272 entity types of the Wiz Security Graph, and the 698 relationships and 238 property names that Wiz's own built-in rules and queries use. No name in it comes from the contents of a tenant. 116 types have no relationship, because no built-in rule names one |
 
 Any Neo4j works. One that is not a Cartography graph shows the model of its own data, as before, without the list of products.
 
@@ -216,7 +216,7 @@ Wiz, on a machine that has the connection (see [GraphQL source](#graphql-source)
 .venv/bin/python tools/export_schema.py wiz
 ```
 
-It asks the tenant for its entity types. A tenant does not publish which types link to each other, so the export also reads up to three entities of each type and what they link to. It writes the names of types and properties, and no entity, value, id, host or tag. This can take many minutes. If the access ends on the way, the result goes to `.cache/` and an older `wiz.json` stays as it was. Read the file and run `tests/test_privacy.py` before you commit it. When the file is there, the data model of Wiz shows it.
+It asks the tenant for its entity types. A tenant does not publish which types link to each other, so the export also reads up to three entities of each type and what they link to. It writes the names of types and properties, and no entity, value, id, host or tag. This can take many minutes. If the access ends on the way, the result goes to `.cache/` and an older `wiz.json` stays as it was. Read the file and run `tests/test_privacy.py` before you commit it. It writes every relationship as `related`, and the file here has their real names and directions, so give `--out` another path to keep it.
 
 ## Workspace
 
