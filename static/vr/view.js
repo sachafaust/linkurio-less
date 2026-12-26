@@ -441,6 +441,8 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
     });
     NT.tex.needsUpdate = true;
   }
+  /** Other colours for a while: one hex colour or null for each node. null: their own. */
+  let tinted = false; function tint(list) { if (!list && !tinted) return; tinted = !!list; for (let i = 0; i < n; i++) NT.data.set(nodeColor(list?.[i] || colors[i] || '#7f7f7f'), cell(i, 0)); NT.tex.needsUpdate = true; }
   function clip(s, k = 26) { s = String(s ?? '').replace(/\s+/g, ' ').trim(); const a = [...s]; if (a.length <= k) return s; return /[/:×]/.test(s) ? a.slice(0, k - 17).join('') + '…' + a.slice(-15).join('') : a.slice(0, k - 1).join('').trimEnd() + '…'; }
   function splitType(t) { // MEMBER_OF_EC2_SECURITY_GROUP takes two lines, or it would be wider than most links are long
     if (t.length < 17) return [t]; let at = -1; for (let i = 0; i < t.length; i++) if (t[i] === '_' && (at < 0 || Math.abs(i - t.length / 2) < Math.abs(at - t.length / 2))) at = i; return at < 0 ? [t] : [t.slice(0, at + 1), t.slice(at + 1)];
@@ -756,7 +758,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
     const tri = g => !g.index ? g.attributes.position.count / 3 : g.index.count / 3 * (g.isInstancedBufferGeometry ? g.instanceCount : 1), on = x => x.visible;
     return { nodes: n, links: m, cut: cut_, near: D.node.k, labels: shown.length, glyphs, shrink, draws: meshes.filter(on).length, trisPerEye: meshes.filter(x => on(x) && !x.isPoints).reduce((s, x) => s + tri(x.geometry), 0), updateMs: ms };
   }
-  const api = { setTheme, setFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; }, setState, setStroke, setStrands, setBrush, pulse, minimap,
+  const api = { setTheme, setFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; }, setState, setStroke, setStrands, setBrush, pulse, minimap, tint,
     /** 0..1: fades the graph behind a dialog. */ setVeil: k => { u.uVeil.value = Math.max(0, Math.min(1, k)); },
     /** Metres in the graph: as drawn now, and before the common factor. */ radius: i => rad[i] || 0, baseRadius: i => base[i] || 0,
     pickNode, pickLink, pickBadge, pickFrame, badgePoint, linkPoint, lastT: 0, lastU: 0.5, update, /** How a link is meant to look: how far it is dimmed, and its width. */ linkLook: k => ({ dim: wL[k], wide: wW[k] }), labelBudget: k => { budget = Math.max(0, k | 0); dirty = true; }, stats,

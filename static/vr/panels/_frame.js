@@ -28,6 +28,7 @@ const top = {
     icon({ id: 'redo', icon: 'ArrowRight', tip: 'Redo', do: cmd('redo'), off: S.busy ? BUSY : h?.canRedo ? null : 'Nothing to redo' });
     if (neo4j(m)) icon({ id: 'cypher', icon: 'CodeBracesBox', tip: 'Code a query', do: cmd('cypher.open') });
     icon({ id: 'shot', icon: 'Camera', tip: 'Take a screenshot. It counts to three first', do: cmd('shot.take') });
+    icon({ id: 'powers', icon: 'AutoFix', tip: 'Powers: special ways to handle the graph', on: !!S.power, do: cmd('dialog', { name: 'powers' }) });
     icon({ id: 'more', icon: 'DotsHorizontal', tip: 'More', do: { open: 'background' }, on: S.mode?.menu?.kind === 'background' });
     const closed = S.prefs?.selPanel === 'closed' && (m.sel.nodes.size || m.sel.edges.size), fw = 5.6, right = l.pw - 0.8 - fw - (closed ? s : 0), several = (S.sources || []).length > 1, bx = several ? sourceKey(l, m, x + 0.4) + 0.6 : x + 7.5, bw = right - bx - 0.6;
     if (!several) l.put(S.view?.title || 'Untitled', x + 0.5, 2.4, { color: BAR.text, weight: 500, w: bx - x - 1.2 });
@@ -40,9 +41,9 @@ const top = {
 const PANELS = [['filters', 'Filters', 'FilterVariant'], null, ['design', 'Design', 'PaletteOutline'], ['layout', 'Layout', 'GraphOutline'], null, ['nodegroup', 'Node grouping', 'SelectGroup', 'Groups'], ['edgegroup', 'Edge grouping', 'VectorLink', 'Edges'], null, ['queries', 'Queries', 'CodeBraces']];
 const DOCK = 5.2; // height of the row under the graph
 /** As wide as its name, so none is cut short. */
-const keyW = label => Math.max(3.1, Math.ceil(measure(label, Math.round(T.small * 36), 400) / 3.6 + 2) / 10);
+export const keyW = label => Math.max(3.1, Math.ceil(measure(label, Math.round(T.small * 36), 400) / 3.6 + 2) / 10);
 /** An icon over its name: how every button of the dock looks. */
-function barKey(l, o, x, w) {
+export function barKey(l, o, x, w) {
   const ink = o.off ? BAR.off : o.on ? '#ffffff' : BAR.text; if (o.on) l.box(x + 0.1, 0.55, w - 0.2, DOCK - 1.1, { r: 0.4, fill: l.C.tealFill }); l.glyph(o.icon, x + w / 2, 1.95, 1.9, ink); if (o.dot) l.box(x + w / 2 + 0.7, 0.85, 0.7, 0.7, { r: 0.35, fill: l.C.teal }); l.put(o.label, x + w / 2, 3.75, { size: T.small, color: ink, align: 'center', w: w - 0.1 }); l.zone(o.id, x, 0.4, w, DOCK - 0.8, o);
 }
 const toolbar = {

@@ -196,6 +196,7 @@ function main(env) {
       item('hand', 'Handedness', 'SwapHorizontal', cmd('pref', { key: 'mainHand', value: left ? 'right' : 'left' }), { right: left ? 'Left' : 'Right', keep: true }),
       // null follows the source: low for hands, high for controllers.
       item('low', 'Low layout', null, cmd('pref', { key: 'low', value: !prefs.low }), { right: prefs.low == null ? 'Auto' : prefs.low ? 'On' : 'Off', keep: true }),
+      item('powers', 'Powers…', 'AutoFix', cmd('dialog', { name: 'powers' })),
       item('shot', 'Take a screenshot', 'Camera', cmd('shot.take')),
       item('panels-back', 'Put panels back', 'Refresh', cmd('panels.back')),
       flip('sound', 'Sound', 'sound'), flip('haptics', 'Haptics', 'haptics'), flip('reduce-motion', 'Reduce motion', 'reduceMotion'),

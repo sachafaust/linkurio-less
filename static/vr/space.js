@@ -21,6 +21,7 @@ export function createSpace(env) {
   const pose = { yaw: 0, pitch: 0, scale: 1, spin: 0, roll: 0, out: 1, pos: place(), to: null }; // relative to the head as it was at the start
   const v = new THREE.Vector3(), w = new THREE.Vector3(), w0 = new THREE.Vector3(), axis = new THREE.Vector3(1, 0, 0), q0 = new THREE.Quaternion(), e0 = new THREE.Euler();
   let far = FAR, free = []; // free: the nodes that stand in front of the wall
+  let loose = false; // a power holds the graph: any size, any place
   let inside = 0; // the radius of a wall the wearer stands in the middle of, or 0: the graph is in front of them
   let framed = true, size = 0.85;   // framed: the page keeps the graph fitted, until the wearer carries or scales it. size: radius that holds nearly every node
 
@@ -36,6 +37,7 @@ export function createSpace(env) {
   const goal = () => ({ yaw: pose.to?.yaw ?? pose.yaw, pitch: pose.to?.pitch ?? pose.pitch, scale: pose.to?.scale ?? pose.scale, out: pose.to?.out ?? pose.out, pos: (pose.to?.pos ?? pose.pos).clone() });
   /** Nothing comes nearer than 40 cm or gets behind the head. whole: the ball round the graph keeps out, not only its nodes. */
   function keepClear(p = pose, whole = false) {
+    if (loose) { p.scale = clamp(p.scale, 0.01, 60); return; }
     if (inside) {
       p.scale = clamp(p.scale, 1, 3); p.pitch = clamp(p.pitch, -0.6, 0.6); p.out = clamp(p.out ?? 1, 1, far);
       const most = p.scale * inside * p.out - CLOSE, d = p.pos.length(); if (d > most) p.pos.multiplyScalar(most / d); if (!free.length) return;
@@ -165,7 +167,7 @@ export function createSpace(env) {
   function turn(yaw, pitch) { if (inside) framed = false; if (pose.to && inside && Math.abs(pose.to.out - pose.out) > 0.01) { pose.to.yaw += yaw; return; } /* on its way out or in: it keeps going */ yawBy(yaw); pose.pitch = clamp(pose.pitch + pitch, -1.2, 1.2); pose.to = null; keepClear(); }
   /** Scales about a point of the rig, so what was pointed at stays where it is. Without one, about the middle of the graph. */
   function zoom(f, about = null, eased = false) {
-    if (inside) return push(1 / f, about, eased); const t = eased ? goal() : pose, s = clamp(t.scale * f, ...SCALE), k = s / t.scale; if (about) t.pos.sub(about).multiplyScalar(k).add(about); t.scale = s; framed = false; keepClear(t); if (eased) go(t); else pose.to = null;
+    if (inside) return push(1 / f, about, eased); const t = eased ? goal() : pose, s = clamp(t.scale * f, ...(loose ? [0.01, 60] : SCALE)), k = s / t.scale; if (about) t.pos.sub(about).multiplyScalar(k).add(about); t.scale = s; framed = false; keepClear(t); if (eased) go(t); else pose.to = null;
   }
   function move(d) { if (inside) return turn(-d.x / inside / nearness(), d.y / inside / nearness()); pose.pos.add(d); pose.to = null; framed = false; keepClear(); }
   /** One frame of easing or of the last of a turn. True while the graph moves. */
@@ -181,5 +183,5 @@ export function createSpace(env) {
   return { pose, measure, goal, room, fitPose, settle, fit, locate, centre, turn, zoom, push, nearness, move, step, keepClear, go, camera,
     /** A stored camera or an earlier goal(). */
     restore(c, animate = true) { const t = { yaw: c.yaw, pitch: c.pitch, scale: c.scale, out: inside ? c.out ?? 1 : 1, pos: Array.isArray(c.pos) ? new THREE.Vector3(...c.pos) : c.pos.clone() }; framed = !!c.framed; keepClear(t); if (animate) go(t); else { Object.assign(pose, t, { spin: 0, to: null }); } },
-    get framed() { return framed; }, set framed(on) { framed = on; }, get size() { return size; }, follow, isOut, /** How wide the wall is, in degrees: a wider one goes further away until all of it is in view. */ set wide(deg) { far = FAR * Math.max(1, deg / 200); pose.out = Math.min(pose.out, far); if (pose.to?.out > far) pose.to.out = far; }, get inside() { return inside; }, set inside(r) { inside = r; pose.out = 1; pose.to = null; } };
+    get framed() { return framed; }, set framed(on) { framed = on; }, get size() { return size; }, get loose() { return loose; }, set loose(on) { loose = !!on; }, follow, isOut, /** How wide the wall is, in degrees: a wider one goes further away until all of it is in view. */ set wide(deg) { far = FAR * Math.max(1, deg / 200); pose.out = Math.min(pose.out, far); if (pose.to?.out > far) pose.to.out = far; }, get inside() { return inside; }, set inside(r) { inside = r; pose.out = 1; pose.to = null; } };
 }

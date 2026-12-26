@@ -23,6 +23,7 @@ import * as D from './doc.js';
 import * as Sel from './select.js';
 import { createSigns } from './signs.js';
 import { createCamera } from './camera.js';
+import { createPowers } from './powers.js';
 import { bend, sizeOf, WALL } from './schema.js';
 import { redact } from './text.js';
 
@@ -110,6 +111,13 @@ const coach = createCoach({ done: true, onEnd: () => { store.setPref('coached', 
 const ui = createUi({ rig, icons: window.ICONS, theme, panels: PANELS, run: (c, ctx) => run(c, ctx), menu: (kind, ctx) => openMenu(kind, null, ctx.at), sub: countNeighbors, pulled, shortcut: (c, kind) => input.shortcut(c, kind), chipColor: c => c.kind === 'category' ? style.cat(c.name).color : style.edge(c.name).color, clip: () => store.text(),
   cue: (name, i) => cue(name, i), closed: () => touchUi() });
 const MISSING = missing(name => !!ui.panel(name));
+const powers = createPowers({ // what a power may use
+  THREE, S, scene, rig, graph, space, pose, view, camera, head, ui, renderer, get app() { return app; }, get style() { return style; }, get prefs() { return prefs; }, get theme() { return theme; }, get hands() { return hands; },
+  kind: () => data.kind, flat: () => flat(), sources: () => frameIn.sources, source: id => frameIn.sources.find(s => s.id === id) || null, palm: (s, out) => hands.palm(s.id, out), shape: s => (s.kind === 'mouse' ? null : hands.shape(s.id)), speed: id => powers.speed(id),
+  worldOf: (i, out) => worldOf(i, out), local: (p, out) => local(p, out), nameOf: id => nameOf(id), run: (c, x) => run(c, x), say: n => say(n), refuse: (t, i) => refuse(t, i), cue: (name, i, more) => cue(name, i, more), touch: () => touchUi(), repaint: () => { masksOld = true; }, tint: a => view.tint(a), history: () => history, stop: why => powers.stop(why),
+  before() { handleAll(input.cancel('replaced')); setTool('point'); endPath(); setPeel(null); ui.closeMenu(); if (panelOpen) { ui.close(panelOpen); panelOpen = null; } if (S.moving && !stream) { S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); } },
+  after() { view.tint(null); view.setStrands(null); view.setStroke(null); masksOld = true; S.moving = true; seenRoom = ''; if (S.chip?.kind === 'power') S.chip = null; },
+});
 const sourceOf = src => { const s = hands.slot(src)?.source; return s ? { kind: s.hand ? 'hand' : 'controller', gamepad: s.gamepad } : null; };
 let lastSrc = null; const cue = (name, i, more) => feedback.play(name, { source: sourceOf(i?.src ?? lastSrc), at: i?.hit?.dist ? i.hit.point : undefined, ...more });
 const refuse = (text, i) => { say({ text, cue: 'refused', src: i?.src }); return false; };
@@ -160,7 +168,7 @@ function rebuild() {
   if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: room === plan ? d => ({ ...style.node(d), size: sizeOf(d), ...(d.absent ? { color: ABSENT } : null) }) : d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always, plain: room === plan && data.datamodel?.known?.directed === false }); }
   S.sel = Sel.prune(G, S.sel); if (S.path && (!G.index.has(S.path.from) || S.path.route?.some(id => !G.index.has(id)))) endPath();
   if (gestures.size && same) { simOld = true; for (let i = 0; i < n; i++) if (sim.pinned[i] !== G.pinned[i]) sim.pin(i, G.pinned[i]); } else { loadSim(); if (prefs.reduceMotion) S.pos.set(goalPos()); } S.moving = far(S.pos, goalPos());
-  view.setPositions(S.pos); standIn(); masksOld = true; paintState(); space.measure(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); touchUi();
+  view.setPositions(S.pos); standIn(); masksOld = true; paintState(); space.measure(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); if (!same) powers.changed(G); touchUi();
 }
 /** On the wall of the data model the wearer stands in the middle. Any other picture stands in front of them. */
 function standIn() {
@@ -171,7 +179,7 @@ function standIn() {
 let stood = null; // where the wall stood when a part of the model came in front of it
 const aside = {}, leaving = () => ({ sel: S.sel, cam: { ...space.goal(), framed: space.framed }, list: walks.list, at: walks.at, lost, laid });
 function enter(name, doc) {
-  const to = name === 'model' ? plan : own; if (to === room && !doc) return true; handleAll(input.cancel('replaced')); ui.closeMenu(); clearTimeout(counting); summary = null;
+  const to = name === 'model' ? plan : own; if (to === room && !doc) return true; if (to !== room) powers.stop('room'); handleAll(input.cancel('replaced')); ui.closeMenu(); clearTimeout(counting); summary = null;
   if (to !== room) { if (room === own) { endPath(); setPeel(null); store.flush(); } setTool('point'); aside[S.room] = leaving(); }
   if (to !== room && S.online !== false) ui.toast(''); // its action would work on the other room
   layouts++; sim.stop(); laying = false; stream = null; S.chip = null; hovers.clear(); hover = null; before = null; S.sel = Sel.EMPTY; lost = null; laid = null; walks.list = [{ sel: Sel.EMPTY, cam: null }]; walks.at = 0; const back = to !== room && to === own ? aside.graph : null; room = to; show(back, doc); if (to === own) { keep(); setTimeout(beginLesson); void firstScene(); } cue('arrive'); return true;
@@ -188,6 +196,7 @@ const begun = new WeakSet(); async function firstScene() {
 /** Goes to another data source: st = its /api/status. Each source keeps its graph, its undo steps, its data model and where the wearer stood. */
 const kept = new Map();
 function takeSource(st) {
+  powers.stop('room');
   handleAll(input.cancel('replaced')); ui.closeMenu(); clearTimeout(counting); summary = null; ops.cancel(); const here = room === own, was = S.source, g = kept.get(st.source.id);
   if (here) { endPath(); setPeel(null); setTool('point'); keep(); store.flush(); aside.graph = leaving(); } store.park(was?.id); if (S.online !== false) ui.toast('');
   if (was) kept.set(was.id, { own, aside: aside.graph, view: { ...store.view }, scene: S.scene, queries: S.queries, schema: S.schema, model: data.datamodel, cache: data.cache });
@@ -198,7 +207,7 @@ function takeSource(st) {
   room = own; layouts++; sim.stop(); laying = false; stream = null; S.chip = null; hovers.clear(); hover = null; before = null; S.sel = Sel.EMPTY; lost = null; laid = null; walks.list = [{ sel: Sel.EMPTY, cam: null }]; walks.at = 0; useStyle(); show(aside.graph); if (own.doc.nodes.size) keep();
 }
 const finite = a => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
-const goalPos = () => stream?.pos || S.rest, far = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return true; return false; };
+const goalPos = () => { const p = stream?.pos || powers.positions(); return p?.length === S.rest.length ? p : S.rest; }, far = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return true; return false; };
 /** Where the nodes come to rest: as the document says, except that the nodes of a route on show stand far enough apart to be read. One that the user has moved since stays where it was put. */
 function placed(G) {
   if (!S.path?.places || S.path.places.size < 2) return G.pos; const out = G.pos.slice(); for (const [id, { from, to }] of S.path.places) { const i = G.index.get(id) ?? G.index.get(G.groupOf.get(id)); if (i !== undefined && from.every((v, q) => Math.abs(v - G.pos[i * 3 + q]) < 1e-5)) out.set(to, i * 3); } return out;
@@ -249,7 +258,7 @@ function selIndexes() { const out = []; for (const id of S.sel.nodes) { const g 
 let hover = null; const NOPEEL = { mask: null, curves: null };
 function paintState() {
   if (masksOld) { masksOld = false; M = Sel.masks(S.G, { sel: S.sel, hover, result: room === plan && S.sel.nodes.size ? { on: 'neighbors', roots: [...S.sel.nodes] } : history.doc.result, path: S.path?.route }); const at = S.path ? indexes(S.path.route || [S.path.from]) : null; M.path = at && Uint8Array.from(S.G.nodes, () => 0); at?.forEach(i => { M.path[i] = 1; }); M.tags = null; S.path?.paint?.(M, S.G); M.selFrames = Uint8Array.from(S.G.groups, g => S.sel.nodes.has(g.id) ? 1 : 0); }
-  const G = S.G, p = S.mode.peel || NOPEEL; Object.assign(shown, M, { grey: G.grey, curveGrey: G.curveGrey, hidden: G.hidden, curveHidden: VR.linksOff = nearOnly(G), pinned: G.pinned, badge: G.badge, peel: p.mask }); shown.hover.node = hover && hover.id != null && hover.on !== 'link' && hover.on !== 'frame' ? G.index.get(hover.id) ?? -1 : -1; shown.hover.curve = hover?.on === 'link' ? G.curveIndex.get(hover.id) ?? -1 : -1; shown.hover.frame = hover?.on === 'frame' ? G.groups.findIndex(g => g.id === hover.id) : -1; view.setState(shown);
+  const G = S.G, p = S.mode.peel || NOPEEL; Object.assign(shown, M, { grey: G.grey, curveGrey: G.curveGrey, hidden: G.hidden, curveHidden: VR.linksOff = nearOnly(G), pinned: G.pinned, badge: G.badge, peel: p.mask }); shown.hover.node = hover && hover.id != null && hover.on !== 'link' && hover.on !== 'frame' ? G.index.get(hover.id) ?? -1 : -1; shown.hover.curve = hover?.on === 'link' ? G.curveIndex.get(hover.id) ?? -1 : -1; shown.hover.frame = hover?.on === 'frame' ? G.groups.findIndex(g => g.id === hover.id) : -1; powers.paint(shown); view.setState(shown);
 }
 /** On the wall a link to another part of it would run across the whole view. It shows with the category it belongs to: pointed at, or selected. */
 let longs = { G: null, key: '', long: null, mask: null };
@@ -295,7 +304,7 @@ const nameOf = id => { const n = S.G.nodes[S.G.index.get(id)] || S.G.doc.nodes.g
 // ---------- commands: the only dispatcher (interfaces.md 10.3) -------------------------------
 const pick = f => a => { setSel(f(S.G, S.sel, a)); cue('select'); return true; }, idsOf = a => a.ids || [...S.sel.nodes], EARLY = new Set(['help', 'help.coach', 'search', 'panel.close', 'cache.refresh', 'theme', 'exit', 'close', 'pref', 'panels.back']);
 const table = {
-  undo: () => jump(-1), redo: () => jump(1), 'history.jump': a => jump(a.steps),
+  undo: () => powers.undo() || jump(-1), redo: () => powers.redo() || jump(1), 'history.jump': a => jump(a.steps),
   'select.only': a => { const n = a.nodes?.[0], e = a.edges?.[0]; setSel(Sel.only(a, n != null ? { kind: 'node', id: n } : e != null ? { kind: 'edge', id: e } : null)); cue('select'); }, 'select.add': pick((G, s, a) => Sel.add(s, a)), 'select.toggle': a => { const on = !Sel.has(S.G, S.sel, a.target); setSel(Sel.toggle(S.G, S.sel, a.target)); cue(on ? 'toggle-on' : 'toggle-off'); }, 'select.grow': pick((G, s, a) => Sel.grow(G, s, a.target)),
   'select.all': pick(Sel.all), 'select.addAll': pick(Sel.addAll), 'select.leaf': pick(Sel.leaf), 'select.isolated': pick(Sel.isolated), 'select.invert': pick(Sel.invert), 'select.ends': pick(Sel.ends), 'select.clear': () => clearSel(), 'select.restore': () => { if (lost) setSel(lost, 'restore'); },
   'select.category': pick((G, s, a) => Sel.byCategory(G, a.name)), 'select.type': pick((G, s, a) => Sel.byType(G, a.name)), 'select.family': pick((G, s, a) => Sel.byFamily(G, a.name, style.familyOf)), 'select.value': pick((G, s, a) => Sel.byValue(G, a.category, a.prop, a.value)), 'select.neighbors': pick((G, s, a) => Sel.neighbors(G, a.ids?.some(id => !s.nodes.has(id)) ? Sel.add(s, { nodes: a.ids }) : s, a.category)),
@@ -325,7 +334,7 @@ const table = {
   'budget.set': a => { S.session = a; S.budget = applyBudget(S.status?.budget, VR_LIMIT, a); say('Used until this page closes'); }, exit: () => { const s = renderer.xr.getSession(); if (s) s.end(); else if (xrOk) enterVR(); else location.href = '/'; },
 };
 /** What the commands of a panel file get besides their arguments. capture(f): the next presses on nodes go to f(id) until capture(null); f may return false to let one pass. */
-const app = { /** What the wearer sees now, twice: { graph, all }, as canvases. */ shoot: () => shooting ||= new Promise((done, fail) => { snapped = { done, fail, wait: 2, got: {} }; }).finally(() => { shooting = snapped = null; }), /** Shows what the controls do for a while. */ showControls: ms => { labels.flash(undefined, ms); }, inVr: () => !flat(), takeSource, firstScene, begin: () => begun.add(own), readQueries, rebuild: () => rebuild(), /** Makes the names of the districts ready before the wall is shown, so no frame waits for them. */ warm: list => { signs.show(list, theme === 'dark'); signs.group.visible = room === plan && space.inside > 0; return Promise.race([renderer.compileAsync(signs.group, camera, scene).catch(() => {}), sleep(1500)]); }, S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, places: () => places(), capture(f) { capture = f; }, get captured() { return !!capture; }, enter, arrange, /** Puts what arrange() found into the step it belongs to. */ positions: (token, pos) => { const d = plan.doc; if (!token || !plan.amend(token, x => D.setPositions(x, pos))) plan.commit(D.setPositions(d, pos), 'moving', S.sel); } };
+const app = { powers, /** What the wearer sees now, twice: { graph, all }, as canvases. */ shoot: () => shooting ||= new Promise((done, fail) => { snapped = { done, fail, wait: 2, got: {} }; }).finally(() => { shooting = snapped = null; }), /** Shows what the controls do for a while. */ showControls: ms => { labels.flash(undefined, ms); }, inVr: () => !flat(), takeSource, firstScene, begin: () => begun.add(own), readQueries, rebuild: () => rebuild(), /** Makes the names of the districts ready before the wall is shown, so no frame waits for them. */ warm: list => { signs.show(list, theme === 'dark'); signs.group.visible = room === plan && space.inside > 0; return Promise.race([renderer.compileAsync(signs.group, camera, scene).catch(() => {}), sleep(1500)]); }, S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, places: () => places(), capture(f) { capture = f; }, get captured() { return !!capture; }, enter, arrange, /** Puts what arrange() found into the step it belongs to. */ positions: (token, pos) => { const d = plan.doc; if (!token || !plan.amend(token, x => D.setPositions(x, pos))) plan.commit(D.setPositions(d, pos), 'moving', S.sel); } };
 let capture = null;
 /** Every way out of a path: its panel, its line and its claim on the next press go together. */
 function endPath() { if (S.path || capture) table['path.end']({}); S.path = null; places(); capture = null; view.setStroke(null); masksOld = true; touchUi(); }
@@ -334,11 +343,11 @@ const REFUSED = { 'query.edit': 'saveQuery', 'query.duplicate': 'saveQuery', 'qu
 const GROWS = new Set(['expand.default', 'expand.selection', 'expand.branch', 'expand.more', 'hub.load', 'group.toggle']), ENDS_ADD = new Set(['model.expand', 'model.remove', ...GROWS, 'remove', 'pin', 'hide', 'copy', 'paste', 'path.find', 'path.from', 'focus.neighbors', 'nodes.group']); // what one does with a set of nodes: the Add tool has served then
 /** The room of the data model: what a command of the graph means there, and which ones mean the same. Everything else is refused, so nothing of the graph can change unseen. */
 const IN_MODEL = { 'expand.default': a => ({ cmd: 'model.expand', args: { ids: [a.id] } }), 'expand.selection': () => ({ cmd: 'model.expand' }), search: () => ({ cmd: 'model.find' }), commands: () => ({ cmd: 'model.find' }), remove: a => ({ cmd: 'model.remove', args: { ids: a.items?.nodes || [...S.sel.nodes] } }) };
-const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'panels.back', 'panel.close', 'cache.refresh', 'source.switch', 'loop.other', 'loop.add', 'shot.take', 'shot.save']);
+const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'panels.back', 'panel.close', 'cache.refresh', 'source.switch', 'loop.other', 'loop.add', 'shot.take', 'shot.save', 'power', 'power.key']);
 /** Runs a command. Gives true when it was known and allowed, after it is done. */
 async function run(c, ctx = {}) {
   if (!c?.cmd) return false; if (ctx.src != null) lastSrc = ctx.src; const f = table[c.cmd], a = c.args || {}, name = a.name; VR.ran.push(c.cmd); if (VR.ran.length > 200) VR.ran.shift(); touchUi();
-  if (room === plan) { const other = IN_MODEL[c.cmd]; if (other) return run(other(a), ctx); if (!/^model\./.test(c.cmd) && !MODEL_TOO.has(c.cmd) && !(c.cmd === 'dialog' && ['model-about', 'settings'].includes(name))) { say({ text: 'That works on your graph', ms: 5000, cue: 'refused', src: ctx.src, action: { label: 'Back to your graph', run: { cmd: 'model.close' } } }); return false; } }
+  if (room === plan) { const other = IN_MODEL[c.cmd]; if (other) return run(other(a), ctx); if (!/^model\./.test(c.cmd) && !MODEL_TOO.has(c.cmd) && !(c.cmd === 'dialog' && ['model-about', 'settings', 'powers'].includes(name))) { say({ text: 'That works on your graph', ms: 5000, cue: 'refused', src: ctx.src, action: { label: 'Back to your graph', run: { cmd: 'model.close' } } }); return false; } }
   if (Object.hasOwn(REFUSED, c.cmd) && !GATE[REFUSED[c.cmd]].ok) return refuse(GATE[REFUSED[c.cmd]].reason);
   if (!f || MISSING.has(c.cmd) && !(WITH_ID.has(c.cmd) && (a.id || a.title)) || name && MISSING.has(`${c.cmd}/${name}`)) return refuse(NOT_YET);
   if (!S.ready && !EARLY.has(c.cmd) && !(c.cmd === 'dialog' && ['budget', 'diagnostics', 'connection'].includes(name))) return refuse('Initializing…');
@@ -371,6 +380,7 @@ async function countNeighbors(load, path) { let s = null; try { s = await ops.ne
 /** Close, one step: menu, typing, dialog, the panel pointed at, tool or path, peel, selection. A running press is ended by input.js. */
 function closeOne(ctx) {
   const p = ctx?.hit?.on === 'panel' && !['strip', 'top', 'zoom', 'toolbar'].includes(ctx.hit.panel) ? ui.panel(ctx.hit.panel) : null, did = ui.closeOne(p); if (did) { if (did === panelOpen) panelOpen = null; cue('clear'); touchUi(); return true; } if (panelOpen && room === own) { ui.close(panelOpen); panelOpen = null; cue('clear'); return true; }
+  if (powers.name) { powers.stop(); cue('clear'); return true; }
   if (S.mode.tool !== 'point') { setTool('point'); cue('clear'); return true; } if (S.path) { endPath(); cue('clear'); return true; } if (S.mode.peel) { setPeel(null); cue('clear'); return true; } if (S.chip) { S.chip = null; touchUi(); } if (!Sel.isEmpty(S.sel)) { clearSel(); return true; } return true;
 }
 
@@ -421,6 +431,7 @@ function onIntent(i, dt) {
   labels.saw(i); if (i.type === 'tap' || i.type === 'press' || i.type === 'menu') lastSrc = i.src; if (i.type === 'press' || i.type === 'tap') pointing = i.src;
   if (i.type === 'tap' && i.hit?.on === 'panel' && underIt(i)) i = { ...i, count: 2, hit: first.hit };
   if (i.hit?.on === 'panel' && !(i.type === 'drag' && GRAPH_DRAG.has(i.verb)) && !['close', 'undo', 'redo', 'commands', 'locate', 'minimap', 'home', 'hold'].includes(i.type)) { i.dt = dt; if (i.type === 'hover') setHover(i); if (i.type === 'tap' && menuFresh(i)) return; if (i.type === 'tap' && !i.hit.control && !['menu', 'toast'].includes(i.hit.panel)) ui.closeMenu(); ui.handle(i); if (i.type === 'tap') { lastTap = i.t; if (i.hit.off) touchUi(); } if (i.type === 'settle' && i.hit.control) cue('target', i); return; }
+  if (powers.name && powers.intent(i)) return;
   switch (i.type) {
     case 'hover': ui.handle(i); setHover(i); break;
     case 'settle': cue('target', i); break;
@@ -583,7 +594,7 @@ let seenRoom = '', roomAt = 0, roomWaits = false;
 function watchRoom(now) { // a panel opened or closed, or the window changed: the graph moves over, but never under a finger or in the middle of a double tap
   if (now - roomAt < 120) return; roomAt = now; const bare = hands.bare && !flat(); if (handle.visible !== (bare && graph.visible && S.G.nodes.length > 0 && !space.inside)) handle.visible = !handle.visible;
   if (handle.visible) { const R0 = space.room(), low = Math.max(R0.b - 0.012, (pose.pos.y - space.size * pose.scale * 0.95) / Math.max(0.5, -pose.pos.z) + Math.tan(R0.g)); v1.set(clamp(pose.pos.x / Math.max(0.5, -pose.pos.z), R0.l + 0.1, R0.r - 0.1), low, -1).multiplyScalar(0.95).applyAxisAngle(v2.set(1, 0, 0), -R0.g); handle.position.copy(v1); }
-  if (!S.G.nodes.length) { roomWaits = false; return; } const f = ui.free(); edgeAt(f); const key = [stage, live(), innerWidth, innerHeight, ...Object.values(f).map(Math.round)].join(); roomWaits = key !== seenRoom; if (!roomWaits || modal() || ui.menuOpen() || gestures.size || laying || busyAiming(now)) return; roomWaits = false; const first = !seenRoom; seenRoom = key; const at = S.path?.route && S.path.route.length < 40 ? indexes(S.path.route) : selIndexes(); if (S.path?.route) space.settle(at, { refit: false }); else space.settle(at.length <= 2 ? at : []); if (first && pose.to) space.restore({ ...space.goal(), framed: space.framed }, false);
+  if (!S.G.nodes.length) { roomWaits = false; return; } const f = ui.free(); edgeAt(f); if (S.power) { roomWaits = false; return; } const key = [stage, live(), innerWidth, innerHeight, ...Object.values(f).map(Math.round)].join(); roomWaits = key !== seenRoom; if (!roomWaits || modal() || ui.menuOpen() || gestures.size || laying || busyAiming(now)) return; roomWaits = false; const first = !seenRoom; seenRoom = key; const at = S.path?.route && S.path.route.length < 40 ? indexes(S.path.route) : selIndexes(); if (S.path?.route) space.settle(at, { refit: false }); else space.settle(at.length <= 2 ? at : []); if (first && pose.to) space.restore({ ...space.goal(), framed: space.framed }, false);
 }
 /** Where the panels at the sides begin as the eyes see it, for the captions. */
 function edgeAt(f) { v1.set(0, 0, -1).applyQuaternion(head.q); const turn = Math.atan2(-v1.x, -v1.z) - rig.rotation.y, at = a => { const x = Math.atan2(Math.sin(a * DEG + turn), Math.cos(a * DEG + turn)); return Math.abs(x) > 1.4 ? Math.sign(x) * 9 : Math.tan(x); }; headOf.edges = [f.left > -40 ? at(f.left) : -9, f.right < 40 ? at(f.right) : 9]; }
@@ -616,7 +627,7 @@ let lastT = 0, frameDt = 0.014, veil = 0, pulseAt = 0, firstSession = !prefs.ask
 renderer.setAnimationLoop((t, frame) => {
   const now = performance.now(), vr = !flat(), dt = frameDt = clamp((t - lastT) / 1000 || 0.014, 0.001, 0.1); if (vr) watchFrames((t - lastT) / 1000); lastT = t; renderer.info.reset(); readHead(frame);
   const s0 = stage; screen = !vr || onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; if (s0 !== stage) place(); let moving = S.moving;
-  readInput(now, dt); if (S.moving) { S.moving = chase(S.pos, goalPos(), dt, growing > now ? 4 : 9); view.setPositions(S.pos); } else if (sim.active && sim.step(dt, S.pos)) { view.setPositions(S.pos); moving = true; }
+  readInput(now, dt); powers.frame(dt, now); if (powers.positions()) S.moving = true; if (S.moving) { S.moving = chase(S.pos, goalPos(), dt, growing > now ? 4 : powers.on?.rate || 9); view.setPositions(S.pos); } else if (sim.active && sim.step(dt, S.pos)) { view.setPositions(S.pos); moving = true; }
   const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; if (!live() && !pose.to && !prefs.reduceMotion && S.G.nodes.length) { pose.yaw += dt * 0.07; moving = true; } if (stand()) moving = true; graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ'); graph.updateWorldMatrix(true, true); watchRoom(now);
   if (S.chip?.until && now > S.chip.until) { S.chip = S.mode.peel ? peelChip() : null; touchUi(); } if (S.mode.peel && (moving || held)) peelNow(); if (S.busy?.ids.length && now - pulseAt > 1300) { pulseAt = now; view.pulse(indexes(S.busy.ids)); }
   if (uiOld) refreshUi(); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() || data.finding ? 0.65 : 0; if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
@@ -627,7 +638,7 @@ renderer.setAnimationLoop((t, frame) => {
 });
 /** Takes the two pictures of a screenshot in two frames, so that neither of them is late by both. The first frames are for the note of the countdown to go. */
 let shooting = null, snapped = null; function photograph() {
-  const s = snapped; if (s.wait-- > 0) return; const what = s.got.graph ? s.got.all ? null : 'all' : 'graph'; if (!what) return; const bare = what === 'graph', hide = bare ? [ui.group, handle, fan.mesh, ...labels.parts(), ...hands.parts()] : [];
+  const s = snapped; if (s.wait-- > 0) return; const what = s.got.graph ? s.got.all ? null : 'all' : 'graph'; if (!what) return; const bare = what === 'graph', hide = bare ? [ui.group, handle, fan.mesh, ...powers.hide(), ...labels.parts(), ...hands.parts()] : [];
   s.got[what] = lens.take({ pos: head.pos, quat: head.q, hide, ...(flat() && { aspect: innerWidth / innerHeight, fov: camera.fov }) }); s.got[what].catch(s.fail); if (!bare) Promise.all([s.got.graph, s.got.all]).then(([graph, all]) => s.done({ graph, all }), s.fail);
 }
 let paintedHover, growing = 0, pointing = null;
@@ -652,7 +663,7 @@ async function enterVR() {
     lessonDue = firstSession && !prefs.coached && !coach.active; beginLesson(); touchUi(); return true;
   } catch (e) { session?.end().catch(() => {}); VR.error = e.message; say({ text: `VR did not start: ${e.message}`, error: true }); return false; } finally { starting = false; } // or the headset would refuse the next try
 }
-function onEnd() { VR.presenting = false; handleAll(input.cancel('blur')); hovers.clear(); hover = null; masksOld = true; hands.hide(); fan.set(null); handle.visible = false; ui.closeMenu(); store.flush(); rig.position.set(0, EYE, 0); rig.rotation.y = 0; setTimeout(() => { resize(); place(); seenRoom = ''; space.fit(false); touchUi(); }); }
+function onEnd() { VR.presenting = false; powers.stop('exit'); handleAll(input.cancel('blur')); hovers.clear(); hover = null; masksOld = true; hands.hide(); fan.set(null); handle.visible = false; ui.closeMenu(); store.flush(); rig.position.set(0, EYE, 0); rig.rotation.y = 0; setTimeout(() => { resize(); place(); seenRoom = ''; space.fit(false); touchUi(); }); }
 function resize() { if (!flat()) return; const aspect = innerWidth / innerHeight, open = live(); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = aspect; camera.fov = open ? clamp(2 * Math.atan(Math.max(Math.tan(29.5 * DEG), 1.09 / aspect)) / DEG, 40, 100) : 50; camera.position.set(0, EYE, 0); camera.rotation.set((open ? -5 : -4) * DEG, 0, 0); camera.scale.set(1, 1, 1); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); }
 addEventListener('resize', resize); addEventListener('pagehide', () => store.flush()); document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') store.flush(); });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); store.flush(); setTimeout(() => { if (renderer.getContext().isContextLost()) location.reload(); }, 3000); });
@@ -708,7 +719,7 @@ if (params.has('quest')) {
 // ---------- probes for the tests and for emulate.js ------------------------------------------------------
 window.enterVR = enterVR; const AIM = { node: 1.5 * DEG, link: 0.9 * DEG, badge: 1.25 * DEG, stickyKey: null, peek: false }, aimBy = () => hands.bare ? { ...AIM, node: 2.5 * DEG, link: 1.5 * DEG } : AIM, plain = r => ({ o: r.origin.toArray(), d: r.direction.toArray() });
 Object.assign(VR, {
-  enterVR, run, ui, sim, input, history, store, ops, camera, space, view: pose, graphView: view, app, masks: () => shown, gestures, coach, labels, model, setSel, scenes: SCENES, G: () => S.G, id: i => S.G.nodes[i]?.id, index: id => S.G.index.get(id) ?? -1, sel: () => ({ nodes: [...S.sel.nodes], edges: [...S.sel.edges] }), style: n => ({ color: style.node(n).color, caption: style.nodeCaption(n) }), theme: () => theme,
+  powers, enterVR, run, ui, sim, input, history, store, ops, camera, space, view: pose, graphView: view, app, masks: () => shown, gestures, coach, labels, model, setSel, scenes: SCENES, G: () => S.G, id: i => S.G.nodes[i]?.id, index: id => S.G.index.get(id) ?? -1, sel: () => ({ nodes: [...S.sel.nodes], edges: [...S.sel.edges] }), style: n => ({ color: style.node(n).color, caption: style.nodeCaption(n) }), theme: () => theme,
   get panels() { return ui.panels; }, world: i => worldOf(i), radius: i => view.radius(i) * pose.scale, buttonAt: (name, id) => { const w = ui.buttonWorld(name, id); return w && new THREE.Vector3(...w); }, reveal: (name, id) => ui.reveal(name, id), typing: () => !!ui.typing(), typeKey: (key, e) => onKey(e?.key ? e : { key }), finderOpen: () => data.finding,
   idle: () => VR.ready && !(roomWaits && live() && S.mode.tool === 'point' && !S.mode.mods.add && !S.mode.mods.near && S.chip?.kind !== 'loop' && !modal() && !ui.menuOpen()) && !S.moving && !S.busy && !laying && !stream && !pose.to && !sim.active && !uiOld && gestures.size === 0 && ui.group.children.length > 0,
   aimDepth: ray => { const h = hit(plain(ray), { ...AIM, node: DEG, link: 0.7 * DEG }); return h.dist > 0 ? h.dist : null; }, target: ray => { const h = hit(plain(ray), aimBy()); return { key: h.key === 'empty' ? '' : h.key, node: h.on === 'node' || h.on === 'badge' ? S.G.index.get(h.id) ?? -1 : -1, far: h.dist, panel: h.on === 'panel', id: h.id }; }, hovers: () => [...hovers].map(([src, h]) => ({ src, key: h.key })), room: space.room, goal: space.goal, framed: () => space.framed,

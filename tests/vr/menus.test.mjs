@@ -321,7 +321,7 @@ test('In VR: extras come last under their header, in the order of spec 3.2', () 
   assert.deepEqual(extras(menu('node', env, target('a'))), ['', 'In VR', 'Find path from here', 'Focus on neighbors', 'Hide', 'Bring closer', 'Collapse this hub', 'Set as root']);
   assert.deepEqual(extras(menu('background', env)), ['', 'In VR', 'Copy', 'Paste', 'Show hidden']);
   assert.ok(menu('background', env).filter(r => r.vr).every(r => !r.disabled));
-  assert.deepEqual(extras(menu('main', env)), ['', 'In VR', 'Settings…', 'Handedness', 'Low layout', 'Take a screenshot', 'Put panels back', 'Sound', 'Haptics', 'Reduce motion']);
+  assert.deepEqual(extras(menu('main', env)), ['', 'In VR', 'Settings…', 'Handedness', 'Low layout', 'Powers…', 'Take a screenshot', 'Put panels back', 'Sound', 'Haptics', 'Reduce motion']);
   assert.deepEqual(byId(menu('main', env), 'hand').run.args, { key: 'mainHand', value: 'left' });
   const two = world({ sel: only({ nodes: ['a', 'b'], edges: [] }) }); assert.deepEqual(byId(menu('node', two, target('a')), 'path-two').run, { cmd: 'path.find', args: { from: 'a', to: 'b' } });
   env.S.path = { from: 'a', route: null };

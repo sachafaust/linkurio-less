@@ -70,5 +70,15 @@ export function createHands({ scene, xr, input, labels, hit, near, poke, coming 
       s.ring.visible = s.fill > 0; if (s.fill > 0) { s.ring.position.copy(p); s.ring.quaternion.copy(s.dot.quaternion); s.ring.scale.setScalar(0.0062 * k); s.ring.material.uniforms.k.value = s.fill; s.ring.material.uniforms.tint.value.set(dark ? 0x2dd4bf : 0x148f8a); }
     }
   }
-  return { slots, draw, samples: out => { for (const s of slots) if (s.source) out.push(sample(s)); }, slot: i => slots[i] || null, get bare() { return slots.some(s => s.source?.hand); }, hide: () => slots.forEach(hide), /** All that is drawn of them. */ parts: () => slots.flatMap(s => [s.o, s.grip, s.hand, s.beam, s.dot, s.ring, s.joints, s.bones]) };
+  const TIPS = ['index', 'middle', 'ring', 'pinky'], a1 = new THREE.Vector3(), a2 = new THREE.Vector3();
+  /** The middle of the hand, whatever is in it. False: not seen. */
+  function palm(i, out) { const s = slots[i]; if (!s?.source || !s.seen) return false; if (!s.source.hand) { at(s.grip, out); return true; } const j = s.hand.joints?.['middle-finger-phalanx-proximal'] || s.hand.joints?.wrist; if (!j?.visible) return false; at(j, out); return true; }
+  /** 'fist', 'open' or null. A controller is a fist while its grip is squeezed. */
+  function shape(i) {
+    const s = slots[i]; if (!s?.source || !s.seen) return null; if (!s.source.hand) return (s.source.gamepad?.buttons?.[1]?.value || 0) > 0.6 ? 'fist' : 'open';
+    const js = s.hand.joints || {}, wrist = js.wrist; if (!wrist?.visible) return null; at(wrist, a1); let far = 0, n = 0; for (const f of TIPS) { const t = js[`${f}-finger-tip`]; if (t?.visible) { far += at(t, a2).distanceTo(a1); n++; } } if (n < 3) return null; far /= n; return far < 0.105 ? 'fist' : far > 0.145 ? 'open' : null; // metres from the wrist to the fingertips
+  }
+  /** Where a joint of a bare hand is, or false. */
+  function joint(i, name, out) { const j = slots[i]?.hand.joints?.[name]; if (!slots[i]?.source?.hand || !j?.visible) return false; at(j, out); return true; }
+  return { palm, shape, joint, slots, draw, samples: out => { for (const s of slots) if (s.source) out.push(sample(s)); }, slot: i => slots[i] || null, get bare() { return slots.some(s => s.source?.hand); }, hide: () => slots.forEach(hide), /** All that is drawn of them. */ parts: () => slots.flatMap(s => [s.o, s.grip, s.hand, s.beam, s.dot, s.ring, s.joints, s.bones]) };
 }
