@@ -28,7 +28,7 @@ function board(l, m) {
   l.columns([1, 1, 1], [
     () => {
       group(l, 'Hands', [either('mainHand', 'Main hand', [{ id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }], p.mainHand || 'right', id => pref('mainHand', id)), flip('single', 'One controller', 'Everything on the main hand'),
-        flip('wrist', 'Wrist display', 'Look at the inside of your other wrist'), flip('wheel', 'Quick wheel', hands ? 'Pinch empty space and hold still' : 'Hold the trigger still on empty space'), flip('fetch', 'Flick to fetch', 'A flick brings a node to your hand')]);
+        flip('wrist', 'Wrist display', 'Look at the back of your other wrist, as at a watch'), flip('wheel', 'Quick wheel', hands ? 'Pinch empty space and hold still' : 'Hold the trigger still on empty space'), flip('fetch', 'Flick to fetch', 'A flick brings a node to your hand')]);
       group(l, 'Graph', [flip('pinOnDrag', 'Pin after dragging'), flip('follow', 'Neighbors follow', 'Neighbors move along with a node you drag'), flip('incremental', 'Incremental expand', 'Nodes keep their places when more come in'), flip('hideFiltered', 'Hide what is filtered', 'Off: it stays there in grey'), flip('minimap', 'Minimap')]);
     },
     () => {
