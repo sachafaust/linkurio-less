@@ -36,21 +36,21 @@ export function createFeedback({ audio = makeContext, now = () => performance.no
   let ctx = null, out = null, sound = true, haptics = true, dead = false;
   const running = new Map(), last = new Map(), voices = new Set(), none = {}; // running: gamepad -> { rank, until, timers }
 
-  function pulse(c, source) {
+  function pulse(c, source, force = 1) {
     const pad = source?.gamepad; if (!haptics || !c.pulse || !pad || source.kind === 'hand') return false;
     const motor = pad.hapticActuators?.[0]; if (typeof motor?.pulse !== 'function') return false;
     const t = now(), before = running.get(pad); if (before && t < before.until && before.rank > c.rank) return false;
-    before?.timers.forEach(clearTimeout); const [power, ms, times] = c.pulse, me = { rank: c.rank, until: t + ms * times + PAUSE * (times - 1), timers: [] };
+    before?.timers.forEach(clearTimeout); const [least, ms, times] = c.pulse, power = Math.min(1, least * force), me = { rank: c.rank, until: t + ms * times + PAUSE * (times - 1), timers: [] };
     const fire = () => { try { motor.pulse(power, ms)?.catch?.(() => {}); return true; } catch { return false; } };
     if (!fire()) { running.delete(pad); return false; }
     for (let i = 1; i < times; i++) me.timers.push(setTimeout(fire, i * (ms + PAUSE)));
     running.set(pad, me); return true;
   }
 
-  function note([wave, from, to, ms, loud, delay], at, pitch) {
+  function note([wave, from, to, ms, loud, delay], at, pitch, force) {
     const t = ctx.currentTime + delay / 1000, end = t + ms / 1000, osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = wave; osc.frequency.setValueAtTime(from * pitch, t); osc.frequency.exponentialRampToValueAtTime(to * pitch, end);
-    gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(loud, t + 0.004); gain.gain.exponentialRampToValueAtTime(0.0001, end + 0.02);
+    gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(loud * force, t + 0.004); gain.gain.exponentialRampToValueAtTime(0.0001, end + 0.02);
     osc.connect(gain); let tail = gain;
     if (at?.every?.(Number.isFinite) && ctx.createPanner) {
       const p = ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 1; p.rolloffFactor = 0.5;
@@ -60,10 +60,10 @@ export function createFeedback({ audio = makeContext, now = () => performance.no
     tail.connect(out); const v = { osc, tail }; voices.add(v); osc.onended = () => { voices.delete(v); try { tail.disconnect(); } catch { /* already gone */ } };
     osc.start(t); osc.stop(end + 0.03);
   }
-  function ring(c, at, count, pitch) {
+  function ring(c, at, count, pitch, force = 1) {
     const notes = SOUNDS[c.sound]; if (!sound || !notes || !ctx || ctx.state !== 'running' || voices.size + notes.length > VOICES) return false;
     const up = Number.isFinite(pitch) ? Math.max(0, Math.min(1, pitch)) : c.sound === 'tick' && count > 1 ? Math.min(1, (count - 1) / 24) : 0; // each node caught sounds a little higher
-    try { notes.forEach(n => note(n, at, 2 ** up)); return true; } catch { return false; }
+    try { notes.forEach(n => note(n, at, 2 ** up, force)); return true; } catch { return false; }
   }
 
   function stop() {
@@ -72,10 +72,11 @@ export function createFeedback({ audio = makeContext, now = () => performance.no
   }
 
   return {
-    play(event, { source = null, at = null, count = 0, pitch } = {}) {
+    /** power: how much stronger than usual it is felt and heard, for an event that has a size. */
+    play(event, { source = null, at = null, count = 0, pitch, power = 1 } = {}) {
       const c = CUES[event]; if (!c || dead) return { pulse: false, sound: false };
       if (c.gapMs) { const who = source?.gamepad || source || none, seen = last.get(who) || {}; if (now() - (seen[event] ?? -Infinity) < c.gapMs) return { pulse: false, sound: false }; last.set(who, { ...seen, [event]: now() }); }
-      return { pulse: pulse(c, source), sound: ring(c, at, count, pitch) };
+      return { pulse: pulse(c, source, power), sound: ring(c, at, count, pitch, power) };
     },
     async resume() {
       if (dead) return false;
