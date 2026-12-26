@@ -16,6 +16,7 @@
 //     changed(G)     nodes came or went. False, or left out: the power ends
 //     clear          true: no haze over what is far away, for a picture that goes all round the wearer
 //     wheel(by)      the wheel of the mouse and the zoom commands. Left out: they scale the graph
+//     alone          true: no panels while this lasts, both hands are full
 //     hide           objects that a clean screenshot leaves out
 //     stop(why)      puts everything back. why: 'close' | 'room' | 'changed' | 'other' | 'exit'
 import globe from './powers/globe.js';

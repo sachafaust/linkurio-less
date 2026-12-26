@@ -129,7 +129,7 @@ function model() {
 }
 let uiOld = true; const touchUi = () => { uiOld = true; };
 function refreshUi() {
-  uiOld = false; ui.group.visible = !!style && live(); if (style) ui.refresh(model()); if (S.mode.menu && ui.menuOpen()) ui.setMenu(menuRows(S.mode.menu.kind, S.mode.menu.target, ui.menuLoose())); else S.mode.menu = null;
+  uiOld = false; ui.group.visible = !!style && live() && !powers.on?.alone; if (style) ui.refresh(model()); if (S.mode.menu && ui.menuOpen()) ui.setMenu(menuRows(S.mode.menu.kind, S.mode.menu.target, ui.menuLoose())); else S.mode.menu = null;
   const card = VR.ready && flat() && xrOk && !exploring; $('#start').hidden = !card; document.body.classList.toggle('start', card); paintSources(); $('#import').hidden = !GATE.importQuery.ok; paintStatus(); paintKept();
 }
 /** The start screen has the switch of the data source too. */

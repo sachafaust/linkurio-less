@@ -77,7 +77,7 @@ export default {
       for (const s of bare) if (s.buttons[0]?.pressed && (hold?.n === 1 && hold.ids === String(s.id) || !hold && !turn && s.id !== pinched && s.hit?.panel !== 'power' && rig.worldToLocal(w.fromArray(s.joints.pinch)).distanceTo(now.at) < now.r + 0.07)) return { n: 1, s: [s] };
       return null;
     }
-    let pinched = null; // a pinch that began away from the globe does not take it when it comes near
+    let alone = false, pinched = null; // a pinch that began away from the globe does not take it when it comes near
     function held(g) {
       const ids = g.s.map(s => s.id).join(), at = g.s.map(s => palm(s, V())), quats = g.s.map(s => { const o = new THREE.Quaternion(); return wrist(s, o) ? o : null; }); if (at.some(p => !p)) return; const same = hold?.ids === ids;
       if (g.n === 2) {
@@ -105,12 +105,12 @@ export default {
     view.labelBudget(5);
 
     return {
-      rate: 6, hide: [glass], get clear() { return inside; }, get inside() { return inside; }, get now() { return now; }, get held() { return hold?.n || 0; },
+      rate: 6, hide: [glass], get clear() { return inside; }, get inside() { return inside; }, /** Both hands are full: the panels would shine through the glass. */ get alone() { return !inside && hold?.n === 2; }, get now() { return now; }, get held() { return hold?.n || 0; },
       positions: () => (inside ? places : null),
       paint(shown) { if (nearMask) shown.hidden = nearMask; if (inside) shown.curveHidden = noLinks; },
       frame(dt) {
         step = dt; since += dt; for (const s of kit.sources()) if (s.kind === 'hand') { if (!s.buttons[0]?.pressed) { if (pinched === s.id) pinched = null; } else if (pinched === null && hold?.ids !== String(s.id) && s.joints && rig.worldToLocal(w.fromArray(s.joints.pinch)).distanceTo(now.at) > now.r + 0.07) pinched = s.id; }
-        const g = grasp(); if (g) held(g); else if (hold) { hold = null; kit.cue('drop'); kit.touch(); }
+        const g = grasp(); if (g) held(g); else if (hold) { hold = null; kit.cue('drop'); kit.touch(); } if (alone !== (!inside && hold?.n === 2)) { alone = !alone; kit.touch(); }
         if (inside && loose > 0) { loose--; if (!apart(places, S.G.hidden)) loose = 0; if (!loose) draw(); }
         const still = kit.prefs.reduceMotion, k = still ? 1 : 1 - Math.exp(-dt * (g ? 22 : 5)), grow = still ? 1 : 1 - Math.exp(-dt * (since < 1.6 ? 4 : 9)); now.at.lerp(to.at, inside ? grow : k); now.mid.lerp(to.mid, grow); now.q.slerp(to.q, g || turn ? 1 - Math.exp(-dt * 26) : k); now.r *= (to.r / now.r) ** grow; write(); if (still && inside && since < 0.1) { S.pos.set(places); view.setPositions(S.pos); } clearFace();
         shell += ((inside ? 0 : 1) - shell) * (1 - Math.exp(-dt * 7)); glass.visible = shell > 0.01 && now.r < 1.2; if (glass.visible) { const C = lookOf(kit), m = glass.material.uniforms; rig.localToWorld(glass.position.copy(now.at)); const d = glass.position.distanceTo(head.pos); glass.lookAt(head.pos); glass.scale.setScalar(now.r * 3.4 / Math.sqrt(Math.max(0.2, 1 - (now.r / d) ** 2))); m.tint.value.fromArray(rgb(C.accent)); m.deep.value.fromArray(rgb(C.bg)).multiplyScalar(kit.theme === 'dark' ? 0.4 : 1); m.power.value = shell; }
