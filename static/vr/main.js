@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createView, guessIcon } from './view.js';
 import { chase, createSim, LAYOUTS, TILT } from './sim.js';
 import { createUi } from './ui.js';
-import { createInput } from './input.js';
+import { createInput, TUNE } from './input.js';
 import { createFeedback } from './feedback.js';
 import { createStore } from './store.js';
 import { createStyle } from './style.js';
@@ -24,6 +24,8 @@ import * as Sel from './select.js';
 import { createSigns } from './signs.js';
 import { createCamera } from './camera.js';
 import { createPowers } from './powers.js';
+import { createWheel } from './wheel.js';
+import { shortcut } from './shortcuts.js';
 import { bend, sizeOf, WALL } from './schema.js';
 import { redact } from './text.js';
 
@@ -118,13 +120,14 @@ const powers = createPowers({ // what a power may use
   before() { handleAll(input.cancel('replaced')); setTool('point'); endPath(); setPeel(null); ui.closeMenu(); if (panelOpen) { ui.close(panelOpen); panelOpen = null; } if (S.moving && !stream) { S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); } },
   after() { view.tint(null); view.setStrands(null); view.setStroke(null); masksOld = true; S.moving = true; seenRoom = ''; if (S.chip?.kind === 'power') S.chip = null; },
 });
+const wheel = createWheel({ scene, icons: window.ICONS, theme }), wheelAt = new Map(), slices = () => { const m = { S, sel: S.sel, history, data }; return prefs.wheelKeys.map(n => shortcut(n, m)); }; // wheelAt: source -> a press on nothing that fills its ring, or holds the wheel open
 const sourceOf = src => { const s = hands.slot(src)?.source; return s ? { kind: s.hand ? 'hand' : 'controller', gamepad: s.gamepad } : null; };
 let lastSrc = null; const cue = (name, i, more) => feedback.play(name, { source: sourceOf(i?.src ?? lastSrc), at: i?.hit?.dist ? i.hit.point : undefined, ...more });
 const refuse = (text, i) => { say({ text, cue: 'refused', src: i?.src }); return false; };
 const menuEnv = () => ({ G: S.G, sel: S.sel, S: { source: S.source, sources: S.sources, queries: S.queries, view: store.view, budget: S.budget, prefs, path: S.path, ready: S.ready, status: S.status, room: S.room }, theme, gate: GATE, words: words(), graphqlName: 'Wiz', canPaste: !!store.clip(), history: history.list(), missing: MISSING, home: room === plan ? data.datamodel?.pos : null });
 const words = () => ({ doubleTap: input.shortcut('expand.default', data.kind) || 'Double tap' });
 function model() {
-  const env = menuEnv(); data.coach = coach.view({ kind: data.kind, main: prefs.mainHand }); const age = S.status?.cache?.age_s;
+  const env = menuEnv(); data.coach = coach.view({ kind: data.kind, main: prefs.mainHand, wheel: prefs.wheel && data.kind !== 'mouse' }); const age = S.status?.cache?.age_s;
   return { S, G: S.G, sel: S.sel, style, env, history: { canUndo: history.canUndo, canRedo: history.canRedo, ...env.history }, panel: panelOpen, cacheText: age == null ? null : `Neo4j data model · ${Math.max(1, Math.round(age / 60))} min`, strip: strip(env), commands: commandList(env), data, icons: window.ICONS, theme };
 }
 let uiOld = true; const touchUi = () => { uiOld = true; };
@@ -357,7 +360,7 @@ async function run(c, ctx = {}) {
 VR.ran = [];
 function learn(x) { if (room === own && coach.active && coach.saw(x)) { cue('arrive'); touchUi(); } }
 function saveView({ title, asNew = false }) { const r = store.save({ doc: history.doc, camera: space.camera(), source: S.source }, { title, asNew }); say(r.ok ? { text: `Saved as ${store.view.title}`, cue: 'arrive' } : { text: r.message, error: true, ms: 5000 }); return r.ok; }
-function setTheme(t) { theme = t; if (signs.group.visible) signs.show(data.datamodel?.districts, t === 'dark'); try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); }
+function setTheme(t) { theme = t; if (signs.group.visible) signs.show(data.datamodel?.districts, t === 'dark'); try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); wheel.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); }
 function setPref(key, value) { const r = store.setPref(key, value); if (!r.ok) say({ text: r.message, error: true }); usePrefs(key); }
 function usePrefs(key) { prefs = store.prefs(); input.setMain(prefs.mainHand); input.setSingle(prefs.single); feedback.set({ sound: prefs.sound, haptics: prefs.haptics }); place(); if (key === 'hideFiltered') rebuild(); touchUi(); }
 function place() { const bare = hands.bare && !flat(); data.kind = flat() ? 'mouse' : bare ? 'hand' : 'controller'; ui.arrange({ stage, low: flat() ? false : prefs.low ?? true, mirror: prefs.mirror, hands: bare, still: prefs.reduceMotion }); }
@@ -438,8 +441,9 @@ function onIntent(i, dt) {
     case 'peek': if (i.on) cue('peek', i); peekCard(i.on ? i.hit : null); break;
     case 'tap': lastTap = i.t; tap(i); break;
     case 'drag': drag(i); break;
-    case 'hold': { const s = hands.slot(i.src); if (s) s.fill = i.phase === 'fill' ? i.k : 0; if (i.phase === 'fill' && !holding) cue('hold-fill', i); holding = i.phase === 'fill'; break; }
+    case 'hold': { if (i.hit.on === 'empty') { if (i.phase === 'fill' && !wheelAt.has(i.src)) { wheelAt.set(i.src, true); wheel.prepare(slices()); } else if (i.phase === 'stop') { wheelAt.delete(i.src); wheel.close(); } } const s = hands.slot(i.src); if (s) s.fill = i.phase === 'fill' ? i.k : 0; if (i.phase === 'fill' && !holding) cue('hold-fill', i); holding = i.phase === 'fill'; break; }
     case 'menu': comeAlong(); if (ui.menuOpen()) ui.closeMenu(); if (!S.ready) refuse('Initializing…', i); else if (i.hit.on !== 'handle') menuAt(i.hit, i); break;
+    case 'wheel': turnWheel(i); break;
     case 'menu-run': ui.handle(i); break;
     case 'close': closeOne(i); break;
     case 'undo': case 'redo': case 'commands': case 'minimap': case 'home': if (i.type === 'commands') comeAlong(); run({ cmd: i.type === 'home' ? 'fit' : i.type }, { src: i.src, kind: i.kind }); break;
@@ -455,6 +459,12 @@ function onIntent(i, dt) {
   }
 }
 let holding = false, resting = 0;
+/** The quick wheel: it opens on the ray of the hand that held still, and what is let go of runs. */
+function turnWheel(i) {
+  if (i.phase === 'open') { ui.closeMenu(); wheelAt.set(i.src, true); wheel.open(slices(), v1.fromArray(i.at), head.pos); cue('menu', i); return; }
+  if (i.phase === 'move') { const k = wheel.aim(i.dx, i.dy); if (k !== null) cue(k < 0 ? 'target' : 'notch', i); return; } wheelAt.delete(i.src); if (i.phase === 'cancel') return wheel.close();
+  const s = wheel.end(i.dx, i.dy); if (!s) return void cue('clear', i); if (s.off || !s.run) return void refuse(s.off || NOT_YET, i); comeAlong(); cue('select', i); void run(s.run, { src: i.src, kind: i.kind });
+}
 /** What is behind a node, before it is opened: name, kind, how much of its neighbourhood is here. By a light pull, or by resting on it. */
 /** What a node is stands under the node itself, so nothing else is covered. */
 view.about = i => { if (room === plan) { const n = S.G.nodes[i]; return n ? `${n.count == null ? '' : `${n.count.toLocaleString('en-US')} in your data · `}${plural(n.degree, 'link')}` : ''; } const n = S.G.nodes[i], more = S.G.badge[i]; return n && n.kind === 'node' ? `${n.category} · ${S.G.adj[i]?.length || 0} shown${more > 0 ? `, ${more.toLocaleString('en-US')} hidden` : ''}` : ''; };
@@ -605,10 +615,10 @@ function busyAiming(now) {
   if (since > RESTS) return [...hovers].some(([src, h]) => (pointing == null || src === pointing) && ['node', 'badge', 'link'].includes(h.on)); // it still rests on one: that is where the next press goes
   for (const h of hovers.values()) if (['node', 'badge', 'link'].includes(h.on)) return true; return false; // on the node just pressed too: a second press may still come
 }
-const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, room: 'graph' }, frameIn = { t: 0, dt: 0, head: { p: [0, 0, 0], q: [0, 0, 0, 1] }, ctx, sources: [] }, caster = new THREE.Raycaster(), xy = new THREE.Vector2();
+const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, wheel: true, room: 'graph' }, frameIn = { t: 0, dt: 0, head: { p: [0, 0, 0], q: [0, 0, 0, 1] }, ctx, sources: [] }, caster = new THREE.Raycaster(), xy = new THREE.Vector2();
 const mouseSample = { id: MOUSE, hand: 'right', kind: 'mouse', profile: '', tracked: true, ray: mouseRay, grip: null, buttons: [{ pressed: false, touched: false, value: 0 }], axes: [], joints: null, hit: EMPTY, near: null, poke: null };
 function readInput(now, dt) {
-  const list = frameIn.sources; list.length = 0; ctx.typing = !!ui.typing(); ctx.wall = space.inside > 0; ctx.dialog = !!ui.dialog(); ctx.menu = !!ui.menuOpen() && !ui.menuLoose(); ctx.peel = !!S.mode.peel; ctx.selection = S.sel.nodes.size + S.sel.edges.size; ctx.path = !!S.path; ctx.busy = !!S.busy; ctx.ready = S.ready; ctx.blocked = modal() ? 'graph' : null; ctx.tool = S.mode.tool; ctx.room = S.room;
+  const list = frameIn.sources; list.length = 0; ctx.typing = !!ui.typing(); ctx.wall = space.inside > 0; ctx.dialog = !!ui.dialog(); ctx.menu = !!ui.menuOpen() && !ui.menuLoose(); ctx.peel = !!S.mode.peel; ctx.selection = S.sel.nodes.size + S.sel.edges.size; ctx.path = !!S.path; ctx.busy = !!S.busy; ctx.ready = S.ready; ctx.blocked = modal() ? 'graph' : null; ctx.tool = S.mode.tool; ctx.room = S.room; ctx.wheel = prefs.wheel && !powers.name;
   if (flat()) {
     if (live()) { const m = mouse.m, over = mouse.over(); if (over) { caster.setFromCamera(xy.set(m.x, m.y), camera); mouseSample.ray = { o: caster.ray.origin.toArray(), d: caster.ray.direction.toArray() }; mouseRay.o = mouseSample.ray.o; mouseRay.d = mouseSample.ray.d; mouseHit = hit(mouseSample.ray, input.aimFor(MOUSE), 2); } else mouseHit = EMPTY; mouseSample.hit = mouseHit; const b = mouseSample.buttons[0]; b.pressed = b.touched = m.down; b.value = +m.down; list.push(mouseSample); if (ctx.tool === 'point' && (m.mod === 'add' || m.mod === 'edge') && !['node', 'frame', 'badge', 'panel'].includes(mouseHit.on)) ctx.tool = m.mod === 'edge' ? 'edge-lasso' : 'lasso'; }
   } else hands.samples(list);
@@ -620,8 +630,8 @@ function watchFrames(dt) { // missed frames, not the median: a frame time only e
   const late = dt * 1000 > stats.interval * 1.5; stats.frames++; quality.n++; if (late) { stats.missed++; quality.miss++; } if (quality.n >= rate * 3) { if (quality.miss / quality.n > 0.05 && stats.step < 3) { stats.step++; if (stats.step < 3) renderer.xr.setFoveation(stats.step / 2); else view.labelBudget(space.inside ? Math.min(20, captions()) : 12); } quality.n = quality.miss = 0; }
 }
 const inTheWay = s => { if (!window.__emulate) return false; v1.setFromMatrixPosition(s.body.matrixWorld); const d = v1.distanceTo(head.pos); if (d < 0.25) return true; v1.sub(head.pos).normalize(); return !!ui.hit({ o: head.pos.toArray(), d: v1.toArray() }, rays[3]); }; // the emulated controller goes wherever its ray needs it, so it may not cover what is read
-const heldHit = { on: 'node', control: null, dist: 0, point: [0, 0, 0] };
-const shownHit = s => { for (const g of gestures.values()) if (g.src === s.i) { if (g.verb === 'node') { worldOf(g.lead, v1); heldHit.dist = v1.distanceTo(v2.fromArray(s.ray.o)); v1.toArray(heldHit.point); return heldHit; } if (g.verb === 'carry' || g.verb === 'turn' || g.verb === 'both') return EMPTY; } return s.hit; };
+const voidHit = { on: 'void', control: null, dist: TUNE.wheelM, point: [0, 0, 0] }, heldHit = { on: 'node', control: null, dist: 0, point: [0, 0, 0] };
+const shownHit = s => { for (const g of gestures.values()) if (g.src === s.i) { if (g.verb === 'node') { worldOf(g.lead, v1); heldHit.dist = v1.distanceTo(v2.fromArray(s.ray.o)); v1.toArray(heldHit.point); return heldHit; } if (g.verb === 'carry' || g.verb === 'turn' || g.verb === 'both') return EMPTY; } return wheelAt.has(s.i) ? voidHit : s.hit; };
 const drawing = { head, dark: true, scale: 1, shown: shownHit, hidden: inTheWay, near: s => !!s.source?.hand && hovers.get(s.i)?.on === 'node' && input.aimFor(s.i).stickyKey && s.hit?.key !== hovers.get(s.i)?.key }, labelOf = { now: 0, ctx, head: { pos: head.pos, quat: head.q }, call: null, firstSession: false, open: false }, headOf = { headPos: head.pos, headQuat: head.q, graphMoving: false, inside: false };
 let lastT = 0, frameDt = 0.014, veil = 0, pulseAt = 0, firstSession = !prefs.askedHand;
 renderer.setAnimationLoop((t, frame) => {
@@ -631,14 +641,14 @@ renderer.setAnimationLoop((t, frame) => {
   const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; if (!live() && !pose.to && !prefs.reduceMotion && S.G.nodes.length) { pose.yaw += dt * 0.07; moving = true; } if (stand()) moving = true; graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ'); graph.updateWorldMatrix(true, true); watchRoom(now);
   if (S.chip?.until && now > S.chip.until) { S.chip = S.mode.peel ? peelChip() : null; touchUi(); } if (S.mode.peel && (moving || held)) peelNow(); if (S.busy?.ids.length && now - pulseAt > 1300) { pulseAt = now; view.pulse(indexes(S.busy.ids)); }
   if (uiOld) refreshUi(); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() || data.finding ? 0.65 : 0; if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
-  if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; headOf.inside = space.inside > 0; view.update(dt, headOf); ui.update(dt);
+  if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; headOf.inside = space.inside > 0; view.update(dt, headOf); ui.update(dt); wheel.update(dt, prefs.reduceMotion);
   if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.firstSession = firstSession; labelOf.open = ui.dialog() === 'help'; labelOf.call = data.coach?.call || null; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
   else canvas.style.cursor = !live() ? 'pointer' : held ? 'grabbing' : LOOP.has(S.mode.tool) || S.mode.tool === 'brush' ? 'crosshair' : mouseHit.on === 'panel' ? mouseHit.control && !mouseHit.off ? 'pointer' : 'default' : mouseHit.on === 'empty' ? 'grab' : 'pointer';
   renderer.render(scene, camera); if (snapped) photograph(); stats.jsMs = stats.jsMs * 0.95 + (performance.now() - now) * 0.05; stats.draws = renderer.info.render.calls; stats.tris = renderer.info.render.triangles;
 });
 /** Takes the two pictures of a screenshot in two frames, so that neither of them is late by both. The first frames are for the note of the countdown to go. */
 let shooting = null, snapped = null; function photograph() {
-  const s = snapped; if (s.wait-- > 0) return; const what = s.got.graph ? s.got.all ? null : 'all' : 'graph'; if (!what) return; const bare = what === 'graph', hide = bare ? [ui.group, handle, fan.mesh, ...powers.hide(), ...labels.parts(), ...hands.parts()] : [];
+  const s = snapped; if (s.wait-- > 0) return; const what = s.got.graph ? s.got.all ? null : 'all' : 'graph'; if (!what) return; const bare = what === 'graph', hide = bare ? [ui.group, handle, fan.mesh, ...powers.hide(), ...wheel.parts(), ...labels.parts(), ...hands.parts()] : [];
   s.got[what] = lens.take({ pos: head.pos, quat: head.q, hide, ...(flat() && { aspect: innerWidth / innerHeight, fov: camera.fov }) }); s.got[what].catch(s.fail); if (!bare) Promise.all([s.got.graph, s.got.all]).then(([graph, all]) => s.done({ graph, all }), s.fail);
 }
 let paintedHover, growing = 0, pointing = null;
@@ -663,7 +673,7 @@ async function enterVR() {
     lessonDue = firstSession && !prefs.coached && !coach.active; beginLesson(); touchUi(); return true;
   } catch (e) { session?.end().catch(() => {}); VR.error = e.message; say({ text: `VR did not start: ${e.message}`, error: true }); return false; } finally { starting = false; } // or the headset would refuse the next try
 }
-function onEnd() { VR.presenting = false; powers.stop('exit'); handleAll(input.cancel('blur')); hovers.clear(); hover = null; masksOld = true; hands.hide(); fan.set(null); handle.visible = false; ui.closeMenu(); store.flush(); rig.position.set(0, EYE, 0); rig.rotation.y = 0; setTimeout(() => { resize(); place(); seenRoom = ''; space.fit(false); touchUi(); }); }
+function onEnd() { VR.presenting = false; powers.stop('exit'); handleAll(input.cancel('blur')); hovers.clear(); hover = null; masksOld = true; hands.hide(); wheelAt.clear(); wheel.close(); fan.set(null); handle.visible = false; ui.closeMenu(); store.flush(); rig.position.set(0, EYE, 0); rig.rotation.y = 0; setTimeout(() => { resize(); place(); seenRoom = ''; space.fit(false); touchUi(); }); }
 function resize() { if (!flat()) return; const aspect = innerWidth / innerHeight, open = live(); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = aspect; camera.fov = open ? clamp(2 * Math.atan(Math.max(Math.tan(29.5 * DEG), 1.09 / aspect)) / DEG, 40, 100) : 50; camera.position.set(0, EYE, 0); camera.rotation.set((open ? -5 : -4) * DEG, 0, 0); camera.scale.set(1, 1, 1); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true); }
 addEventListener('resize', resize); addEventListener('pagehide', () => store.flush()); document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') store.flush(); });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); store.flush(); setTimeout(() => { if (renderer.getContext().isContextLost()) location.reload(); }, 3000); });
@@ -719,7 +729,7 @@ if (params.has('quest')) {
 // ---------- probes for the tests and for emulate.js ------------------------------------------------------
 window.enterVR = enterVR; const AIM = { node: 1.5 * DEG, link: 0.9 * DEG, badge: 1.25 * DEG, stickyKey: null, peek: false }, aimBy = () => hands.bare ? { ...AIM, node: 2.5 * DEG, link: 1.5 * DEG } : AIM, plain = r => ({ o: r.origin.toArray(), d: r.direction.toArray() });
 Object.assign(VR, {
-  powers, enterVR, run, ui, sim, input, history, store, ops, camera, space, view: pose, graphView: view, app, masks: () => shown, gestures, coach, labels, model, setSel, scenes: SCENES, G: () => S.G, id: i => S.G.nodes[i]?.id, index: id => S.G.index.get(id) ?? -1, sel: () => ({ nodes: [...S.sel.nodes], edges: [...S.sel.edges] }), style: n => ({ color: style.node(n).color, caption: style.nodeCaption(n) }), theme: () => theme,
+  powers, wheel, enterVR, run, ui, sim, input, history, store, ops, camera, space, view: pose, graphView: view, app, masks: () => shown, gestures, coach, labels, model, setSel, scenes: SCENES, G: () => S.G, id: i => S.G.nodes[i]?.id, index: id => S.G.index.get(id) ?? -1, sel: () => ({ nodes: [...S.sel.nodes], edges: [...S.sel.edges] }), style: n => ({ color: style.node(n).color, caption: style.nodeCaption(n) }), theme: () => theme,
   get panels() { return ui.panels; }, world: i => worldOf(i), radius: i => view.radius(i) * pose.scale, buttonAt: (name, id) => { const w = ui.buttonWorld(name, id); return w && new THREE.Vector3(...w); }, reveal: (name, id) => ui.reveal(name, id), typing: () => !!ui.typing(), typeKey: (key, e) => onKey(e?.key ? e : { key }), finderOpen: () => data.finding,
   idle: () => VR.ready && !(roomWaits && live() && S.mode.tool === 'point' && !S.mode.mods.add && !S.mode.mods.near && S.chip?.kind !== 'loop' && !modal() && !ui.menuOpen()) && !S.moving && !S.busy && !laying && !stream && !pose.to && !sim.active && !uiOld && gestures.size === 0 && ui.group.children.length > 0,
   aimDepth: ray => { const h = hit(plain(ray), { ...AIM, node: DEG, link: 0.7 * DEG }); return h.dist > 0 ? h.dist : null; }, target: ray => { const h = hit(plain(ray), aimBy()); return { key: h.key === 'empty' ? '' : h.key, node: h.on === 'node' || h.on === 'badge' ? S.G.index.get(h.id) ?? -1 : -1, far: h.dist, panel: h.on === 'panel', id: h.id }; }, hovers: () => [...hovers].map(([src, h]) => ({ src, key: h.key })), room: space.room, goal: space.goal, framed: () => space.framed,
