@@ -2543,6 +2543,7 @@ def test_tenant_page_flow():
         "HOST": "127.0.0.1", "PORT": str(port), "QUIET": "1",
         "GX_CONFIG": str(Path(cfg_dir.name) / "gx.local.json"),
         "GX_CACHE_DIR": str(Path(cfg_dir.name) / "cache"),
+        "GX_SCHEMAS": cfg_dir.name,      # this page reads the model of the tenant, not a shipped data/schemas/wiz.json
         "GX_ENV": env_file.name,
         "GRAPHQL_ENDPOINT": f"http://127.0.0.1:{mock_port}/graphql",
         "GRAPHQL_TOKEN": TOKEN,

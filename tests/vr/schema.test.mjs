@@ -1,7 +1,7 @@
 // The data model as a place: which categories come in, where they stand on the wall, and what a part of it holds.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WALL, around, districts, docOf, idOf, isWhole, linksOf, onWall, productsOf, readModel, sizeOf, wallOf } from '../../static/vr/schema.js';
+import { WALL, around, districts, docOf, idOf, isWhole, linksOf, onWall, only, partsOf, productsOf, readModel, sizeOf, wallOf } from '../../static/vr/schema.js';
 
 const many = (word, n) => Array.from({ length: n }, (_, i) => `${word}Thing${i}`), cats = names => Object.fromEntries(names.map((c, i) => [c, { count: i * 7, labels: [c], props: { id: 'STRING' } }]));
 const NAMES = [...many('AWS', 60), ...many('GCP', 25), ...many('GitHub', 9), 'OpenAIUser', 'OpenAIProject', 'OpenAIApiKey', 'OpenAIOrganization', 'Lonely'];
@@ -18,6 +18,14 @@ test('nothing is a problem for an empty or a broken answer', () => { for (const 
 test('a large model keeps the busiest, and the one that was asked for with what it links to', () => {
   const m = readModel(SCHEMA, { nodes: 20, edges: 10 }); assert.equal(m.nodes.size, 20); assert.equal(m.left, NAMES.length - 20); const few = readModel(SCHEMA, { nodes: 20, edges: 5 }); assert.ok(few.links.length > 5); assert.equal(docOf(few, null, null, {}).raw.size, 5); assert.ok(!m.nodes.has(idOf('Lonely')));
   assert.ok(readModel(SCHEMA, { nodes: 20, edges: 10 }, ['Lonely']).nodes.has(idOf('Lonely'))); const g = readModel(SCHEMA, { nodes: 20, edges: 1500 }, ['GCPThing0']); assert.ok(g.nodes.has(idOf('GCPThing0')) && g.nodes.has(idOf('AWSThing0')));
+});
+test('inside one product the parts give the groups, by their full name', () => {
+  const p = partsOf(['AWSS3Acl', 'AWSS3Bucket', 'AWSS3Notification', 'AWSS3PolicyStatement', 'AWSSageMakerModel', 'AWSSageMakerDomain', 'AWSSageMakerSpace', 'AWSSageMakerTrainingJob', 'AWSRole', 'AccountAccessKey']);
+  assert.equal(p.get('AWSS3Bucket'), 'S3'); assert.equal(p.get('AWSSageMakerModel'), 'SageMaker'); assert.equal(p.has('AWSRole'), false); assert.equal(partsOf([]).size, 0);
+});
+test('one product of the whole schema; what the data has none of is marked', () => {
+  const s = { categories: { A: { count: 0, labels: ['A'], props: {}, area: 'x' }, B: { count: 2, labels: ['B'], props: {}, area: 'x' }, C: { count: 1, labels: ['C'], props: {}, area: 'y' } }, links: [{ source: 'A', type: 'T', target: 'B' }, { source: 'A', type: 'T', target: 'C' }] };
+  const m = readModel(only(s, 'x')); assert.deepEqual([...m.nodes.values()].map(n => [n.category, n.absent]), [['A', true], ['B', false]]); assert.equal(m.links.length, 1); assert.equal(readModel({ categories: { Z: { count: 0, labels: ['Z'], props: {} } } }).nodes.get(idOf('Z')).absent, false);
 });
 test('names give the product; OpenAI is one word, and a few alike are not a product', () => { const p = productsOf(NAMES); assert.equal(p.get('AWSThing3'), 'AWS'); assert.equal(p.get('GitHubThing1'), 'GitHub'); assert.equal(p.get('OpenAIUser'), 'OpenAI'); assert.ok(!p.has('Lonely')); assert.equal(productsOf(['DuoUser', 'DuoGroup']).size, 0); });
 test('districts fill the wall and never overlap', () => {

@@ -135,6 +135,7 @@ from neo4j.graph import Node, Path as NPath, Relationship
 
 import diagnostics
 import query_store
+import known_schema
 import schema_cache
 from schema_cache import Slot, cache_key
 from graphql_source import (
@@ -1341,6 +1342,8 @@ def source_catalog():
         adapter = getattr(src, "adapter_name", None)
         if adapter:
             row["adapter"] = adapter
+        if adapter == "wiz" and known_schema.for_source(src):
+            row["known"] = known_schema.summary(known_schema.for_source(src))
         rows.append(row)
     return rows
 
@@ -1412,6 +1415,8 @@ def public_status(consume=False):
     adapter = getattr(src, "adapter_name", None)
     if adapter:
         status["source"]["adapter"] = adapter
+    if adapter == "wiz" and known_schema.for_source(src):
+        status["source"]["known"] = known_schema.summary(known_schema.for_source(src))      # it can be shown before the tenant answers, or without
     status["sources"] = source_catalog()
     return _scrub_public(status, _secret_values())
 
@@ -1487,8 +1492,17 @@ def clear_cache(src):
     return {"cleared": dropped, "cache": cache_view(src)}
 
 
-def schema_response(src, refresh=False, full=False):
-    """The data model plus how its saved copy stands. The cached object is not changed."""
+def schema_response(src, refresh=False, full=False, known=False):
+    """The data model plus how its saved copy stands. The cached object is not changed.
+
+    known says that data/schemas/ has the whole model of this source. known=True gives that model, with the counts of the
+    database on top. A Wiz tenant is not asked for it, and has no counts.
+    """
+    graphql = getattr(src, "kind", "") == "graphql"
+    if known and (graphql or isinstance(src, UnconfiguredNeo4j)):
+        held = known_schema.for_source(src)
+        if held:
+            return known_schema.merge(held)
     if full and getattr(src, "kind", "") == "graphql":
         model = src.schema(refresh=refresh, full=True)
         which = src.model_cache()
@@ -1496,7 +1510,10 @@ def schema_response(src, refresh=False, full=False):
         model = src.schema(refresh=refresh)
         which = src.primary_cache() if callable(getattr(src, "primary_cache", None)) else None
     slots = src.cache_slots() if callable(getattr(src, "cache_slots", None)) else {}
+    held = known_schema.for_source(src, None if graphql else model)
     out = dict(model)
+    if held:
+        out = known_schema.merge(held, model) if known else {**out, "known": known_schema.summary(held, None if graphql else model)}
     if which in slots:
         out["cache"] = _scrub_public({"what": which, **slots[which].info()}, _secret_values())
     return out
@@ -2217,7 +2234,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"entries": _scrub_public(diagnostics.snapshot(q.get("source")), _secret_values())})
             if u.path == "/api/schema":
                 # full=1 asks a GraphQL source for its whole data model. Neo4j has one model.
-                return self._json(schema_response(src, refresh=q.get("refresh") == "1", full=q.get("full") == "1"))
+                return self._json(schema_response(src, refresh=q.get("refresh") == "1", full=q.get("full") == "1", known=q.get("known") == "1"))
             if u.path == "/api/cache":
                 return self._json(cache_view(src))
             if u.path == "/api/styles":

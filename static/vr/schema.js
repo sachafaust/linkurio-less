@@ -20,7 +20,7 @@ export function readModel(schema, limit = { nodes: 600, edges: 1500 }, first = [
   const busy = new Map(all.map(c => [c, 0])); for (const l of links) { busy.set(l.source, busy.get(l.source) + 1); if (l.target !== l.source) busy.set(l.target, busy.get(l.target) + 1); if (first.includes(l.source)) must.add(l.target); if (first.includes(l.target)) must.add(l.source); }
   const rank = c => (first.includes(c) ? 2e9 : must.has(c) ? 1e9 : 0) + busy.get(c) * 1e3 + Math.log1p(cats[c].count || 0), kept = all.length <= limit.nodes ? all : [...all].sort((a, b) => rank(b) - rank(a) || (a < b ? -1 : 1)).slice(0, limit.nodes);
   const nodes = new Map(), near = new Map(), out = []; let seq = 1;
-  for (const c of kept) { const v = cats[c], id = idOf(c); near.set(id, new Set()); nodes.set(id, { kind: 'node', id, labels: v.labels?.length ? v.labels : [c], category: c, props: {}, degree: 0, partial: false, seq: seq++, count: v.count ?? null, fields: v.props || {}, loops: [] }); }
+  for (const c of kept) { const v = cats[c], id = idOf(c); near.set(id, new Set()); nodes.set(id, { kind: 'node', id, labels: v.labels?.length ? v.labels : [c], category: c, props: {}, degree: 0, partial: false, seq: seq++, count: v.count ?? null, about: v.about || '', shared: v.shared || null, absent: v.area !== undefined && v.count === 0, fields: v.props || {}, loops: [] }); }
   for (const l of links) {
     const a = nodes.get(idOf(l.source)), b = nodes.get(idOf(l.target)); if (!a || !b) continue; if (a === b) { a.loops.push(l.type); continue; }
     out.push({ id: `model:${JSON.stringify([l.source, l.type, l.target])}`, type: l.type, source: a.id, target: b.id, props: {} }); a.degree++; b.degree++; near.get(a.id).add(b.id); near.get(b.id).add(a.id);
@@ -64,13 +64,25 @@ export function productsOf(names, few = FEW) {
   for (const c of names) { const w = words.find(x => first.get(c).startsWith(x)); if (w) out.set(c, w); } return out;
 }
 
+/** Inside one product: the words after the name that most of them share. EC2 for AWSEC2Instance. */
+const PART = /^(?:[A-Z]+\d+|[A-Z]+(?=[A-Z][a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+)/;
+export function partsOf(names, few = FEW) {
+  const words = [...new Set(names.map(c => WORD.exec(c)?.[0] || ''))].filter(w => w.length > 1).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)), own = words.find(w => names.filter(c => c.startsWith(w)).length * 2 > names.length) || '';
+  const rest = new Map(names.map(c => [c, c.startsWith(own) ? c.slice(own.length) : c])), first = new Map([...rest].map(([c, r]) => [c, PART.exec(r)?.[0] || ''])), many = new Map(); for (const w of first.values()) if (w.length > 1) many.set(w, (many.get(w) || 0) + 1);
+  const full = new Map(); for (const [c, w] of first) if (many.get(w) >= few) { const r = rest.get(c), was = full.get(w) ?? r; let i = 0; while (i < was.length && was[i] === r[i]) i++; full.set(w, was.slice(0, i)); } // SageMaker, not Sage
+  for (const [w, t] of full) { let end = t.length; const cuts = [...rest].filter(([c]) => first.get(c) === w).map(([, r]) => r); while (end > w.length && cuts.some(r => /[a-z\d]/.test(r[end] || ''))) { end--; while (end > w.length && !/[A-Z]/.test(t[end])) end--; } full.set(w, t.slice(0, Math.max(end, w.length))); }
+  return new Map([...first].filter(([, w]) => full.has(w)).map(([c, w]) => [c, full.get(w)]));
+}
+/** The categories of one product of a whole model. */
+export const only = (schema, area) => ({ ...schema, categories: Object.fromEntries(Object.entries(schema.categories).filter(([, v]) => v.area === area)) });
+
 /**
  * A generator, so that a page can give it a few milliseconds per frame. Yields while it works and returns
  * { pos: Map id -> [x, y, z], districts: [{ id, label, color, count, x, y, w, h }] }. familyOf(category) = { id, label, color } or null; a shared first word goes before it.
  */
 export function* wallOf(model, familyOf, colorOf = () => '#8a8f98') {
   const groups = new Map(), small = { id: '', label: 'Other', color: '#8a8f98' };
-  const names = [...model.nodes.values()].map(n => n.category), products = productsOf(names);
+  const names = [...model.nodes.values()].map(n => n.category), products = model.area ? partsOf(names) : productsOf(names);
   for (const n of model.nodes.values()) { const w = products.get(n.category), f = w ? { id: `word:${w}`, label: w, color: colorOf(n.category) } : familyOf(n.category) || small; if (!groups.has(f.id)) groups.set(f.id, { ...f, of: [] }); groups.get(f.id).of.push(n); }
   const other = groups.get('') || { ...small, of: [] }; if (groups.size > 1) for (const [id, g] of groups) if (id && g.of.length < FEW) { other.of.push(...g.of); groups.delete(id); } if (other.of.length) groups.set('', other);
   const boxes = districts([...groups.values()].map(g => ({ id: g.id, n: g.of.length + 2 }))), pos = new Map(), list = [];

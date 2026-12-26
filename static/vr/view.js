@@ -202,12 +202,12 @@ void main() {
 }`;
 const TUBE = 0.0018; // metres: half the width of a link of width 1
 const LINK_VS = /* glsl */`${COMMON}${PATH}
-attribute float part, aIndex; attribute vec2 aDash;
+uniform float uPlain; attribute float part, aIndex; attribute vec2 aDash;
 varying vec3 vColor, vN, vP; varying float vDim, vAt, vLen, vFlow, vHead;
 void main() {
   vec4 e = pick(uLink, aIndex, 0), look = pick(uLink, aIndex, 1), fx = linkFx(aIndex); float s = length(modelMatrix[0].xyz);
-  gl_Position = vec4(2., 2., 2., 1.); line(e, s); if (gGone || fx.w > 0.5 && aDash.x > 0.5) return; // every other piece of a dashed line is left out
-  float w1 = look.a * fx.y, w = ${TUBE} * w1 * s, room = gLoop ? gLen * 0.5 : gLen - gRa - gRb, h = min((0.0125 + 0.0045 * w1) * s, room * 0.42);
+  gl_Position = vec4(2., 2., 2., 1.); line(e, s); if (gGone || uPlain > 0.5 && part > 0.5 || fx.w > 0.5 && aDash.x > 0.5) return; // every other piece of a dashed line is left out
+  float w1 = look.a * fx.y, w = ${TUBE} * w1 * s, room = gLoop ? gLen * 0.5 : gLen - gRa - gRb, h = min((0.0125 + 0.0045 * w1) * s, room * 0.42) * (1. - uPlain);
   float t0 = leave(gRa, false), t1 = leave(gRb, true), t2 = gLoop ? t1 - h / gLen : leave(gRb + h, true); vec3 q = position, p, n;
   if (part < 0.5) {
     float t = mix(t0, mix(t2, t1, 0.12), q.z); p = along(t); vec3 d = normalize(along(min(1., t + 0.01)) - along(max(0., t - 0.01))), f = normalize(uHead - p), side = cross(d, f); side /= max(length(side), 1e-4);
@@ -340,7 +340,7 @@ function quadGeometry(half) { const g = new THREE.InstancedBufferGeometry(); g.s
 const NEAR_NODES = 150, ALL_NODES = 300, NEAR_LINKS = 1200, ALL_LINKS = 1500; // full shapes for the nearest; for all of a small graph
 const FRAMES = 96, SEGMENTS = 1600, BASE_RADIUS = 0.0305, GROW = 1.9; // GROW: the most the common factor makes of the base size
 /**
- * setGraph({ nodes, curves, pairs, groups, look, caption, always }): nodes, curves and groups of derive(); look(node) is a
+ * setGraph({ nodes, curves, pairs, groups, look, caption, always, plain }): plain draws links without arrows; nodes, curves and groups of derive(); look(node) is a
  *   NodeLook of style.js; always shows link captions within the label budget. pairs is only drawn by the minimap.
  * setState({ selNodes, halo, dim, selCurves, haloCurves, dimCurves, pathCurves, grey, curveGrey, hidden, curveHidden, pinned,
  *   badge, peel, hover: { node, curve, frame }, path, selFrames }): masks with one byte per node or curve, any of them left out
@@ -353,7 +353,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
   const cell = (i, row) => ((Math.floor(i / W) * 2 + row) * W + i % W) * 4; // where a property of node or link i starts in a table of two rows
   const P = table(SLOTS, 1), NT = table(maxNodes, 2), ST = table(maxNodes, 2), LT = table(maxLinks, 2), FT = table(maxLinks, 1), posData = P.data;
   const val = (v = new THREE.Vector3()) => ({ value: v });
-  const u = { uPos: val(P.tex), uNode: val(NT.tex), uState: val(ST.tex), uLink: val(LT.tex), uFx: val(FT.tex), uAtlas: val(atlas.tex), uHead: val(new THREE.Vector3(0, 1.5, 0)), uFront: val(FRONT), uFog: val(new THREE.Vector3(1, 3, 0.6)), uGaze: val(new THREE.Vector3(0, 0, 1)), uTime: val(0), uVeil: val(0), uDark: val(1),
+  const u = { uPos: val(P.tex), uNode: val(NT.tex), uState: val(ST.tex), uLink: val(LT.tex), uFx: val(FT.tex), uAtlas: val(atlas.tex), uHead: val(new THREE.Vector3(0, 1.5, 0)), uFront: val(FRONT), uFog: val(new THREE.Vector3(1, 3, 0.6)), uGaze: val(new THREE.Vector3(0, 0, 1)), uTime: val(0), uVeil: val(0), uPlain: val(0), uDark: val(1),
     uCream: val(new THREE.Vector3(...CREAM)), uDigit: val(Array.from({ length: 12 }, () => new THREE.Vector4())), uPin: val(new THREE.Vector4()), uCell: val(new THREE.Vector2(1, 1)) };
   for (const k of ['uBg', 'uZenith', 'uFloor', 'uGrid', 'uAccent', 'uPulse', 'uCoral', 'uHalo', 'uText', 'uLine', 'uGreyNode']) u[k] = val();
   const material = (vertexShader, fragmentShader, extra) => new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...extra });
@@ -447,7 +447,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
 
   function setGraph(g) {
     const before = new Map(nodes.map((x, i) => [x.id, i])), links = new Map(curves.map((c, k) => [c.key, k])), old = { pos: pos.slice(0, n * 3), rad: rad.slice(0, n), dim: nDim.slice(0, n), grey: nGrey.slice(0, n), ring: nRing.slice(0, n), lDim: lDim.slice(0, m), lWide: lWide.slice(0, m) }; warm();
-    nodes = g.nodes.slice(0, maxNodes); n = nodes.length; curves = g.curves.slice(0, maxLinks); m = curves.length; cut_ = g.nodes.length - n + g.curves.length - m; pairs = g.pairs || []; groups = g.groups || []; look = g.look || (() => ({})); always = !!g.always; structure++;
+    nodes = g.nodes.slice(0, maxNodes); n = nodes.length; curves = g.curves.slice(0, maxLinks); m = curves.length; cut_ = g.nodes.length - n + g.curves.length - m; pairs = g.pairs || []; groups = g.groups || []; look = g.look || (() => ({})); always = !!g.always; u.uPlain.value = g.plain ? 1 : 0; structure++;
     const caption = g.caption || (d => d.caption || d.category); names = nodes.map(d => clip(caption(d))); subs = nodes.map(d => d.kind === 'group' ? `${d.count} nodes${d.mixed ? ', mixed' : ''}` : d.kind === 'hub' ? 'Not on the canvas' : clip(d.category));
     paintNodes(); for (const s of names) atlas.line(s); for (const c of curves) if (c.label) atlas.line(c.label);
     for (let i = 0; i < n; i++) {

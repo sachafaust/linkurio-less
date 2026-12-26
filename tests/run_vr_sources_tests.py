@@ -383,7 +383,158 @@ def rooms(b, url):
     check("Explore the data model waits for a source that still loads", start)
 
 
-T.GROUPS = [switching, pages, work, rooms]
+def products(b, url):
+    """The schema that ships with the explorer, a product at a time."""
+    import export_schema
+    import known_schema
+    import wiz_sample
+
+    def choose():
+        pg = opened(b, url)
+        enter(pg)
+        js(pg, "__vr.coach.run('stop')")
+        settle(pg)
+        run(pg, "model.open")
+        settle(pg)
+        mine = state(pg)["n"]
+        press(pg, "model-dock", "areas")
+        pg.wait_for_function("__vr.ui.isOpen('model-areas')", timeout=20000)
+        settle(pg)
+        shot(pg, "products")
+        press(pg, "model-areas", "area/aws")
+        pg.wait_for_function("__vr.app.data.datamodel.area === 'aws' && !__vr.S.busy", timeout=30000)
+        settle(pg)
+        aws = js(pg, "[__vr.S.nodes.length, __vr.S.nodes.filter(n => n.absent).length]")
+        expect(aws[0] > 170 and 0 < aws[1] < 60 and "in your data" in js(pg, "__vr.said"), (aws, js(pg, "__vr.said")))
+        shot(pg, "aws")
+        run(pg, "model.go", name="SnowflakeDatabase")
+        settle(pg)
+        got = js(pg, "[__vr.app.data.datamodel.area, __vr.S.nodes.every(n => n.absent), __vr.sel().nodes]")
+        expect(got == ["snowflake", True, ["model:SnowflakeDatabase"]] and "Snowflake" in js(pg, "__vr.said"), (got, js(pg, "__vr.said")))
+        run(pg, "source.switch", id="wiz")
+        at(pg, "wiz", "model", 50)
+        expect("no schema" in js(pg, "__vr.ui.panel('model-dock').list.zones.find(z => z.id === 'areas').off || ''"), "Products is offered without a schema")
+        run(pg, "source.switch", id="neo4j")
+        settle(pg)
+        expect(js(pg, "__vr.app.data.datamodel.area") == "snowflake", "the product is forgotten")
+        run(pg, "model.area", id="*")
+        settle(pg)
+        expect(js(pg, "[__vr.S.nodes.length, __vr.app.data.datamodel.model.total > 1000]") == [600, True], state(pg))
+        run(pg, "model.area", id="")
+        settle(pg)
+        expect(state(pg)["n"] == mine and not js(pg, "__vr.S.nodes.some(n => n.absent)"), state(pg))
+        run(pg, "model.close")
+        settle(pg)
+        expect(js(pg, "Object.keys(__vr.S.schema.categories).length") == mine and not pg.wrong, pg.wrong)
+        pg.context.close()
+        return f"{aws[0]} of AWS, {aws[1]} of them grey, and back to {mine}"
+    check("the data model by product", choose)
+
+    def wiz():
+        styles = json.loads((T.ROOT / "data" / "cartography_styles.json").read_text())["categories"]
+        types = {n: {"area": styles[n].get("family") or "other", "labels": [], "about": "", "props": ["name"]} for n in wiz_sample.TYPES}
+        whole = known_schema.merge({"id": "wiz", "name": "Wiz", "version": "1", "directed": False, "types": types, "areas": {a: export_schema.area_name(a) for a in {t["area"] for t in types.values()}},
+                                    "links": [["VIRTUAL_MACHINE", "related", "SUBNET"]]})
+        pg = opened(b, url)
+        said = {k: v for k, v in whole["known"].items() if k != "areas"}
+
+        def answer(r):      # the tenant itself is slow; its schema must not wait for it
+            if "known=1" in r.request.url:
+                return r.fulfill(json=whole)
+            return None     # no answer
+
+        def status(r):
+            got = r.fetch()
+            body = got.json()
+            body["source"]["known"] = said
+            r.fulfill(response=got, json=body)
+        pg.route("**/api/schema*on=wiz*", answer)
+        pg.route("**/api/status*on=wiz*", status)
+        go(pg, "wiz", 10)
+        run(pg, "model.open")
+        settle(pg)
+        full = [u for _, u in pg.asked if "full=1" in u]
+        expect(state(pg)["n"] == len(types) and not full and not js(pg, "__vr.S.nodes.some(n => n.absent)"), (state(pg), full))
+        run(pg, "model.go", name="SUBNET")
+        settle(pg)
+        expect(not js(pg, "__vr.S.doc.raw.size === 0"), "no links")
+        shot(pg, "wiz-links")
+        run(pg, "model.areas")
+        settle(pg)
+        expect(js(pg, "__vr.ui.isOpen('model-areas')"), js(pg, "__vr.said"))
+        run(pg, "model.area", id="storage")
+        settle(pg)
+        n = state(pg)["n"]
+        expect(5 < n < 30 and not pg.wrong, (n, pg.wrong))
+        pg.context.close()
+        return f"{len(types)} types from the file without asking the tenant; Storage has {n}"
+    check("with a Wiz schema in data/schemas/, Wiz shows that", wiz)
+
+
+def trouble(b, url):
+    """Products when something goes wrong on the way."""
+    def lost():
+        pg = opened(b, url)
+        run(pg, "model.open")
+        settle(pg)
+        mine = state(pg)["n"]
+        run(pg, "model.area", id="aws")
+        settle(pg)
+        pg.route("**/api/schema?known=1*", lambda r: r.abort())
+        run(pg, "model.go", name="SnowflakeDatabase")
+        settle(pg)
+        expect("There is no" not in js(pg, "__vr.said") and js(pg, "__vr.app.data.datamodel.area") == "aws", js(pg, "__vr.said"))
+        pg.unroute("**/api/schema?known=1*")
+        run(pg, "model.reload")
+        settle(pg)
+        expect(js(pg, "__vr.app.data.datamodel.area") == "aws", "a refresh went to the product that failed")
+
+        def more(r):        # something outside AWS came into the database
+            got = r.fetch()
+            body = got.json()
+            body["categories"]["SnowflakeDatabase"]["count"] = 9
+            next(a for a in body["known"]["areas"] if a["id"] == "snowflake")["have"] = 1
+            r.fulfill(response=got, json=body)
+        pg.route("**/api/schema?known=1*", more)
+        run(pg, "model.reload")
+        settle(pg)
+        got = js(pg, "[__vr.app.data.datamodel.known.areas.find(a => a.id === 'snowflake').have, __vr.app.data.datamodel.schema.categories.SnowflakeDatabase.count]")
+        expect(got == [1, 9], got)
+        pg.unroute("**/api/schema?known=1*")
+        run(pg, "model.area", id="zizmor")
+        settle(pg)
+        run(pg, "model.expand", ids=["model:ZizmorFinding"])
+        expect("other products" in js(pg, "__vr.said"), js(pg, "__vr.said"))
+        run(pg, "model.close")
+        settle(pg)
+        plain = {"labels": {"Person": 2, "Movie": 1}, "types": {"SAW": 1}, "categories": {"Person": {"count": 2, "labels": ["Person"], "props": {}}, "Movie": {"count": 1, "labels": ["Movie"], "props": {}}}, "links": [{"source": "Person", "type": "SAW", "target": "Movie"}]}
+        pg.route("**/api/schema*", lambda r: r.fulfill(json=plain))
+        run(pg, "model.open")
+        settle(pg)
+        expect(state(pg)["n"] == 2, (state(pg), js(pg, "__vr.said")))
+        pg.context.close()
+        return f"stayed on AWS, took new counts, and a database of films shows its own model (was {mine})"
+    check("Products after a lost connection, a refresh and another database", lost)
+
+    def empty():
+        import known_schema
+        nothing = {"labels": {}, "types": {}, "categories": {}, "links": []}
+        whole = known_schema.merge(known_schema.read("cartography"), nothing)
+        pg = opened(b, url)
+        pg.route("**/api/schema*", lambda r: r.fulfill(json=whole if "known=1" in r.request.url else {**nothing, "known": known_schema.summary(known_schema.read("cartography"), nothing)}))
+        run(pg, "model.open")
+        settle(pg)
+        expect(state(pg)["n"] == 600 and js(pg, "__vr.app.data.datamodel.area") == "*", (state(pg), js(pg, "__vr.said")))
+        pg.context.close()
+        return "600 of the whole schema"
+    check("an empty Neo4j shows the schema of Cartography", empty)
+
+
+T.GROUPS = [switching, pages, work, rooms, products, trouble]
 if __name__ == "__main__":
-    os.environ.update({"NEO4J_LABEL": "Cartography", **quest.serve_wiz_sample()})
-    sys.exit(T.main())
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory() as only:      # with Cartography only, so a data/schemas/wiz.json changes nothing here
+        shutil.copy(T.ROOT / "data" / "schemas" / "cartography.json", only)
+        os.environ.update({"NEO4J_LABEL": "Cartography", "GX_SCHEMAS": only, **quest.serve_wiz_sample()})
+        sys.exit(T.main())

@@ -116,7 +116,8 @@ What the 3D and VR page does differently from the 2D page:
 
 - It opens the last graph you had there, or the AWS starter scene. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`, `none`) picks one, and `?viz=<id>` opens a saved view.
 - **Data model** is a mode of its own, not a window: **Explore the data model** on the start screen, or **Data model** in the bar. Every category stands on a wall around you, grouped by product. Press one for its links and properties, press twice to open what it links to, and use **Back to your graph** to leave. Your graph waits unchanged.
-- **Two sources.** The start screen and the bar have a switch, for example **Cartography** and **Wiz**. It works on the graph and in the data model, and each source keeps its graph, its undo steps and your place in it. The first time, Wiz opens with its internet-exposed machines and what they link to. `tools/quest.py` uses the Wiz connection saved on this machine and reads the setting when it starts. Without one it serves **Wiz sample**, a made-up estate (`tools/wiz_sample.py`): the names are invented and the model is a simplified picture, not the schema of a tenant. `--no-wiz` leaves Wiz out.
+- **Two sources.** The start screen and the bar have a switch, for example **Cartography** and **Wiz**. It works on the graph and in the data model, and each source keeps its graph, its undo steps and your place in it. The first time, Wiz opens with its internet-exposed machines and what they link to. `tools/quest.py` uses the Wiz connection saved on this machine and reads the setting when it starts. Without one, **Wiz** shows placeholder data (`tools/wiz_sample.py`): the names are invented and the model is a simplified picture, not the schema of a tenant. `--no-wiz` leaves Wiz out.
+- **Products**, in the bar of the data model, shows the whole schema of Cartography one product at a time. A grey category is one that your data does not hold. See [Schemas](#schemas).
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
@@ -187,6 +188,32 @@ A tree edge whose level the query selected is type `related` and is drawn solid.
 
 The client sends queries only. A mutation is refused before the request is built. HTTP 401 with a client id and secret requests a new access token once and retries. The page says "token expired" only when the API says the token is expired. Other refusals keep the HTTP status. HTTP 429 backs off, and `GRAPHQL_MAX_INFLIGHT` caps concurrent requests (default 4). On a generic endpoint the data model is the introspection schema: object types, fields, and relationships, with scalar fields as properties. On Wiz, `GET /api/schema` is the search shape and `GET /api/schema?full=1` is full introspection. Search and expand load one page at a time. Diagnostics (`diagnostics.py`) keeps the GraphQL document and its variables, and removes passwords, client secrets, and bearer tokens. The client id stays in the connection form.
 
+## Schemas
+
+A connected database shows only the types it holds. `data/schemas/` has the whole schema of a supported source, so the data model can show the rest too. In 2D choose a product above the map in **Understand your data model**. In VR press **Products** in the data model. Each product says how many of its categories your data holds, and the others are grey.
+
+| File | From |
+|---|---|
+| `data/schemas/cartography.json` | the data model in the code of [Cartography](https://github.com/cartography-cncf/cartography) 0.145.0: 1,087 types and 2,879 relationships. Cartography is Apache-2.0, and so is this file: see `data/schemas/cartography.LICENSE` |
+| `data/schemas/wiz.json` | not here yet. It comes from a Wiz tenant |
+
+Any Neo4j works. One that is not a Cartography graph shows the model of its own data, as before, without the list of products.
+
+A new version of Cartography, from a clean checkout and with the Python that has its packages:
+
+```bash
+git -C ../cartography checkout 0.145.0
+../cartography/.venv/bin/python -P tools/export_schema.py cartography ../cartography
+```
+
+Wiz, on a machine that has the connection (see [GraphQL source](#graphql-source)):
+
+```bash
+.venv/bin/python tools/export_schema.py wiz
+```
+
+It asks the tenant for its entity types. A tenant does not publish which types link to each other, so the export also reads up to three entities of each type and what they link to. It writes the names of types and properties, and no entity, value, id, host or tag. This can take many minutes. If the access ends on the way, the result goes to `.cache/` and an older `wiz.json` stays as it was. Read the file and run `tests/test_privacy.py` before you commit it. When the file is there, the data model of Wiz shows it.
+
 ## Workspace
 
 The landing card and the status bar each have a source select. One source is on screen at a time. The status bar also shows the canvas budget, "Laying out…" while a layout runs, and the schema-cache chip. Clicking the chip calls `POST /api/cache/refresh`.
@@ -243,7 +270,7 @@ The page calls these JSON endpoints on the same host. `POST /api/cypher` takes o
 | POST | `/api/connection` | saves one connection into `.env` |
 | POST | `/api/connection/test` | checks the form and does not save it |
 | GET | `/api/diagnostics` | server and explorer log lines, with secrets removed |
-| GET | `/api/schema` | labels, relationship types, counts, and how old the saved copy is. `?refresh=1` rebuilds it. `?full=1` asks a GraphQL source for full introspection. Wiz without `full=1` is the search shape |
+| GET | `/api/schema` | labels, relationship types, counts, and how old the saved copy is. `?refresh=1` rebuilds it. `?full=1` asks a GraphQL source for full introspection. Wiz without `full=1` is the search shape. `?known=1` gives the whole schema of a supported source, with the counts of the database on top |
 | GET | `/api/cache` | saved data models for the active source: built at, age, build time, size, rebuild running |
 | POST | `/api/cache/refresh` | `{"what":"schema"}`, `{"what":"model"}`, `{"what":"all"}`, or a slot name. `schema` is what `GET /api/schema` reads. `model` is what the data-model window reads. Returns at once |
 | POST | `/api/cache/clear` | drops the saved data models for the active source |
@@ -304,8 +331,11 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `run_local.py` | venv, Docker Neo4j, GraphQL fixture, sample load, server |
 | `docker-compose.yml` | the same two containers, without seeding or starting the explorer |
 | `tools/graphql_fixture.py` | Wiz-shaped fixture served by container `gx-graphql` |
-| `tools/wiz_sample.py` | larger made-up Wiz estate that `tools/quest.py` shows without a Wiz connection |
+| `tools/wiz_sample.py` | larger made-up Wiz estate, the placeholder that `tools/quest.py` shows without a Wiz connection |
 | `data/cartography_styles.json` | families, category color, icon, caption, and Wiz entity types |
+| `data/schemas/` | the schemas of the supported sources, see [Schemas](#schemas) |
+| `known_schema.py` | joins such a schema with the model of the connected database |
+| `tools/export_schema.py` | writes the files in `data/schemas/` |
 | `data/cartography-queries.json` | Neo4j Cypher library |
 | `data/wiz-queries.json` | Wiz graph-search library |
 | `docs/screenshots/` | Curated UI captures. The suite writes gitignored `tests/screenshots/` |
@@ -315,5 +345,6 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `tests/test_neo4j_env.py` | credential loading |
 | `tests/test_queries.py` | the saved-query store: source keys, validation, built-ins, file safety, import and export |
 | `tests/test_disk_cache.py` | the schema cache: restart reuse, refresh, key isolation, no host or secret on disk, the cache API, and a headed page |
+| `tests/test_known_schema.py` | the files in `data/schemas/`, how they join a database, and the Wiz export |
 | `tests/test_privacy.py` | the privacy scan of every tracked file. It must pass before a push |
 | `tests/run_ui_tests.py` | Playwright UI suite. Set `CHROME` to override the browser |

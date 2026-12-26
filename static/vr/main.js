@@ -138,6 +138,7 @@ function setOnline(ok, why = '') { if (ok === S.online && why === S.down) return
 function setBusy(label, ids = []) { S.busy = label ? { label, ids, since: performance.now() } : null; touchUi(); paintStatus(); if (!label) setTimeout(beginLesson); }
 
 // ---------- from the document to the picture ---------------------------------------------
+const ABSENT = '#59606b'; // a category that the data does not hold
 let shape = null, floors = null, laid = null, stream = null, masksOld = true, M = null, simOld = false, growIn = false;
 const shapeOf = d => [d.nodes, d.hubs, d.raw, d.edgeGroups, d.rule, d.open, style.version, prefs.hideFiltered], sameList = (a, b) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);
 function job(G) { // what sim.js needs to know
@@ -150,7 +151,7 @@ function rebuild() {
   const n = G.nodes.length, old = S.pos, pos = new Float32Array(n * 3), rest = G.pos;
   for (let i = 0; i < n; i++) { let j = was.index.get(G.nodes[i].id); if (j === undefined) { const g = was.groupOf.get(G.nodes[i].id); j = g === undefined ? undefined : was.index.get(g); } if (j === undefined) for (const a of G.adj[i]) if ((j = was.index.get(G.nodes[a.to].id)) !== undefined) break; pos.set(j === undefined || j * 3 + 2 >= old.length ? rest.subarray(i * 3, i * 3 + 3) : old.subarray(j * 3, j * 3 + 3), i * 3); }
   S.G = G; S.pos = pos; S.rest = placed(G); if (stream && !stream.done) stream = same ? { ...stream, G } : null; else stream = null;
-  if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: room === plan ? d => ({ ...style.node(d), size: sizeOf(d) }) : d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always }); }
+  if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: room === plan ? d => ({ ...style.node(d), size: sizeOf(d), ...(d.absent ? { color: ABSENT } : null) }) : d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always, plain: room === plan && data.datamodel?.known?.directed === false }); }
   S.sel = Sel.prune(G, S.sel); if (S.path && (!G.index.has(S.path.from) || S.path.route?.some(id => !G.index.has(id)))) endPath();
   if (gestures.size && same) { simOld = true; for (let i = 0; i < n; i++) if (sim.pinned[i] !== G.pinned[i]) sim.pin(i, G.pinned[i]); } else { loadSim(); if (prefs.reduceMotion) S.pos.set(goalPos()); } S.moving = far(S.pos, goalPos());
   view.setPositions(S.pos); standIn(); masksOld = true; paintState(); space.measure(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); touchUi();

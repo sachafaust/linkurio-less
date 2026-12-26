@@ -336,7 +336,7 @@ class Explorer:
         if self.wiz_settings is None:
             found = wiz_env(self.gate.changes)
             if found is None:
-                say("There is no Wiz connection on this machine, so the page gets the Wiz sample, which is made up.")
+                say("There is no Wiz connection on this machine, so Wiz shows placeholder data, which is made up.")
             else:
                 say("The page can switch to the connection saved on this machine.")
             self.wiz_settings = serve_wiz_sample() if found is None else found
