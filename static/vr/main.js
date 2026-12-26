@@ -573,7 +573,7 @@ const MOVE = {
   node(g, i) {
     if (carry.moved(g, i)) return; if (g.wall) { // an arm's length brings it from the wall to the hand. It never comes into the face, nor goes behind the wall
       if (i.via !== 'near') { const { o, d } = i.ray; g.depth = clamp(g.depth * Math.exp(((o[0] - g.o[0]) * d[0] + (o[1] - g.o[1]) * d[1] + (o[2] - g.o[2]) * d[2]) * 4), 0.4, 12); g.o = o; v1.set(o[0] + d[0] * g.depth, o[1] + d[1] * g.depth, o[2] + d[2] * g.depth); } else v1.fromArray(i.reach);
-      const p = v1.add(g.hold); g.travel = Math.max(g.travel, p.distanceTo(g.start)); v3.subVectors(p, head.pos); if (v3.length() < 0.48) p.copy(head.pos).add(v3.setLength(0.48)); local(p, v2); g.far ??= Math.max(WALL.radius, v2.length()); v2.setLength(clamp(v2.length(), 0.55, g.far)); sim.drag(g.lead, v2.x, v2.y, v2.z); return;
+      const p = v1.add(g.hold); g.travel = Math.max(g.travel, p.distanceTo(g.start)); v3.subVectors(p, head.pos); if (v3.length() < 0.48) p.copy(head.pos).add(v3.setLength(0.48)); local(p, v2); g.rim ??= Math.max(WALL.radius, v2.length()); v2.setLength(clamp(v2.length(), 0.55, g.rim)); sim.drag(g.lead, v2.x, v2.y, v2.z); return;
     }
     const p = carried(g, i).add(g.hold); g.travel = Math.max(g.travel, p.distanceTo(g.start)); local(p, v2); const r = v2.length(); if (r > g.most) v2.multiplyScalar(g.most / r); sim.drag(g.lead, v2.x, v2.y, v2.z); },
   turn(g, i) {

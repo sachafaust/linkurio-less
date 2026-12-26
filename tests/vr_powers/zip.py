@@ -35,7 +35,7 @@ def check_zip(b, url):
     pg = D.page(b, url)
     st = {}
 
-    def start():
+    def first():
         st["hash"] = D.js(pg, "hash()")
         start(pg)
         i = D.js(pg, "(() => { const p = __vr.powers.on, d = Array.from(p.field.deg), w = nodeWorld(p.here); return { here: p.here, most: Math.max(...d), deg: d[p.here], signs: p.signs.length, away: Math.hypot(w[0], w[2]), up: 1.6 - w[1], scale: __vr.view.scale, near: p.near(p.here), to: p.signs.map(s => s.to) }; })()")
@@ -44,7 +44,7 @@ def check_zip(b, url):
         st["here"] = i["here"]
         D.shot(pg, "zip-start")
         return f"{i['deg']} links, {i['signs']} signs, the node is {i['away']:.2f} m away and {i['up'] * 100:.0f} cm below the eyes"
-    check("zip: it starts beside the busiest node", start, pg)
+    check("zip: it starts beside the busiest node", first, pg)
 
     def rides():
         to = to_sign(pg)
