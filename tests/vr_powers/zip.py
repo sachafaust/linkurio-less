@@ -1,4 +1,4 @@
-"""The zip line: the city, the ride along a link by controller and by hand, the way back, the view from above, and no motion when that is asked for."""
+"""The zip line: the graph grown, the ride along a link by controller and by hand, the way back, the view from outside, and no motion when that is asked for."""
 import math
 
 import run_vr_desk_tests as D
@@ -38,13 +38,13 @@ def check_zip(b, url):
     def city():
         st["hash"] = D.js(pg, "hash()")
         start(pg)
-        i = D.js(pg, "(() => { const p = __vr.powers.on, d = Array.from(p.city.deg), w = nodeWorld(p.here); return { here: p.here, most: Math.max(...d), deg: d[p.here], signs: p.signs.length, away: Math.hypot(w[0], w[2]), up: 1.6 - w[1], scale: __vr.view.scale, near: p.near(p.here), to: p.signs.map(s => s.to) }; })()")
+        i = D.js(pg, "(() => { const p = __vr.powers.on, d = Array.from(p.field.deg), w = nodeWorld(p.here); return { here: p.here, most: Math.max(...d), deg: d[p.here], signs: p.signs.length, away: Math.hypot(w[0], w[2]), up: 1.6 - w[1], scale: __vr.view.scale, near: p.near(p.here), to: p.signs.map(s => s.to) }; })()")
         expect(i["deg"] == i["most"] and i["signs"] <= 8 and set(i["to"]) <= set(i["near"]), i)
         expect(0.7 < i["away"] < 1.4 and 0 < i["up"] < 0.6, i)
         st["here"] = i["here"]
         D.shot(pg, "zip-start")
         return f"{i['deg']} links, {i['signs']} signs, the node is {i['away']:.2f} m away and {i['up'] * 100:.0f} cm below the eyes"
-    check("zip: it starts on the roof of the busiest node", city, pg)
+    check("zip: it starts beside the busiest node", city, pg)
 
     def rides():
         to = to_sign(pg)
@@ -104,7 +104,7 @@ def check_zip(b, url):
         expect(D.js(pg, "hash()") == st["hash"], "the graph changed")
         D.quiet(pg)
         return "and down again, then closed without a trace"
-    check("zip: from above", above, pg)
+    check("zip: from outside", above, pg)
     pg.context.close()
 
 
