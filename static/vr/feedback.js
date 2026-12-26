@@ -11,6 +11,7 @@ export const CUES = {
   grab: cue([0.3, 15, 1], 1, 'low'), drop: cue([0.4, 20, 1], 2, 'high'),
   catch: cue([0.2, 6, 1], 1, 'tick', 60), strand: cue([0.25, 8, 1], 1, 'ratchet'),
   arrive: cue([0.3, 40, 1], 2, 'bloom'), remove: cue([0.4, 15, 2], 2, 'falling'), clear: cue([0.2, 10, 1], 1),
+  shutter: cue([0.5, 20, 2], 2, 'shutter'),
   undo: cue([0.3, 15, 1], 2, 'fall'), redo: cue([0.3, 15, 1], 2, 'rise'), refused: cue([0.6, 12, 2], 3, 'knock'),
 };
 
@@ -21,6 +22,7 @@ const SOUNDS = {
   pop: [['sine', 320, 720, 60, 0.8, 0]], low: [['triangle', 300, 240, 45, 0.8, 0]], high: [['triangle', 700, 560, 45, 0.7, 0]],
   tick: [['sine', 700, 720, 35, 0.45, 0]], ratchet: [['square', 210, 180, 16, 0.25, 0]],
   bloom: [['sine', 392, 392, 260, 0.4, 0], ['sine', 494, 494, 260, 0.35, 50], ['sine', 587, 587, 320, 0.35, 100]],
+  shutter: [['square', 1900, 900, 18, 0.35, 0], ['square', 1300, 600, 26, 0.35, 70]],
   falling: [['triangle', 620, 230, 130, 0.6, 0]], fall: [['sine', 660, 440, 100, 0.5, 0]], rise: [['sine', 440, 660, 100, 0.5, 0]],
   knock: [['sine', 150, 95, 70, 1, 0], ['sine', 140, 90, 70, 0.8, 90]],
 };

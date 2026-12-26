@@ -11,6 +11,7 @@ import cypher from './panels/cypher.js';
 import datamodel from './panels/datamodel.js';
 import views from './panels/views.js';
 import exporting from './panels/export.js';
+import shot from './panels/shot.js';
 import budget from './panels/budget.js';
 import status from './panels/status.js';
 import diagnostics from './panels/diagnostics.js';
@@ -26,7 +27,7 @@ import layout from './panels/layout.js';
 import groups from './panels/groups.js';
 import minimap from './panels/minimap.js';
 
-export const PANELS = [chips, commands, expand, help, landing, search, queries, cypher, datamodel, views, exporting, budget, status, diagnostics, settings, connection,
+export const PANELS = [chips, commands, expand, help, landing, search, queries, cypher, datamodel, views, exporting, shot, budget, status, diagnostics, settings, connection,
   selection, table, advsearch, path, filters, design, layout, groups, minimap].flat();
 
 // Names that menus.js, _frame.js and the panels use for panels and dialogs, and commands that wait for one of them.

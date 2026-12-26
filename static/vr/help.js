@@ -148,6 +148,7 @@ export function createLabels({ scene, input, theme = 'dark', tune = {} }) {
   }
   const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
   return {
+    /** All that is drawn of them. */ parts: () => Object.values(slots).filter(Boolean).map(s => s.set.mesh),
     attach(slot, source) { this.detach(slot); const set = new LabelSet(look); scene.add(set.mesh); slots[slot] = { ...source, set, words: -Infinity, until: -Infinity, near: false, wanted: false }; dirty = true; },
     detach(slot) { slots[slot]?.set.dispose(); slots[slot] = null; },
     /** Shows the labels of one hand for a while: after a swap, or when the coach asks. */

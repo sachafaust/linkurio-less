@@ -1282,6 +1282,82 @@ def export_hand(b, url):
     export(b, url, True)
 
 
+def photo(b, url, hand=False):
+    pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
+    LOOK = """async what => { const T = await import('/vendor/three.module.js'), C = await import('/vr/camera.js'), s = __vr.ui.panel('shot').args.shots, c = s[what], g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data, h = __vr.app.head, e = new T.PerspectiveCamera(C.FOV, c.width / c.height, 0.05, 60); e.position.copy(h.pos); C.level(h.q, e.quaternion); e.updateMatrixWorld(true); e.updateProjectionMatrix();
+      let on = 0, right = 0; __vr.S.G.nodes.forEach((n, i) => { if (__vr.S.G.hidden[i]) return; const p = new T.Vector3(...__vr.world(i)).project(e), x = Math.round((p.x + 1) / 2 * c.width), y = Math.round((1 - p.y) / 2 * c.height); if (Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.95 || p.z > 1) return; on++; const want = [1, 3, 5].map(k => parseInt(__vr.style(n).color.slice(k, k + 2), 16)); let best = 999; for (let a = -14; a <= 14; a += 2) for (let b = -14; b <= 14; b += 2) { const q = ((y + b) * c.width + x + a) * 4; best = Math.min(best, Math.abs(d[q] - want[0]) + Math.abs(d[q + 1] - want[1]) + Math.abs(d[q + 2] - want[2])); } if (best < 60) right++; });
+      let clear = 0; for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) clear++; return { w: c.width, h: c.height, on, right, clear }; }"""
+
+    def keep(name):
+        import base64
+        got = js(pg, """async () => { const f = __vr.store.queue().filter(f => /^screenshot-/.test(f.name)).pop(), b = await (await fetch(__vr.store.exportUrl(f.id))).blob(), u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return { name: f.name, note: f.note, data: btoa(s) }; }""")
+        (T.SHOTS / f"desk-photo-{name}-{who}.png").write_bytes(base64.b64decode(got.pop("data")))
+        return got
+
+    def takes(room):
+        press(pg, "top" if room == "graph" else "model-dock", "shot")
+        pg.wait_for_function("/ 2$/.test(__vr.said)")
+        wait_open(pg, "shot")
+        settle(pg)
+        shot(pg, f"photo-{room}-{who}")
+        bare, both = js(pg, LOOK, "graph"), js(pg, LOOK, "all")
+        expect((bare["w"], bare["h"]) == (1920, 1080) and not bare["clear"] and not both["clear"], (bare, both))
+        expect(bare["on"] > 20 and bare["right"] > bare["on"] * (0.8 if room == "graph" else 0.5), (bare, both))
+        differ = js(pg, """() => { const s = __vr.ui.panel('shot').args.shots, [a, b] = ['graph', 'all'].map(k => s[k].getContext('2d').getImageData(0, 0, 1920, 1080).data); let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) n++; return n / (a.length / 4); }""")
+        expect(0.01 < differ < 0.9, differ)
+        press(pg, "shot", "save")
+        wait_open(pg, "shot", False)
+        pg.wait_for_function("__vr.store.queue().some(f => /^screenshot-/.test(f.name))")
+        one = keep(room)
+        expect(one["note"] == "1920 × 1080" and re.fullmatch(r"screenshot-[\d-]+\.png", one["name"]), one)
+        press(pg, "top" if room == "graph" else "model-dock", "shot")
+        wait_open(pg, "shot")
+        press(pg, "shot", next(x for x in ids(pg, "shot") if x.startswith("what") and x.endswith("all")))
+        settle(pg)
+        press(pg, "shot", "save")
+        wait_open(pg, "shot", False)
+        pg.wait_for_function("n => __vr.store.queue().filter(f => /^screenshot-/.test(f.name)).length >= n", arg=2 if room == "graph" else 4)
+        keep(room + "-all")
+        quiet(pg)
+        return f"{bare}, {differ:.0%} of it is panels and hands"
+    check(f"VR a screenshot of the graph by {who}", lambda: takes("graph"), pg)
+
+    def stops():
+        n = js(pg, "__vr.store.queue().length")
+        press(pg, "top", "shot")
+        press(pg, "top", "shot")
+        pg.wait_for_function("__vr.said === 'No picture taken'")
+        pg.wait_for_timeout(3600)
+        expect(not js(pg, "!!__vr.ui.dialog()"), "a picture came all the same")
+        press(pg, "top", "shot")
+        wait_open(pg, "shot")
+        press(pg, "shot", "discard")
+        wait_open(pg, "shot", False)
+        expect(js(pg, "__vr.store.queue().length") == n, "it was kept")
+        back = js(pg, "({ ui: __vr.ui.group.visible, xr: __vr.presenting })")
+        expect(back["ui"] and back["xr"], back)
+        quiet(pg)
+        return "the second press stops it, Discard keeps nothing"
+    def tilted():
+        got = js(pg, """async () => { const T = await import('/vendor/three.module.js'), { level } = await import('/vr/camera.js'), dir = q => new T.Vector3(0, 0, -1).applyQuaternion(q); return [[-0.3, 0.7, 0.5], [0.4, -2.9, -0.8], [0, 0, 1.2]].map(([x, y, z]) => { const q = new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ')), l = level(q); return [dir(q).distanceTo(dir(l)), Math.abs(new T.Vector3(1, 0, 0).applyQuaternion(l).y)]; }); }""")
+        expect(all(max(p) < 1e-6 for p in got), got)
+        return "same spot, level horizon"
+    check(f"VR a tilted head gives a level screenshot by {who}", tilted, pg)
+    check(f"VR stopping and discarding a screenshot by {who}", stops, pg)
+
+    def in_model():
+        run(pg, "model.open")
+        pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy")
+        settle(pg)
+        return takes("model")
+    check(f"VR a screenshot of the data model by {who}", in_model, pg)
+    pg.context.close()
+
+
+def photo_hand(b, url):
+    photo(b, url, hand=True)
+
+
 def desk(b, url, hand=False):
     """Budget, status, connection, settings, diagnostics, landing, commands."""
     pg, who = page(b, url, hand=hand), ("hand" if hand else "controller")
@@ -1579,7 +1655,7 @@ def startup(b, url):
     pg.context.close()
 
 
-GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_mode, wall, wall_hand, wall_parts, wall_parts_hand, views, views_hand, export, export_hand, desk, desk_hand, writes]
+GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_mode, wall, wall_hand, wall_parts, wall_parts_hand, views, views_hand, export, export_hand, photo, photo_hand, desk, desk_hand, writes]
 
 
 def main():

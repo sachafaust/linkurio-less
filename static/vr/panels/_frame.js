@@ -27,6 +27,7 @@ const top = {
     icon({ id: 'undo', icon: 'ArrowLeft', tip: 'Undo', do: cmd('undo'), off: S.busy ? BUSY : h?.canUndo ? null : 'Nothing to undo' });
     icon({ id: 'redo', icon: 'ArrowRight', tip: 'Redo', do: cmd('redo'), off: S.busy ? BUSY : h?.canRedo ? null : 'Nothing to redo' });
     if (neo4j(m)) icon({ id: 'cypher', icon: 'CodeBracesBox', tip: 'Code a query', do: cmd('cypher.open') });
+    icon({ id: 'shot', icon: 'Camera', tip: 'Take a screenshot. It counts to three first', do: cmd('shot.take') });
     icon({ id: 'more', icon: 'DotsHorizontal', tip: 'More', do: { open: 'background' }, on: S.mode?.menu?.kind === 'background' });
     const closed = S.prefs?.selPanel === 'closed' && (m.sel.nodes.size || m.sel.edges.size), fw = 5.6, right = l.pw - 0.8 - fw - (closed ? s : 0), several = (S.sources || []).length > 1, bx = several ? sourceKey(l, m, x + 0.4) + 0.6 : x + 7.5, bw = right - bx - 0.6;
     if (!several) l.put(S.view?.title || 'Untitled', x + 0.5, 2.4, { color: BAR.text, weight: 500, w: bx - x - 1.2 });

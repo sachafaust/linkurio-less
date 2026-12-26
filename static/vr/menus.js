@@ -196,6 +196,7 @@ function main(env) {
       item('hand', 'Handedness', 'SwapHorizontal', cmd('pref', { key: 'mainHand', value: left ? 'right' : 'left' }), { right: left ? 'Left' : 'Right', keep: true }),
       // null follows the source: low for hands, high for controllers.
       item('low', 'Low layout', null, cmd('pref', { key: 'low', value: !prefs.low }), { right: prefs.low == null ? 'Auto' : prefs.low ? 'On' : 'Off', keep: true }),
+      item('shot', 'Take a screenshot', 'Camera', cmd('shot.take')),
       item('panels-back', 'Put panels back', 'Refresh', cmd('panels.back')),
       flip('sound', 'Sound', 'sound'), flip('haptics', 'Haptics', 'haptics'), flip('reduce-motion', 'Reduce motion', 'reduceMotion'),
     ]),
@@ -232,7 +233,7 @@ const modelNode = ({ G, sel, home }, target) => {
 const modelBack = env => [
   item('find', 'Find a category', 'Magnify', cmd('model.find')), item('whole', 'Around you: the whole model', 'Earth', cmd('model.whole')), item('fit', 'Fit', 'ArrowExpandAll', cmd('fit')), sep(1),
   item('about', 'About this data model…', 'DatabaseOutline', cmd('dialog', { name: 'model-about' })), item('refresh-model', 'Refresh data model', 'Refresh', cmd('cache.refresh', { what: 'model' }), gated(env, 'cacheRefresh')),
-  item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')), item('help', 'Help', 'HelpCircleOutline', cmd('help')), sep(2), item('back', 'Back to your graph', 'ArrowLeft', cmd('model.close')),
+  item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')), item('shot', 'Take a screenshot', 'Camera', cmd('shot.take')), item('help', 'Help', 'HelpCircleOutline', cmd('help')), sep(2), item('back', 'Back to your graph', 'ArrowLeft', cmd('model.close')),
 ];
 const modelEdge = ({ G }, target) => { const c = G.curves[G.curveIndex.get(target.id)]; return c ? [item('ends', 'Select source and target', 'Select', cmd('select.add', { nodes: [G.nodes[c.a].id, G.nodes[c.b].id] }))] : []; };
 const MODEL = { node: modelNode, edge: modelEdge };

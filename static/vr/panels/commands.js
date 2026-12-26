@@ -1,7 +1,7 @@
 // The command palette: the rows of menus.commandList, then nodes that match what was typed. Usable without typing.
 import { mark, subline } from '../text.js';
 
-const SHUT = { cmd: 'panel.close', args: { name: 'commands' } }, MORE = [{ label: 'Open…', hint: null, run: { cmd: 'view.open' } }, { label: 'Save…', hint: null, run: { cmd: 'view.save' } }, { label: 'Export image…', hint: null, run: { cmd: 'export.image' } }, { label: 'Export data…', hint: null, run: { cmd: 'export.data' } }, { label: 'Canvas budget…', hint: null, run: { cmd: 'dialog', args: { name: 'budget' } } }, { label: 'Settings…', hint: null, run: { cmd: 'dialog', args: { name: 'settings' } } }];
+const SHUT = { cmd: 'panel.close', args: { name: 'commands' } }, MORE = [{ label: 'Open…', hint: null, run: { cmd: 'view.open' } }, { label: 'Save…', hint: null, run: { cmd: 'view.save' } }, { label: 'Take a screenshot', hint: null, run: { cmd: 'shot.take' } }, { label: 'Export image…', hint: null, run: { cmd: 'export.image' } }, { label: 'Export data…', hint: null, run: { cmd: 'export.data' } }, { label: 'Canvas budget…', hint: null, run: { cmd: 'dialog', args: { name: 'budget' } } }, { label: 'Settings…', hint: null, run: { cmd: 'dialog', args: { name: 'settings' } } }];
 const row = (r, i, q) => ({ id: 'cmd/' + i, label: mark(r.label, q), right: r.hint ? String(r.hint).slice(0, 26) : undefined, off: r.disabled ? r.reason : null, do: [SHUT, r.run] });
 export default {
   name: 'commands', slot: 'search', title: 'Commands', icon: 'FormatListBulleted', size: [44, 31], fresh: true, state: () => ({}),
