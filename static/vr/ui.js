@@ -41,6 +41,7 @@ const EDGE = 40, BOTH = 0.84; // no panel reaches further to the side than EDGE;
 const HIGH = 35.6, MENU_EL = [-19, 21.2], ROW_GAP = 0.7, FLANK_GAP = 0.6, POINTED = 120, STAYS = 650, SETTLES = 260; // folds: ms a ray rests before one opens, how long it stays, and how long presses wait
 const NEAR = { dist: 0.45, pitch: 34 / 450 / DEG, el: -33 };   // the keyboard for fingers: 34 mm from key to key
 const EVERYWHERE = new Set(['keyboard', 'echo', 'menu', 'toast', 'dialog', 'zoom']); // what the room of the data model shares with the graph. A panel with `room` stands only there
+const MOST = [70, 44]; // degrees: a dialog made larger in Settings still fits the view
 const ONE_AT_A_TIME = new Set(['tool', 'search', 'center', 'left']);
 
 // ---------- painting --------------------------------------------------------------------
@@ -81,7 +82,7 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3
 class Panel {
   constructor(ui, def) {
     this.ui = ui; this.def = def; this.name = def.name; this.slot = def.slot || 'tool'; this.state = null; this.args = {}; this.open = false; this.visible = false;
-    this.fields = new Map(); this.given = new Map(); this.info = new Map(); this.columns = new Map(); this.list = null; this.painted = null; this.window = null; this.stale = false; this.age = 1; this.wait = 0; this.uploads = 0; this.shake = 0; this.at0 = null;
+    this.fields = new Map(); this.given = new Map(); this.info = new Map(); this.columns = new Map(); this.list = null; this.painted = null; this.window = null; this.stale = false; this.age = 1; this.wait = 0; this.uploads = 0; this.shake = 0; this.at0 = null; this.raw = null;
     const base = this.base = { ...PLACE[this.slot], ...def.at }; this.R = this.dist = base.dist; this.m = base.dist * DEG / U; this.E = 0; this.order = base.order || 5; this.inv = new THREE.Matrix4(); this.w = this.h = 0;
     const over = base.over ? { depthTest: false } : {}; this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ alphaTest: 0.01, ...over })); this.over = over;
     this.mesh.name = 'ui-' + this.name; this.mesh.renderOrder = this.order; this.mesh.visible = false; this.mesh.userData.panel = this; this.rest = new THREE.Vector3(); this.yaw = 0;
@@ -109,7 +110,7 @@ class Panel {
     this.stale = !sameOps(this.painted, l.ops) || (b?.used && !sameOps(b.painted, b.list.ops)) || !this.mesh.visible;
   }
   resize(w, h) {
-    if (w === this.pw && h === this.ph) return; const m = this.pw && this.ui.moved.get(this.name); if (m) { const k = this.m / m.dist / DEG / 2, bars = (this.ui.low ? -18.8 : -23.8) + h * k, top = m.top ?? m.el + this.ph * k, low = m.low ?? this.ph, el = top - h * k; this.ui.moved.set(this.name, { ...m, top, low, el: h > low ? Math.max(el, bars) : el }); } /* one that was moved keeps its upper edge, by which it is held, unless it would grow over the bars */ this.pw = w; this.ph = h; this.w = w * this.m; this.h = h * this.m; this.surface?.dispose(); this.surface = new Surface(w, h); this.painted = null; if (this.window) this.window.now && (this.window.x = null);
+    if (w === this.pw && h === this.ph) return; const m = this.pw && this.ui.moved.get(this.name); if (m) { const { size, up } = this.ui.tune, k = this.m / m.dist / DEG / 2 * size, bars = (this.ui.low ? -18.8 : -23.8) * size + up + h * k, top = m.top ?? m.el + this.ph * k, low = m.low ?? this.ph, el = top - h * k; this.ui.moved.set(this.name, { ...m, top, low, el: h > low ? Math.max(el, bars) : el }); } /* one that was moved keeps its upper edge, by which it is held, unless it would grow over the bars */ this.pw = w; this.ph = h; this.w = w * this.m; this.h = h * this.m; this.surface?.dispose(); this.surface = new Surface(w, h); this.painted = null; if (this.window) this.window.now && (this.window.x = null);
     this.stand(); this.mesh.material.map = this.surface.tex; this.mesh.material.needsUpdate = true;
   }
   fitWindow(b) {
@@ -147,40 +148,50 @@ class Panel {
   /** Around the head in a headset. A flat screen is narrower, and a panel turned to the viewer looks skewed there. */
   spot() {
     const { ui, base } = this, moved = ui.moved.get(this.slot === 'tool' || this.slot === 'dialog' ? this.slot : this.name), low = { ...base, ...(ui.low ? base.low : ui.stage === 'screen' && base.flat || base.high) }, fingers = ui.near() && base.near, d = fingers ? NEAR.dist : base.dist, hh = this.ph / U / 2; let { az } = low, fit = 1, el = low.bottom != null ? low.bottom + hh : low.top != null ? low.top - hh : low.el;
-    if (this.at0) ({ az, el } = this.at0); else if (this.slot === 'toast' && ui.dialog?.()) el = -22.6; // under a dialog, not over its title
-    else if (this.slot === 'toast') { el = ui.chipUp?.() ? -11.7 : -16.4; const m = ui.seen?.('minimap'); if (m && Math.abs(m.where.az) - m.pw / U / 2 < this.pw / U / 2) el = Math.max(el, m.where.el + m.ph / U / 2 + 0.3 + hh); }
+    if (this.at0) ({ az, el } = this.at0); else if (this.slot === 'toast' && ui.dialog?.()) el = Math.min(-22.6, -ui.dialog().panel.ph / U / 2 - hh - 0.4); // under a dialog, not over its title
+    else if (this.slot === 'toast') { el = ui.chipUp?.() ? -11.7 : -16.4; const m = ui.seen?.('minimap'); if (m && Math.abs(m.raw.az) - m.pw / U / 2 < this.pw / U / 2) el = Math.max(el, m.raw.el + m.ph / U / 2 + 0.3 + hh); }
     else if (fingers) el = this.slot === 'keyboard' ? NEAR.el : NEAR.el + 5 * NEAR.pitch / 2 + 1.6 + hh; else {
       if (base.above) { const q = ui.seen?.(base.above); if (q) el += q.ph / U + 0.4; }
       const wide = this.pw / U / 2 / Math.cos(el * DEG); if (base.row != null) az = ui.rowAt(this).az; else if (base.flank) az = base.flank * Math.min(ui.rowAt(null).half + FLANK_GAP + wide, (ui.tight() ? EDGE : 54) - wide); if (ui.mirror && base.side) az = -az;
       if (ui.tight() && (this.slot === 'left' || this.slot === 'tool')) { fit = ui.both() ? BOTH : 1; az = Math.sign(az) * (EDGE - this.pw / U / 2 * fit); }
-      if (base.above === 'legend' && ui.low) { const bar = ui.seen('top'); if (bar?.where && el + hh > bar.where.el - bar.ph / U / 2) az = Math.sign(az) * Math.max(Math.abs(az), bar.pw / U / 2 / Math.cos(bar.where.el * DEG) + 0.4 + wide); } // beside the end of the bar
-      if (base.above === 'zoom') { const bar = ui.seen(ui.low ? 'top' : 'toolbar'), s = ui.beside(Math.sign(az)); if (bar) el = Math.max(el, bar.where.el + bar.ph / U / 2 + 0.4 + hh); if (s) az = Math.sign(az) * (Math.abs(s.where.az) - s.pw / U / 2 * s.where.fit - 0.6 - wide); }
+      if (base.above === 'legend' && ui.low) { const bar = ui.seen('top'); if (bar?.raw && el + hh > bar.raw.el - bar.ph / U / 2) az = Math.sign(az) * Math.max(Math.abs(az), bar.pw / U / 2 / Math.cos(bar.raw.el * DEG) + 0.4 + wide); } // beside the end of the bar
+      if (base.above === 'zoom') { const bar = ui.seen(ui.low ? 'top' : 'toolbar'), s = ui.beside(Math.sign(az)); if (bar) el = Math.max(el, bar.raw.el + bar.ph / U / 2 + 0.4 + hh); if (s) az = Math.sign(az) * (Math.abs(s.raw.az) - s.pw / U / 2 * s.raw.fit - 0.6 - wide); }
       if (ui.typing && !ui.near() && ui.tight() && ['left', 'tool', 'dialog', 'center'].includes(this.slot)) el = Math.max(el, hh * fit - 15.1); // clear of the keys
     }
     if (!this.at0 && !moved && this.base.az === 0 && (this.slot === 'toast' && !ui.dialog?.() || this.name === 'chip')) az = ui.middle?.() || 0; // between the panels at the sides
     if (moved) return { az: moved.az, el: moved.el, dist: moved.dist, fit: 1, turn: 1 };
     if (ui.stage === 'screen') return { az: az * 0.86, el: el * 0.83, dist: d, fit: 0.82 * fit, turn: 0.3 }; if (ui.stage === 'eyes') return { az: az * 0.85, el: el * 0.88, dist: d, fit: 0.85 * fit, turn: 1 }; return { az, el, dist: d, fit, turn: 1 };
   }
+  /** What Settings make of that place: all panels larger, further away and higher together, so that none runs into another. raw is the place before it, by which the panels keep clear of each other. */
+  tuned(s) {
+    const { ui } = this, { up, size, dist } = ui.tune, moved = ui.moved.has(this.slot === 'tool' || this.slot === 'dialog' ? this.slot : this.name); if (ui.stage === 'screen' || this.def.steady || ui.near() && this.base.near || this.slot === 'toast' && ui.dialog?.()?.panel.def.steady) return s;
+    if (moved) return { ...s, fit: s.fit * size }; if (this.slot === 'menu') return { ...s, az: s.az * size, el: s.el * size, fit: s.fit * size }; // a menu stands where it was asked for
+    const k = this.slot === 'dialog' ? Math.min(size, Math.max(1, Math.min(MOST[0] / (this.pw / U), MOST[1] / (this.ph / U)))) : size; const el = s.el * size + up, wide = this.base.row != null || this.base.flank ? Math.cos(s.el * DEG) / Math.cos(el * DEG) : 1; /* the dock goes further around the lower it is */ return { ...s, az: s.az * size * wide, el, dist: s.dist * dist, fit: s.fit * k };
+  }
   stand() {
-    if (!this.pw) return; const s = this.spot(), a = s.az * DEG, e = s.el * DEG; this.where = s;
+    if (!this.pw) return; const s = this.where = this.tuned(this.raw = this.spot()), a = s.az * DEG, e = s.el * DEG;
     if (this.dist0 !== s.dist && !this.ui.moved.has(this.slot) && !this.ui.moved.has(this.name)) { this.R = s.dist; this.m = s.dist * DEG / U; this.w = this.pw * this.m; this.h = this.ph * this.m; this.shape = null; if (this.window) this.window.x = null; } this.dist0 = s.dist;
     const E = this.base.level ? e : 0, key = `${this.pw}|${this.ph}|${this.R}|${E}`; this.E = E; if (this.shape !== key) { this.shape = key; this.bend(this.mesh, 0, 0, this.pw, this.ph, 0); if (this.window?.used && this.window.now) { this.window.x = null; this.fitWindow(this.window); } }
     this.mesh.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).multiplyScalar(s.dist); this.rest.copy(this.mesh.position); this.yaw = -a * s.turn; this.mesh.rotation.set(e, this.yaw, 0, 'YXZ'); this.mesh.scale.setScalar(s.fit); this.mesh.updateMatrix(); this.inv.copy(this.mesh.matrix).invert();
   }
   // ----- painting -----
+  /** How much of its ground is left. The words on it stay as they are. What stands in front of the graph keeps most of it, or its rows could not be read. */
+  get ground() { return this.def.steady ? 1 : 1 - Math.min(this.ui.tune.see, this.base.over ? 0.15 : 1); }
   paint() {
     const { g, tex } = this.surface; this.stale = false; this.wait = 0.045;
-    if (!sameOps(this.painted, this.list.ops)) { g.clearRect(0, 0, this.pw, this.ph); drawOps(g, this.list.ops, this.ui.icons, -1e9, 1e9); tex.needsUpdate = true; this.painted = this.list.ops; this.uploads++; }
+    if (!sameOps(this.painted, this.list.ops)) { g.clearRect(0, 0, this.pw, this.ph); let { ops } = this.list;
+      if (this.ground < 1 && this.def.look !== 'none' && ops[0]?.[0] === 'r') { const card = [...ops[0]]; card[9] = null; g.globalAlpha = this.ground; drawOps(g, [card], this.ui.icons, -1e9, 1e9); g.globalAlpha = 1; const edge = [...ops[0]]; edge[8] = null; ops = [edge, ...ops.slice(1)]; }
+      drawOps(g, ops, this.ui.icons, -1e9, 1e9); tex.needsUpdate = true; this.painted = this.list.ops; this.uploads++; }
     const b = this.window; if (b?.used) { if (!sameOps(b.painted, b.list.ops)) this.paintBody(); this.slide(); b.mesh.visible = true; }
     if (!this.mesh.visible) { this.mesh.visible = true; this.age = 0; }
   }
   paintBody() {
-    const b = this.window, g = b.surface.g; b.top = Math.max(0, Math.round(Math.min(b.scroll - (b.H - b.h) / 2, b.height - b.H))); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = this.def.look === 'bar' ? BAR.bg : this.ui.C.card; g.fillRect(0, 0, b.w, b.H); g.translate(0, -b.top);
+    const b = this.window, g = b.surface.g; b.top = Math.max(0, Math.round(Math.min(b.scroll - (b.H - b.h) / 2, b.height - b.H))); g.setTransform(1, 0, 0, 1, 0, 0); if (this.ground < 1) g.clearRect(0, 0, b.w, b.H); /* the card behind it shows */ else { g.fillStyle = this.def.look === 'bar' ? BAR.bg : this.ui.C.card; g.fillRect(0, 0, b.w, b.H); } g.translate(0, -b.top);
     drawOps(g, b.list.ops, this.ui.icons, b.top, b.top + b.H); g.setTransform(1, 0, 0, 1, 0, 0); b.surface.tex.needsUpdate = true; b.painted = b.list.ops; this.uploads++;
   }
   slide() {
     const b = this.window, range = this.range; if (b.scroll < b.top || b.scroll + b.h > b.top + b.H + 0.5) { if (b.list.virtual) this.relayout(); this.paintBody(); this.stale = false; }
-    b.surface.tex.offset.y = 1 - (b.scroll - b.top + b.h) / b.H; b.thumb.visible = range > 0; b.fades[0].visible = b.scroll < range - 6; b.fades[1].visible = b.scroll > 6; const under = this.def.look === 'bar' ? BAR.bg : this.ui.C.card; b.fades.forEach(f => f.material.color.set(under)); if (!range) return;
+    b.surface.tex.offset.y = 1 - (b.scroll - b.top + b.h) / b.H; b.thumb.visible = range > 0; b.fades[0].visible = b.scroll < range - 6; b.fades[1].visible = b.scroll > 6; const under = this.def.look === 'bar' ? BAR.bg : this.ui.C.card; b.fades.forEach(f => { f.material.color.set(under); f.material.opacity = this.ground; }); if (!range) return;
     const len = Math.max(px(2), b.h * b.h / b.height), y = b.y + (b.h - len) * (b.scroll / range); this.at(b.x + b.w + px(0.55), y + len / 2, 0.003, b.thumb.position); b.thumb.rotation.y = -b.thumb.position.x / this.R; b.thumb.scale.set(px(0.32) * this.m, len * this.m, 1); b.thumb.material.color.set(this.ui.C.muted);
   }
   get range() { const b = this.window; return b?.used ? Math.max(0, b.height - b.h) : 0; }
@@ -213,7 +224,7 @@ class Panel {
  */
 export function createUi(opts) {
   const { rig, icons = {}, theme = 'dark', panels: files = [] } = opts, group = new THREE.Group(); group.name = 'ui'; rig.add(group);
-  const ui = { opts, icons, theme, C: THEMES[theme] || THEMES.dark, model: null, stage: 'head', low: false, mirror: false, still: false, kind: 'controller', moved: new Map(), typing: null, fingers: false, near: () => ui.fingers && !!ui.typing && ui.stage === 'head' };
+  const ui = { opts, icons, theme, C: THEMES[theme] || THEMES.dark, model: null, stage: 'head', low: false, mirror: false, still: false, kind: 'controller', moved: new Map(), typing: null, fingers: false, /** Of Settings: degrees higher, times larger, times further, and how much shows through. */ tune: { up: 0, size: 1, dist: 1, see: 0 }, near: () => ui.fingers && !!ui.typing && ui.stage === 'head' };
   const all = new Map(), list = [], dialogs = [], waits = new Map(), hovers = new Map(), drags = new Map(); let menus = [], note = null, waitId = 0;
 
   // ----- places that depend on other panels -----
@@ -221,15 +232,15 @@ export function createUi(opts) {
   ui.tight = () => ui.low || ui.stage !== 'screen';
   const atSide = p => p.slot === 'left' || p.slot === 'tool' || p.name === 'coach';
   ui.both = () => { const on = list.filter(p => atSide(p) && p.visible); return on.some(p => p.slot === 'left') && on.some(p => p.slot !== 'left'); };
-  ui.beside = way => list.find(p => atSide(p) && p.visible && p.pw && p.where && Math.sign(p.where.az) === way) || null;
+  ui.beside = way => list.find(p => atSide(p) && p.visible && p.pw && p.raw && Math.sign(p.raw.az) === way) || null;
   ui.seen = name => { const p = all.get(name); return p?.visible && p.pw ? p : null; }; ui.chipUp = () => !!ui.seen('chip');
   ui.middle = () => {
-    const f = free(); for (const p of list) if (p.def.grab && seen(p) && p.where && p.where.el - p.ph / U / 2 < -12) { const w = p.pw / U * p.where.fit / 2; if (p.where.az < -8) f.left = Math.max(f.left, p.where.az + w); if (p.where.az > 8) f.right = Math.min(f.right, p.where.az - w); } // a small card takes nothing of the view, but a notice goes beside it
+    const f = free('raw'); for (const p of list) if (p.def.grab && seen(p) && p.raw && p.raw.el - p.ph / U / 2 < -12) { const w = p.pw / U * p.raw.fit / 2; if (p.raw.az < -8) f.left = Math.max(f.left, p.raw.az + w); if (p.raw.az > 8) f.right = Math.min(f.right, p.raw.az - w); } // a small card takes nothing of the view, but a notice goes beside it
     const l = f.left > -40, r = f.right < 40; return l === r ? 0 : l ? Math.min(12, (f.left + 45) / 2) : Math.max(-12, (f.right - 45) / 2); };
   /** The dock row: where p stands in it, and half its width, both in degrees of azimuth. */
   ui.rowAt = p => { const row = list.filter(q => q.base.row != null && (q === p || q.visible) && q.pw).sort((a, b) => a.base.row - b.base.row), k = 1 / Math.cos(PLACE.strip.el * DEG), all_ = row.reduce((a, q) => a + q.pw / U, 0) + ROW_GAP * Math.max(0, row.length - 1); let x = -all_ / 2, az = 0; for (const q of row) { const w = q.pw / U; if (q === p) az = (x + w / 2) * k; x += w + ROW_GAP; } return { az, half: Math.max(all_ / 2, 27) * k }; };
   const moves = p => p.base.row != null || p.base.flank || p.slot === 'toast' || p.name === 'chip' || atSide(p) || p.slot === 'dialog' || p.slot === 'center';
-  function line() { for (const p of list) if (p.visible && p.pw && p.where && moves(p)) { const s = p.spot(), w = p.where; if (Math.abs(s.az - w.az) + Math.abs(s.el - w.el) + Math.abs(s.fit - w.fit) > 0.01) p.stand(); } }
+  function line() { for (const p of list) if (p.visible && p.pw && p.raw && moves(p)) { const s = p.spot(), w = p.raw; if (Math.abs(s.az - w.az) + Math.abs(s.el - w.el) + Math.abs(s.fit - w.fit) > 0.01) p.stand(); } }
   // ----- folded panels: small until a ray rests on them. Panels with the same fold name open together -----
   const folds = new Map(), under = new Map(); // fold name -> { open, since, until }, source -> panel
   const foldOf = name => { let f = folds.get(name); if (!f) folds.set(name, f = { open: false, since: 0, opened: 0, until: 0, met: new Map() }); return f; };
@@ -309,7 +320,7 @@ export function createUi(opts) {
   const menuEl = (el, h) => clamp(el, MENU_EL[0] + h / 2, Math.max(MENU_EL[0] + h / 2, MENU_EL[1] - h / 2));
   const WAIT = () => [{ id: 'wait', type: 'item', label: 'Counting…', disabled: true, reason: 'Still counting' }];
   function openMenu({ items, load = null, title = null, at = null, ray = null, filter = false, width = 0, kind = null, from = null, sub = null, loose = false }) { // sub: the row whose submenu opens with it. loose: a press elsewhere closes it and still counts. load: rows that come later, through setSub([], rows)
-    hideTip(); closeMenu(true); if (load) { items = WAIT(); width ||= 20; } const p = panelOf(0), e = { items, load, title, filter, kind, from, loose, path: [], sub: null, key: 'menu' + ++waitId, width: 0, panel: p }; e.width = width || room(e); menus = [e]; reset(p, {}); const h = tall(e), s = at ? sphere(at) : { az: 0, el: 0, dist: 1 }; const k = ui.stage === 'screen' ? [0.86, 0.83, 0.82] : ui.stage === 'eyes' ? [0.85, 0.88, 0.85] : [1, 1, 1];
+    hideTip(); closeMenu(true); if (load) { items = WAIT(); width ||= 20; } const p = panelOf(0), e = { items, load, title, filter, kind, from, loose, path: [], sub: null, key: 'menu' + ++waitId, width: 0, panel: p }; e.width = width || room(e); menus = [e]; reset(p, {}); const h = tall(e), s = at ? sphere(at) : { az: 0, el: 0, dist: 1 }; const k = ui.stage === 'screen' ? [0.86, 0.83, 0.82] : ui.stage === 'eyes' ? [0.85, 0.88, 0.85] : [1, 1, 1]; if (ui.stage !== 'screen') for (let i = 0; i < 3; i++) k[i] *= ui.tune.size;
     let a0 = s.az, a1 = s.az; if (ray) { toGroup(ray); const D = clamp(s.dist - 0.08, 0.6, 0.92), b = o1.dot(d1), q = b * b - o1.lengthSq() + D * D; if (q > 0) { o1.addScaledVector(d1, Math.sqrt(q) - b); const az = Math.atan2(o1.x, -o1.z) / DEG; if (Math.abs(az - s.az) < 25) { a0 = Math.min(a0, az); a1 = Math.max(a1, az); } } } // where the ray passes the menu: the hand is not at the eye, and no row may open under it
     const beside = sub && items.find(q => q.id === sub && q.sub && !q.disabled), left = beside ? (a1 / k[0] + 3 + e.width + 20 > 50 ? -1 : 1) : a1 / k[0] + 3 + e.width > 38 ? -1 : 1; p.at0 = { az: clamp((left > 0 ? a1 : a0) / k[0] + left * (3 + e.width / 2), -38 + e.width / 2, 38 - e.width / 2), el: menuEl(s.el / k[1] - h / 2 + 2, h) }; p.base.dist = p.R = clamp(s.dist - 0.08, 0.6, 0.92); p.m = p.R * DEG / U; p.dist0 = null; p.shape = null; sync(); if (load) opts.sub?.(load, []); if (beside) openSub(0, beside, left);
   }
@@ -493,13 +504,14 @@ export function createUi(opts) {
   }
   function repaint() { forgetWidths(); for (const p of list) { p.painted = null; if (p.window) p.window.painted = null; } sync(); }
   function setTheme(t) { ui.theme = THEMES[t] ? t : 'dark'; ui.C = THEMES[ui.theme]; tip.text = ''; repaint(); }
-  /** arrange({ stage: 'head' | 'screen' | 'eyes', low, mirror, hands, still }): only what changes has to be given. */
-  function arrange(o) { const was = [ui.stage, ui.low, ui.mirror, ui.fingers].join(); if (o.stage) ui.stage = o.stage; if (o.low !== undefined) ui.low = !!o.low; if (o.mirror !== undefined) ui.mirror = !!o.mirror; if (o.hands !== undefined) ui.fingers = !!o.hands; if (o.still !== undefined) ui.still = !!o.still; if (was === [ui.stage, ui.low, ui.mirror, ui.fingers].join()) return; for (const p of list) if (p.pw) { p.dist0 = null; p.stand(); } sync(); }
+  /** arrange({ stage: 'head' | 'screen' | 'eyes', low, mirror, hands, still, tune }): only what changes has to be given. */
+  const setup = () => [ui.stage, ui.low, ui.mirror, ui.fingers, ui.tune.up, ui.tune.size, ui.tune.dist].join();
+  function arrange(o) { const was = setup(), { see } = ui.tune; if (o.tune) ui.tune = { ...ui.tune, ...o.tune }; if (ui.tune.see !== see) repaint(); if (o.stage) ui.stage = o.stage; if (o.low !== undefined) ui.low = !!o.low; if (o.mirror !== undefined) ui.mirror = !!o.mirror; if (o.hands !== undefined) ui.fingers = !!o.hands; if (o.still !== undefined) ui.still = !!o.still; if (was === setup()) return; for (const p of list) if (p.pw) { p.dist0 = null; p.stand(); } sync(); }
 
   // ----- for main and for tests -----
   const seen = p => p?.visible && p.pw;
   /** The free window between the panels in degrees, for Fit and Locate: { left, right, bottom, top }. */
-  function free() { const f = { left: -45, right: 45, bottom: ui.stage === 'screen' ? -40 : -34, top: ui.stage === 'screen' && ui.low ? 21.5 : 31 }; for (const p of list) { if (!seen(p) || !p.where || (typeof p.def.passing === 'function' ? p.def.passing(ui.model) : p.def.passing) || p.base.flank || ['menu', 'dialog', 'toast', 'center'].includes(p.slot)) continue; const s = p.where, w = p.pw / U * s.fit / 2, h = p.ph / U * s.fit / 2; if (p.pw / U < 30 && (h > 9 || p.def.aside)) { if (s.az < -8) f.left = Math.max(f.left, s.az + w); if (s.az > 8) f.right = Math.min(f.right, s.az - w); } else if (Math.abs(s.az) < 26) { if (s.el > 8) f.top = Math.min(f.top, s.el - h); if (s.el < -12) f.bottom = Math.max(f.bottom, s.el + h); } } return f; }
+  function free(which = 'where') { const f = { left: -45, right: 45, bottom: ui.stage === 'screen' ? -40 : -34, top: ui.stage === 'screen' && ui.low ? 21.5 : 31 }; for (const p of list) { if (!seen(p) || !p[which] || (typeof p.def.passing === 'function' ? p.def.passing(ui.model) : p.def.passing) || p.base.flank || ['menu', 'dialog', 'toast', 'center'].includes(p.slot)) continue; const s = p[which], q = p.raw, w = p.pw / U * s.fit / 2, h = p.ph / U * s.fit / 2; if (p.pw / U < 30 && (p.ph / U * q.fit / 2 > 9 || p.def.aside)) { if (q.az < -8) f.left = Math.max(f.left, s.az + w); if (q.az > 8) f.right = Math.min(f.right, s.az - w); } else if (Math.abs(q.az) < 26) { if (q.el > 8) f.top = Math.min(f.top, s.el - h); if (q.el < -12) f.bottom = Math.max(f.bottom, s.el + h); } } return f; }
   function buttonWorld(name, id) { const p = all.get(name), z = seen(p) && p.zone(id); group.updateWorldMatrix(true, false); return z ? place(p, z) : null; }
   function reveal(name, id) { const p = all.get(name); if (p?.def.fold) unfold(p.def.fold, 6000); const z = seen(p) && p.window?.used && p.window.list.zones.find(q => q.id === id); if (!z) return false; p.scrollBy(z.y + z.h / 2 - p.window.h / 2 - p.window.scroll); return true; }
   /** A corner or edge point of an open panel in the space of the rig; x and y run from -1 to 1. */
@@ -509,7 +521,7 @@ export function createUi(opts) {
 
   return {
     unfold, folded: name => { const f = all.get(name)?.def.fold; return !!f && !ui.unfolded(f); }, group, register, refresh, update, setTheme, arrange, open, close, toggle, isOpen: name => !!all.get(name)?.open || dialogs.some(d => d.name === name), ask, answer, dialog: () => dialog()?.name || null, leave, openMenu, setMenu, setSub, closeMenu, menuLoose: () => !!menus[0]?.loose, menuOpen: () => menus.length ? { kind: menus[0].kind, path: menus[menus.length - 1].path } : null,
-    toast, tip: () => (tip.mesh?.visible ? tip.text : null), hit, target, poke, handle, closeOne, key, fromKeyboard, focus: (name, id) => focus(all.get(name), id), blur, typing: () => ui.typing && { field: `${ui.typing.panel.name}/${ui.typing.id}` }, field: (name, id) => all.get(name)?.fields.get(id)?.value ?? null, setField: (name, id, v) => setField(all.get(name), id, v), panelsBack, free, edge, buttonWorld, reveal,
+    toast, tip: () => (tip.mesh?.visible ? tip.text : null), hit, target, poke, handle, closeOne, key, fromKeyboard, focus: (name, id) => focus(all.get(name), id), blur, typing: () => ui.typing && { field: `${ui.typing.panel.name}/${ui.typing.id}` }, field: (name, id) => all.get(name)?.fields.get(id)?.value ?? null, setField: (name, id, v) => setField(all.get(name), id, v), panelsBack, free: () => free(), edge, buttonWorld, reveal,
     get panels() { return list; }, panel: name => all.get(name) || null, get moved() { return ui.moved; }, stats: () => ({ panels: list.filter(p => p.mesh.visible).length, uploads: list.reduce((a, p) => a + p.uploads, 0), draws: list.reduce((a, p) => a + (p.mesh.visible ? 1 + (p.window?.mesh?.visible ? 1 : 0) + (p.window?.thumb?.visible ? 1 : 0) : 0), 0) + glows.filter(g => g.visible).length + (tip.mesh?.visible ? 1 : 0), pixels: list.reduce((a, p) => a + (p.surface ? p.pw * p.ph : 0) + (p.window?.surface ? p.window.w * p.window.H : 0), 0) }),
   };
 }

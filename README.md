@@ -122,6 +122,8 @@ What the 3D and VR page does differently from the 2D page:
 - **Show** chooses the whole schema, one module, or only what your data holds. **By module** gives every intel module a field of its own. See [Schemas](#schemas).
 - **The left controller**, in the data model: the trigger selects and drags like the right one, the grip pushes, pulls and turns the wall, the stick turns it, a press on the stick straightens it, X is undo, and Y is redo, or finds a category when you hold it. **Controls** in the lower bar shows this for both hands.
 - **Two sources.** **Data from** on the start screen, and the button with the name of the source in the bar, choose where the data comes from, for example **Cartography** or **Wiz**. This works on the graph and in the data model, and each source keeps its graph, its undo steps and your place in it. The first time, Wiz opens with its internet-exposed machines and what they link to. `tools/quest.py` uses the Wiz connection saved on this machine and reads the setting when it starts. Without one, **Wiz** shows placeholder data (`tools/wiz_sample.py`): the names are invented and the model is a simplified picture, not the schema of a tenant. `--no-wiz` leaves Wiz out.
+- **The quick wheel** has eight shortcuts. Hold the trigger or a pinch still on empty space for about half a second, move towards a slice, and let go. The same direction is always the same slice. Let go in the middle to cancel.
+- **Settings** is one board for hands, comfort, panels, look and sound, and it chooses the eight slices. Open it from the menu, the command palette, or the wheel. Every change shows at once, and **Put everything back** undoes them all.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
@@ -328,6 +330,7 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |
 | `static/vr/view.js`, `sim.js`, `space.js`, `tools.js`, `fan.js`, `style.js` | drawing, layouts and physics, fitting the graph between the panels, lasso and strands, colors and icons |
 | `static/vr/schema.js`, `_map.js`, `signs.js`, `panels/datamodel.js` | the data model room: the wall, its districts and their names, its panels |
+| `static/vr/wheel.js`, `shortcuts.js`, `panels/settings.js` | the quick wheel, the shortcuts it can hold, and the settings board |
 | `static/vr/ui.js`, `menus.js`, `panels.js`, `panels/`, `text.js` | the curved panels, the menus, one file for each panel, text and keyboard |
 | `static/vr/help.js`, `feedback.js` | labels, the eight steps, the Help panel; sound and haptics |
 | `static/vr.html`, `vr.js`, `vr-layout.js`, `vr-panel.js` | the first version of the VR page |

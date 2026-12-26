@@ -5,7 +5,7 @@
 export const TUNE = {
   nodeConeDeg: { controller: 1.5, hand: 2.5, mouse: 0.6 }, linkConeDeg: { controller: 0.9, hand: 1.5, mouse: 0.45 }, badgeConeDeg: 1.25,
   hoverMs: 80, dwellMs: 400, doubleMs: 650, latchMs: { controller: 0, hand: 100, mouse: 0 },
-  dragNodeDeg: { controller: 2, hand: 4, mouse: 0.5 }, dragEmptyDeg: { controller: 4, hand: 6, mouse: 0.5 }, dragLoopDeg: { controller: 1.2, hand: 2.5, mouse: 0.5 }, dragPanelDeg: { controller: 3, hand: 6, mouse: 0.5 },
+  dragNodeDeg: { controller: 2, hand: 4, mouse: 0.5 }, dragEmptyDeg: { controller: 4, hand: 6, mouse: 0.5 }, dragLoopDeg: { controller: 1.2, hand: 2.5, mouse: 0.5 }, dragPanelDeg: { controller: 3, hand: 6, mouse: 0.5 }, dragSlideDeg: { controller: 1, hand: 2.5, mouse: 0.5 }, // a handle goes along at once: a tap there sets it too, so nothing can go wrong
   pinchSettleMs: 100, dragM: { controller: 0.02, hand: 0.03, mouse: Infinity }, rowPullM: 0.06,
   peekOn: 0.10, peekOff: 0.05, peekLockDeg: 1,
   faceTapMs: 500, historyMs: 400, commandsMs: 500, historyStepM: 0.04, historySlackM: 0.005,
@@ -312,7 +312,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     if (p.spent) return;
     const r = acts(s, 'drag', context(s, p.hit, p.mods));
     if (r) {
-      const deg = p.hit.on === 'panel' ? T.dragPanelDeg : r.act === 'stroke' ? T.dragLoopDeg : p.hit.on === 'empty' || p.hit.on === 'link' ? T.dragEmptyDeg : T.dragNodeDeg, limit = T.dragM[k];
+      const deg = r.act === 'slide' ? T.dragSlideDeg : p.hit.on === 'panel' ? T.dragPanelDeg : r.act === 'stroke' ? T.dragLoopDeg : p.hit.on === 'empty' || p.hit.on === 'link' ? T.dragEmptyDeg : T.dragNodeDeg, limit = T.dragM[k];
       if (r.act === 'row') { // toward the wearer pulls the row out, along the panel scrolls
         const to = sub(head.p, p.at0), pull = dot(move, to) / (len(to) || 1), along = Math.sqrt(Math.max(0, dist * dist - pull * pull));
         if (pull >= T.rowPullM) return startDrag(s, r); if (turn > deg[k] || along > limit) return startDrag(s, { act: 'scroll' });
