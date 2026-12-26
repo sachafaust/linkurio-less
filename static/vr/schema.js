@@ -1,5 +1,5 @@
 // The data model as a place: every category is a node, every kind of relationship between two categories a link.
-// The whole model stands on a wall around the wearer, one district for each family; a part of it stands in front, like a graph.
+// The whole model stands on a wall around the wearer, one district for each family. A web, a star and a tree of it, or of a part, are bent round the wearer too.
 // Pure: no three, no network. main.js keeps this document in a history of its own, so the graph on the canvas is not touched.
 import { emptyDoc } from './doc.js';
 import { layoutMap } from './_map.js';
@@ -69,6 +69,40 @@ export function districts(list, { wide = WALL.wide, low = WALL.low, high = WALL.
   const row = []; columns.forEach((c, i) => (i % 2 ? row.push(c) : row.unshift(c))); // out from the middle, by turns
   const widths = row.map(c => c.reduce((a, d) => a + d.n, 0) * per / tall); let x = -wide / 2;
   row.forEach((c, i) => { let y = high; for (const d of c) { const h = d.n * per / widths[i]; y -= h; out.set(d.id, { x, y, w: widths[i], h }); } x += widths[i]; }); return out;
+}
+
+/** Moves places apart that are nearer than sx, sy, in degrees. hold(i): stays. row: only places of one row push each other, and only sideways. box: [x0, y0, x1, y1] or null. */
+function spread(x, y, sx, sy, { hold = null, row = null, box = null, rounds = 90 } = {}) {
+  const n = x.length; for (let round = 0; round < rounds; round++) {
+    const cells = new Map(), key = (a, b) => a * 4096 + b; for (let i = 0; i < n; i++) { const k = key(Math.floor(x[i] / sx), row ? row[i] : Math.floor(y[i] / sy)); const c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); } let most = 0;
+    for (let i = 0; i < n; i++) { const cx = Math.floor(x[i] / sx), cy = row ? row[i] : Math.floor(y[i] / sy); for (let a = cx - 1; a <= cx + 1; a++) for (let b = row ? cy : cy - 1; b <= (row ? cy : cy + 1); b++) for (const j of cells.get(key(a, b)) || []) {
+      if (j <= i || hold?.(i) && hold(j)) continue; let dx = (x[j] - x[i]) / sx, dy = row ? 0 : (y[j] - y[i]) / sy; const d = Math.hypot(dx, dy); if (d >= 1) continue; if (d < 1e-3) { dx = Math.cos(i * 2.4 + j) || 1; dy = row ? 0 : Math.sin(i * 2.4 + j); }
+      const f = (1 - d) / Math.max(d, 1e-3) * 0.45, fi = hold?.(i) ? 0 : hold?.(j) ? 1 : 0.5, fj = 1 - fi; x[i] -= dx * f * sx * fi; x[j] += dx * f * sx * fj; y[i] -= dy * f * sy * fi; y[j] += dy * f * sy * fj; most = Math.max(most, 1 - d);
+    } }
+    if (box) for (let i = 0; i < n; i++) { x[i] = Math.max(box[0], Math.min(box[2], x[i])); y[i] = Math.max(box[1], Math.min(box[3], y[i])); } if (most < 0.03) break;
+  }
+}
+const DEEP = 0.22; // how much further than the wall the back of a web stands
+/**
+ * A picture that sim.js laid out in front of the wearer, bent round them, so that it can be turned, pushed away and pulled closer like
+ * the wall. at: x, y, z of each node. name: 'force' | 'radial' | 'hierarchical'. Gives { at, wide }: places on or behind the wall, and how wide it is in degrees.
+ */
+export function roundOf(at, name) {
+  const n = at.length / 3, out = new Float32Array(at.length); if (!n) return { at: out, wide: WALL.wide }; const size = wallFor(n), room = n * NEAR[0] * NEAR[1] * 1.4, most = size.high - size.low, tall = Math.min(most, Math.max(26, Math.sqrt(room / 2))), wide = Math.min(size.wide, Math.max(44, room / tall)), mid = tall < most ? 5 : (size.high + size.low) / 2;
+  const x = new Float32Array(n), y = new Float32Array(n), of = k => Float32Array.from({ length: n }, (_, i) => at[i * 3 + k]), X = of(0), Y = of(1), Z = of(2), even = a => { const lo = Math.min(...a), span = Math.max(...a) - lo, rank = new Float32Array(n); [...a.keys()].sort((i, j) => a[i] - a[j] || i - j).forEach((i, k) => { rank[i] = n > 1 ? k / (n - 1) : 0.5; }); return i => (span < 1e-6 ? 0.5 : ((a[i] - lo) / span + rank[i]) / 2) - 0.5; }; // half by its place, half by its turn: no crowd in the middle and no empty edge
+  let row = null; if (name === 'radial') { // rings stay rings round the one in the middle, each as far from the next
+    const r = Float32Array.from(X, (v, i) => Math.hypot(v, Y[i])), rings = [...new Set([...r].map(v => Math.round(v * 50)))].sort((a, b) => a - b), step = 0.5 / Math.max(1, rings.length - 1); for (let i = 0; i < n; i++) { const k = rings.indexOf(Math.round(r[i] * 50)) * step, a = Math.atan2(Y[i], X[i]); x[i] = Math.cos(a) * k * wide; y[i] = Math.sin(a) * k * tall; }
+  } else if (name === 'hierarchical') {
+    const rows = [...new Set([...Y].map(v => Math.round(v * 100)))].sort((a, b) => a - b), k = even(X); row = Int32Array.from(Y, v => rows.indexOf(Math.round(v * 100))); for (let i = 0; i < n; i++) { x[i] = k(i) * wide; y[i] = rows.length > 1 ? (row[i] / (rows.length - 1) - 0.5) * tall : 0; }
+  } else { const a = even(X), b = even(Y); for (let i = 0; i < n; i++) { x[i] = a(i) * wide; y[i] = b(i) * tall; } }
+  const k = Math.min(1.5, Math.sqrt(wide * tall / n / (NEAR[0] * NEAR[1]))) * 0.95; spread(x, y, NEAR[0] * k, NEAR[1] * k, { row, box: [-wide / 2, -tall / 2, wide / 2, tall / 2] });
+  const front = Math.max(...Z), deep = front - Math.min(...Z); for (let i = 0; i < n; i++) out.set(onWall(x[i], y[i] + mid, WALL.radius * (1 + (name === 'force' && deep > 1e-3 ? DEEP * (front - Z[i]) / deep : 0))), i * 3); return { at: out, wide };
+}
+/** Places beside what they link to, for categories that come into a picture that is already there. pos: Map id -> place, near: Map id -> Set. Nothing that is there moves. */
+export function besideOf(pos, fresh, near) {
+  const ids = [...pos.keys()].filter(id => !fresh.includes(id)), all = [...ids, ...fresh], x = new Float32Array(all.length), y = new Float32Array(all.length), index = new Map(all.map((id, i) => [id, i])), turns = new Map(); ids.forEach((id, i) => { const p = pos.get(id), r = Math.hypot(...p) || 1; x[i] = Math.atan2(p[0], -p[2]) / DEG; y[i] = Math.asin(Math.max(-1, Math.min(1, p[1] / r))) / DEG; });
+  fresh.forEach((id, k) => { const i = ids.length + k, j = [...near.get(id) || []].map(q => index.get(q)).find(q => q < i) ?? -1, t = (turns.get(j) || 0) + 1, a = t * 2.4, r = 4 + 2.6 * Math.sqrt(t); turns.set(j, t); x[i] = (j < 0 ? 0 : x[j]) + Math.cos(a) * r * 1.5; y[i] = (j < 0 ? 5 : y[j]) + Math.sin(a) * r; });
+  spread(x, y, NEAR[0], NEAR[1], { hold: i => i < ids.length, rounds: 160 }); return new Map(fresh.map((id, k) => { const i = ids.length + k; return [id, onWall(x[i], Math.max(-35, Math.min(55, y[i])))]; }));
 }
 
 const WORD = /^(?:GitHub|GitLab|OpenAI|[A-Z]+(?=[A-Z][a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+)/;
