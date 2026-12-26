@@ -161,6 +161,7 @@ function job(G) { // what sim.js needs to know
 }
 function rebuild() {
   if (!style) return; const doc = history.doc; style.setRanges(doc.nodes.values()); const was = S.G, now = shapeOf(doc), G = D.derive(doc, { look: style, hideGrey: prefs.hideFiltered }), same = was.nodes.length === G.nodes.length && was.pairs.length === G.pairs.length && was.nodes.every((n, i) => n.id === G.nodes[i].id);
+  const like = (a, b) => a.length === b.length && a.every((x, i) => !x === !b[i]), kept = same && was.curves.length === G.curves.length && was.curves.every((c, k) => c.key === G.curves[k].key) && ['hidden', 'curveHidden', 'grey', 'curveGrey'].every(k => like(was[k] || [], G[k] || [])); // the same picture for a power, which counts links and what is hidden too
   if (!same) { targets.clear(); if (gestures.size) handleAll(input.cancel('replaced')); else input.push({ type: 'reset', t: performance.now() }); again = null; }
   const n = G.nodes.length, old = S.pos, pos = new Float32Array(n * 3), rest = G.pos;
   for (let i = 0; i < n; i++) { let j = was.index.get(G.nodes[i].id); if (j === undefined) { const g = was.groupOf.get(G.nodes[i].id); j = g === undefined ? undefined : was.index.get(g); } if (j === undefined) for (const a of G.adj[i]) if ((j = was.index.get(G.nodes[a.to].id)) !== undefined) break; pos.set(j === undefined || j * 3 + 2 >= old.length ? rest.subarray(i * 3, i * 3 + 3) : old.subarray(j * 3, j * 3 + 3), i * 3); }
@@ -168,7 +169,7 @@ function rebuild() {
   if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: room === plan ? d => ({ ...style.node(d), size: sizeOf(d), ...(d.absent ? { color: ABSENT } : null) }) : d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always, plain: room === plan && data.datamodel?.known?.directed === false }); }
   S.sel = Sel.prune(G, S.sel); if (S.path && (!G.index.has(S.path.from) || S.path.route?.some(id => !G.index.has(id)))) endPath();
   if (gestures.size && same) { simOld = true; for (let i = 0; i < n; i++) if (sim.pinned[i] !== G.pinned[i]) sim.pin(i, G.pinned[i]); } else { loadSim(); if (prefs.reduceMotion) S.pos.set(goalPos()); } S.moving = far(S.pos, goalPos());
-  view.setPositions(S.pos); standIn(); masksOld = true; paintState(); space.measure(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); if (!same) powers.changed(G); touchUi();
+  view.setPositions(S.pos); standIn(); space.measure(); if (!kept) powers.changed(G, same); /* before it paints: its masks are for the graph that was */ masksOld = true; paintState(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); touchUi();
 }
 /** On the wall of the data model the wearer stands in the middle. Any other picture stands in front of them. */
 function standIn() {
@@ -357,7 +358,7 @@ async function run(c, ctx = {}) {
 VR.ran = [];
 function learn(x) { if (room === own && coach.active && coach.saw(x)) { cue('arrive'); touchUi(); } }
 function saveView({ title, asNew = false }) { const r = store.save({ doc: history.doc, camera: space.camera(), source: S.source }, { title, asNew }); say(r.ok ? { text: `Saved as ${store.view.title}`, cue: 'arrive' } : { text: r.message, error: true, ms: 5000 }); return r.ok; }
-function setTheme(t) { theme = t; if (signs.group.visible) signs.show(data.datamodel?.districts, t === 'dark'); try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); }
+function setTheme(t) { theme = t; if (signs.group.visible) signs.show(data.datamodel?.districts, t === 'dark'); try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); if (powers.on?.again) powers.start(powers.name, powers.on.again()); }
 function setPref(key, value) { const r = store.setPref(key, value); if (!r.ok) say({ text: r.message, error: true }); usePrefs(key); }
 function usePrefs(key) { prefs = store.prefs(); input.setMain(prefs.mainHand); input.setSingle(prefs.single); feedback.set({ sound: prefs.sound, haptics: prefs.haptics }); place(); if (key === 'hideFiltered') rebuild(); touchUi(); }
 function place() { const bare = hands.bare && !flat(); data.kind = flat() ? 'mouse' : bare ? 'hand' : 'controller'; ui.arrange({ stage, low: flat() ? false : prefs.low ?? true, mirror: prefs.mirror, hands: bare, still: prefs.reduceMotion }); }
@@ -626,7 +627,7 @@ function readInput(now, dt) {
 const quality = { n: 0, miss: 0, skip: 120 };
 function watchFrames(dt) { // missed frames, not the median: a frame time only ever lands on a multiple of the interval
   const session = renderer.xr.getSession(), rate = session?.frameRate || 72; stats.rate = session?.frameRate || null; stats.interval = 1000 / rate; if (quality.skip > 0 || S.busy || session?.visibilityState !== 'visible') { quality.skip--; quality.n = quality.miss = 0; return; }
-  const late = dt * 1000 > stats.interval * 1.5; stats.frames++; quality.n++; if (late) { stats.missed++; quality.miss++; } if (quality.n >= rate * 3) { if (quality.miss / quality.n > 0.05 && stats.step < 3) { stats.step++; if (stats.step < 3) renderer.xr.setFoveation(stats.step / 2); else view.labelBudget(space.inside ? Math.min(20, captions()) : 12); } quality.n = quality.miss = 0; }
+  const late = dt * 1000 > stats.interval * 1.5; stats.frames++; quality.n++; if (late) { stats.missed++; quality.miss++; } if (quality.n >= rate * 3) { if (quality.miss / quality.n > 0.05 && stats.step < 3) { stats.step++; if (stats.step < 3) renderer.xr.setFoveation(stats.step / 2); else view.labelBudget(powers.on?.captions ?? (space.inside ? Math.min(20, captions()) : 12)); } quality.n = quality.miss = 0; }
 }
 const inTheWay = s => { if (!window.__emulate) return false; v1.setFromMatrixPosition(s.body.matrixWorld); const d = v1.distanceTo(head.pos); if (d < 0.25) return true; v1.sub(head.pos).normalize(); return !!ui.hit({ o: head.pos.toArray(), d: v1.toArray() }, rays[3]); }; // the emulated controller goes wherever its ray needs it, so it may not cover what is read
 const heldHit = { on: 'node', control: null, dist: 0, point: [0, 0, 0] };
@@ -667,7 +668,7 @@ async function enterVR() {
   try { // requestSession comes before any other await: the press that allows it expires
     const asked = navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking', 'layers'] }); feedback.resume().catch(() => {}); session = await asked;
     session.addEventListener('end', onEnd); session.addEventListener('visibilitychange', () => { input.push({ type: 'visibility', state: session.visibilityState, t: performance.now() }); quality.skip = 60; if (session.visibilityState !== 'visible') store.flush(); });
-    handleAll(input.cancel('replaced')); mouse.reset(); needPlace = true; screen = onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; firstSession = !prefs.askedHand; await renderer.xr.setSession(session); renderer.xr.getReferenceSpace()?.addEventListener?.('reset', () => { needPlace = true; });
+    powers.stop('exit'); /* one that began on the page stands where the page looks */ handleAll(input.cancel('replaced')); mouse.reset(); needPlace = true; screen = onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; firstSession = !prefs.askedHand; await renderer.xr.setSession(session); renderer.xr.getReferenceSpace()?.addEventListener?.('reset', () => { needPlace = true; });
     const rates = session.supportedFrameRates; if (rates && [...rates].includes(72)) session.updateTargetFrameRate(72).catch(() => {}); VR.presenting = true; VR.error = null; quality.skip = 144; seenRoom = ''; refreshUi(); place(); space.fit(false); if (S.G.nodes.length) { growing = performance.now() + 1500; appear(); }
     lessonDue = firstSession && !prefs.coached && !coach.active; beginLesson(); touchUi(); return true;
   } catch (e) { session?.end().catch(() => {}); VR.error = e.message; say({ text: `VR did not start: ${e.message}`, error: true }); return false; } finally { starting = false; } // or the headset would refuse the next try

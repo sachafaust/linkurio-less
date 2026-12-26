@@ -52,14 +52,14 @@ export default {
     const lines = effect(THREE, kit.scene, rg, new THREE.ShaderMaterial({ uniforms: { uNear: near, uBack: { value: 0.06 }, uC: { value: C } }, vertexShader: RING_VS, fragmentShader: RING_FS, side: THREE.DoubleSide, ...glow(THREE) }), 3); ball.visible = halo.visible = lines.visible = false;
 
     const indexOf = id => G.index.get(id) ?? G.index.get(G.groupOf.get(id)) ?? -1, members = k => { const out = []; G.nodes.forEach((d, i) => { if (!G.hidden[i] && d.kind !== 'hub' && d.category === k) out.push(i); }); return out; };
-    const count = () => list.find(k => k[0] === kind)?.[1] || 0, called = () => { const out = []; for (let i = 0; i < on.length; i++) if (on[i]) out.push(i); return out; };
+    const named = (n, k = 60) => (kind ? `${n.toLocaleString('en-US')} ${short(kind, k)}` : `${plural(n, 'node')} without a category`), count = () => list.find(k => k[0] === kind)?.[1] || 0, called = () => { const out = []; for (let i = 0; i < on.length; i++) if (on[i]) out.push(i); return out; };
     function load() {
       if (G === S.G) return; const n = S.G.nodes.length, fresh = !G || G.nodes.length !== n; G = S.G; list = kinds(G); links = nearOf(G).map(l => l.length); if (fresh) { P = new Float32Array(n * 3); U = new Float32Array(n); D = new Float32Array(n); on = new Uint8Array(n); slot = Array(n).fill(null); }
-      for (let i = 0; i < n; i++) if (on[i] && G.hidden[i]) on[i] = 0; if (!list.some(k => k[0] === kind)) kind = list[0]?.[0] || null;
+      for (let i = 0; i < n; i++) if (on[i] && G.hidden[i]) on[i] = 0; if (!list.some(k => k[0] === kind)) kind = list[0]?.[0] ?? null;
     }
     /** All of this kind come to that hand. The others that are out go home. */
     function call(k, src, by, i) {
-      load(); if (!k || !list.some(x => x[0] === k)) return false; const same = held && kind === k && called().length; kind = k; held = { src, by, at: clock }; if (same) { kit.touch(); return true; }
+      load(); if (k == null || !list.some(x => x[0] === k)) return false; const same = held && kind === k && called().length; kind = k; held = { src, by, at: clock }; if (same) { kit.touch(); return true; }
       if (!open) { const s = kit.source(src); C.copy(spot(s) || hold); size = 0; } on.fill(0); const ids = members(k), most = Math.max(0.01, ...ids.map(x => view.radius(x))) * kit.pose.scale, where = orbits(ids.length, most);
       ids.sort((a, b) => links[b] - links[a] || (G.nodes[b].degree || 0) - (G.nodes[a].degree || 0)); ids.forEach((x, j) => { on[x] = 1; slot[x] = where[j]; }); wide = Math.max(...where.map(o => Math.hypot(o.r, o.h))) + most; arrived = 0;
       ids.map(x => [kit.worldOf(x, v).distanceTo(C), x]).sort((a, b) => a[0] - b[0]).forEach(([, x], j) => { D[x] = clock + (still() || ids.length < 2 ? 0 : j / (ids.length - 1) * SPREAD); });
@@ -72,8 +72,8 @@ export default {
       if (!held) return; const ids = called(), out = new Set(ids), scale = kit.pose.scale, r = Math.max(...ids.map(i => view.radius(i))) * scale; let low = Infinity, left = Infinity, right = -Infinity; const mid = graph.getWorldPosition(V()), ahead = V().copy(mid).sub(head.pos).setY(0).normalize(), across = V().set(-ahead.z, 0, ahead.x);
       G.nodes.forEach((_, i) => { if (out.has(i) || G.hidden[i]) return; v.fromArray(S.rest, i * 3); graph.localToWorld(v); low = Math.min(low, v.y - view.radius(i) * scale); const x = v.sub(mid).dot(across); left = Math.min(left, x); right = Math.max(right, x); }); if (low === Infinity) { low = mid.y; left = right = 0; }
       ids.sort((a, b) => links[b] - links[a]); const at = block(ids.length, r * 2.7, r * 3.0), high = Math.max(...at.map(p => p[1])) + r, half = Math.max(...at.map(p => p[0])), x = THREE.MathUtils.clamp(v.copy(C).sub(mid).dot(across), Math.min(0, left + half), Math.max(0, right - half)), up = V().set(0, 0.88, 0).addScaledVector(ahead, 0.47), c = mid.clone().addScaledVector(across, x).setY(low - high * 0.88 - r * 1.2), pos = new Map();
-      ids.forEach((i, k) => pos.set(G.nodes[i].id, kit.local(v.copy(c).addScaledVector(across, at[k][0]).addScaledVector(up, at[k][1]), w).toArray())); const n = count(), name = kind;
-      release(true); landing = clock + (still() ? 0 : FLY + 0.25); void kit.app.ops.move(new Set(pos.keys()), pos, {}); kit.space.settle(ids, { refit: false }); kit.say({ text: `${n.toLocaleString('en-US')} ${name} together below the graph`, ms: 6000, action: { label: 'Undo', run: { cmd: 'undo' } } });
+      ids.forEach((i, k) => pos.set(G.nodes[i].id, kit.local(v.copy(c).addScaledVector(across, at[k][0]).addScaledVector(up, at[k][1]), w).toArray())); const name = named(count());
+      release(true); landing = clock + (still() ? 0 : FLY + 0.25); void kit.app.ops.move(new Set(pos.keys()), pos, {}); kit.space.settle(ids, { refit: false }); kit.say({ text: `${name} together below the graph`, ms: 6000, action: { label: 'Undo', run: { cmd: 'undo' } } });
     }
     function next() { load(); if (!list.length) return; const k = list[(list.findIndex(x => x[0] === kind) + 1) % list.length][0]; if (held) { const { src, by } = held; call(k, src, by); held.by = by; } else { kind = k; kit.repaint(); kit.touch(); kit.cue('notch', {}); } }
 
@@ -93,7 +93,7 @@ export default {
     function watch(s) {
       let m = hands.get(s.id); if (!m) hands.set(s.id, m = { fist: false, since: clock, open: clock, node: null, nodeAt: -9, fell: -9, side: null }); if (!s.tracked) { m.since = m.open = clock; m.side = null; return m; } const bare = s.kind === 'hand', shape = kit.shape(s), fist = bare ? bareFist(kit, s) : shape === 'fist';
       if (kit.speed(s.id).y < -THROW) m.fell = clock; if (!fist) { m.since = clock; if (['node', 'badge'].includes(s.hit?.on)) { m.node = s.hit.id; m.nodeAt = clock; } } if (shape !== 'open') m.open = clock;
-      if (!m.fist && fist && clock - m.since >= (bare ? FIST : 0)) { m.fist = true; if (s.hit?.on === 'panel' && !bare && held?.src !== s.id) return m; const i = clock - m.nodeAt < 0.7 ? indexOf(m.node) : -1, d = i >= 0 && !on[i] && G.nodes[i].kind !== 'hub' ? G.nodes[i].category : null; call(d || kind, s.id, 'fist'); } // a closing hand drags its ray away, so what it pointed at a moment ago counts
+      if (!m.fist && fist && clock - m.since >= (bare ? FIST : 0)) { m.fist = true; if (s.hit?.on === 'panel' && !bare && held?.src !== s.id) return m; const i = clock - m.nodeAt < 0.7 ? indexOf(m.node) : -1, d = i >= 0 && !on[i] && G.nodes[i].kind !== 'hub' ? G.nodes[i].category : null; call(d ?? kind, s.id, 'fist'); } // a closing hand drags its ray away, so what it pointed at a moment ago counts
       else if (m.fist && !fist && clock - m.open >= (bare ? OPEN : 0) && (shape === 'open' || !bare)) { m.fist = false; if (held?.src === s.id && held.by === 'fist') { if (clock - m.fell < 0.35) keep(); else release(); } } return m;
     }
     function frame(dt) {
@@ -130,12 +130,12 @@ export default {
         if (G.nodes[k].kind === 'hub') { kit.refuse('Those nodes are not on your canvas', i); return true; } if (held && held.by === 'press' && held.src === i.src && G.nodes[k].category === kind) release(); else call(G.nodes[k].category, held?.src ?? i.src, held?.by || 'press', i); return true;
       },
       paint(shown) {
-        if (G !== S.G) return; if (!held) { if (kind && !busy) { const base = shown.halo; shown.halo = Uint8Array.from(G.nodes, (d, i) => (base?.[i] || d.category === kind && d.kind !== 'hub' && !G.hidden[i] ? 1 : 0)); } return; } // who would come
+        if (G !== S.G) return; if (!held) { if (kind != null && !busy) { const base = shown.halo; shown.halo = Uint8Array.from(G.nodes, (d, i) => (base?.[i] || d.category === kind && d.kind !== 'hub' && !G.hidden[i] ? 1 : 0)); } return; } // who would come
         shown.dim = Uint8Array.from(G.nodes, (_, i) => (on[i] ? 0 : 1)); shown.halo = new Uint8Array(G.nodes.length); shown.dimCurves = new Uint8Array(G.curves.length).fill(1); shown.haloCurves = Uint8Array.from(G.curves, c => (on[c.a] && on[c.b] ? 1 : 0));
       },
       bar() {
         const n = count(), one = held && S.sel.nodes.size === 1 ? indexOf([...S.sel.nodes][0]) : -1, k = kit.kind(), off = held ? null : 'Call them first';
-        return { text: `${n.toLocaleString('en-US')} ${short(kind || 'nodes', 30)}`, sub: one >= 0 && on[one] ? `${short(kit.nameOf(G.nodes[one].id), 26)}: ${plural(links[one], 'link')} on your canvas` : held ? held.by === 'fist' ? k === 'hand' ? 'Open your hand and they fly home' : 'Let the grip go and they fly home' : 'Press beside them and they fly home' : k === 'hand' ? 'On your canvas. Make a fist to call them' : k === 'mouse' ? 'On your canvas. Click one to call them' : 'On your canvas. Squeeze the grip to call them',
+        return { text: named(n, 30), sub: one >= 0 && on[one] ? `${short(kit.nameOf(G.nodes[one].id), 26)}: ${plural(links[one], 'link')} on your canvas` : held ? held.by === 'fist' ? k === 'hand' ? 'Open your hand and they fly home' : 'Let the grip go and they fly home' : 'Press beside them and they fly home' : k === 'hand' ? 'On your canvas. Make a fist to call them' : k === 'mouse' ? 'On your canvas. Click one to call them' : 'On your canvas. Squeeze the grip to call them',
           keys: [{ id: 'keep', label: '\u00a0Keep as a group\u00a0', icon: 'SelectGroup', tip: 'Put them together below the graph. Undo takes it back', off, do: keep }, { id: 'home', label: 'Let go', icon: 'ArrowExpandAll', tip: 'They fly home', off, do: () => release() }, { id: 'next', label: '\u00a0Next kind\u00a0', icon: 'ChevronRight', tip: 'The kind that comes next by number', off: list.length > 1 ? null : 'There is only one kind', do: next }] };
       },
       /** For the tests. */

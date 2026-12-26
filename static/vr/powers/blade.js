@@ -6,6 +6,7 @@ import { along, bareFist, drop, effect, glow, short, strips } from './_fx.js';
 const REST = 0.9, MOST = 6, STUB = 0.12;       // metres: at rest, at most, and before a panel, which it may not cover
 const CUTS = { controller: 3.8, hand: 2.6 };   // radians per second: a swing. Pointing at something is slower, and nobody points with a fist
 const APART = 0.6, FALL = 0.07;                // seconds: the halves shrink away, and the dark goes from one node to the next
+const FAN = 0.05, LOOP = 0.5;                  // how far a link leaves the straight way for each one beside it, and a link to itself, in the space of the graph: a little more than view.js bends them
 const BLUE = [0.33, 0.8, 1], HOT = [1, 0.56, 0.18], PALE = [1, 0.84, 0.55], SPARKS = 420, TRAIL = 16;
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 
@@ -31,7 +32,7 @@ export function sweep(from, to, put = p => p) {
   return out;
 }
 /** The nodes that had a way to `from` and have none any more. */
-export function lostOf(G, from, cut) { const was = hops(nearOf(G), [from]), now = hops(nearOf(G, cut), [from]), out = []; for (let i = 0; i < was.length; i++) if (was[i] >= 0 && now[i] < 0) out.push(i); return out; }
+export function lostOf(G, from, cut, near = nearOf(G)) { const was = hops(near, [from]), now = hops(near, [from], cut), out = []; for (let i = 0; i < was.length; i++) if (was[i] >= 0 && now[i] < 0) out.push(i); return out; }
 
 const BEAM_VS = 'varying vec3 vP; void main() { vec4 p = modelMatrix * vec4(position, 1.); vP = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }';
 // Light in the air: how near the look through this pixel comes to the line of the blade. It is right from every side, also along the blade.
@@ -52,7 +53,7 @@ export default {
   start(kit) {
     const { THREE, S, view, head } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), d = V(), o = V(), q = new THREE.Quaternion(), still = () => !!kit.prefs.reduceMotion;
     const cut = new Set(), done = [], undone = [], parts = []; // cut: keys of curves. done: one list of keys for each swing. parts: links that come apart, or together again
-    let G = null, chosen = -1, lost = [], dark = new Map(), depth = null, clock = 0, swing = null, quietAt = 0, humAt = -9, cueAt = -9, boomAt = -9, told = 0, waves = false;
+    let G = null, near = null, chosen = -1, lost = [], dark = new Map(), depth = null, clock = 0, swing = null, quietAt = 0, humAt = -9, cueAt = -9, boomAt = -9, told = 0, waves = false;
     let press = null, drag = null, from = null, was = null, speed = 0, len = 0, reachAt = -9, lit = false, fistAt = -9, spark = 0; const now = { o: [0, 0, 0], d: [0, 0, -1], len: 0 };
 
     const beam = effect(THREE, kit.scene, new THREE.CylinderGeometry(1, 1, 1, 12, 1).rotateX(Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { uA: { value: V() }, uB: { value: V() }, uTint: { value: new THREE.Color().setRGB(...BLUE, '') }, uPower: { value: 1 }, uWide: { value: 0.042 } }, vertexShader: BEAM_VS, fragmentShader: BEAM_FS, side: THREE.BackSide, ...glow(THREE) }), 5);
@@ -63,33 +64,34 @@ export default {
     const sparks = new THREE.Points(sg, new THREE.ShaderMaterial({ uniforms: { uNow: { value: 0 } }, vertexShader: SPARK_VS, fragmentShader: SPARK_FS, ...glow(THREE) })); sparks.frustumCulled = false; sparks.renderOrder = 6; sparks.raycast = () => {}; kit.graph.add(sparks);
     const mark = effect(THREE, kit.graph, new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { uAt: { value: V() }, uR: { value: 0.1 }, uNow: { value: 0 } }, vertexShader: MARK_VS, fragmentShader: MARK_FS, depthTest: false, ...glow(THREE) }), 5), halves = strips(THREE, kit.graph, 400, head.pos, 5);
 
-    const cutNow = () => { const s = new Set(); for (const key of cut) { const k = G.curveIndex.get(key); if (k !== undefined) s.add(k); } return s; };
-    const nameOf = () => (chosen < 0 ? '' : short(kit.nameOf(G.nodes[chosen].id)));
+    let offs = null; const cutNow = () => { if (offs) return offs; offs = new Set(); for (const key of cut) { const k = G.curveIndex.get(key); if (k !== undefined) offs.add(k); } return offs; }; // made again after each change of `cut`
+    const nameOf = () => (chosen < 0 ? '' : short(kit.nameOf(G.nodes[chosen].id)) || 'this node');
     /** Who is lost now. The dark spreads from the cuts, one link after the other. */
     function reckon() {
-      const before = lost.length, near = nearOf(G, cutNow()); lost = chosen < 0 ? [] : lostOf(G, chosen, cutNow()); const in_ = new Set(lost), ends = []; for (const key of cut) { const c = G.curves[G.curveIndex.get(key)]; if (c) for (const i of [c.a, c.b]) if (in_.has(i)) ends.push(i); }
-      depth = hops(near, new Set(ends)); for (const i of [...dark.keys()]) if (!in_.has(i)) dark.delete(i); for (const i of lost) if (!dark.has(i)) dark.set(i, clock + (still() ? 0 : 0.12 + Math.min(9, Math.max(0, depth[i])) * FALL)); waves = lost.length > 0;
+      const before = lost.length, off = cutNow(); lost = chosen < 0 ? [] : lostOf(G, chosen, off, near); const in_ = new Set(lost), ends = []; for (const key of cut) { const c = G.curves[G.curveIndex.get(key)]; if (c) for (const i of [c.a, c.b]) if (in_.has(i)) ends.push(i); }
+      depth = hops(near, new Set(ends), off); for (const i of [...dark.keys()]) if (!in_.has(i)) dark.delete(i); for (const i of lost) if (!dark.has(i)) dark.set(i, clock + (still() ? 0 : 0.12 + Math.min(9, Math.max(0, depth[i])) * FALL)); waves = lost.length > 0;
       if (lost.length > before && clock - boomAt > 0.4) { boomAt = clock; kit.cue('boom', { src: srcId }, { at: undefined }); } kit.repaint(); kit.touch();
     }
     let srcId = null;
-    function load() { if (G === S.G) return; G = S.G; for (const key of cut) if (!G.curveIndex.has(key)) cut.delete(key); if (chosen < 0 || chosen >= G.nodes.length || G.hidden[chosen]) choose(first()); else reckon(); }
+    function load() { if (G === S.G) return; G = S.G; near = nearOf(G); for (const key of cut) if (!G.curveIndex.has(key)) cut.delete(key); offs = null; if (chosen < 0 || chosen >= G.nodes.length || G.hidden[chosen]) choose(first()); else reckon(); }
     function first() { // what is selected, or what has the most links
       const id = S.sel.last?.kind !== 'edge' && S.sel.nodes.has(S.sel.last?.id) ? S.sel.last.id : [...S.sel.nodes][0], i = G.index.get(id) ?? G.index.get(G.groupOf.get(id)); if (i !== undefined && !G.hidden[i]) return i;
-      let best = -1, most = -1; nearOf(G).forEach((l, k) => { if (!G.hidden[k] && l.length > most) { most = l.length; best = k; } }); return best;
+      let best = -1, most = -1; near.forEach((l, k) => { if (!G.hidden[k] && l.length > most) { most = l.length; best = k; } }); return best;
     }
     function choose(i) { chosen = i; lost = []; dark.clear(); reckon(); }
 
     /** Parts the curve k at p, a point in the space of the graph. */
     function part(k, p) {
-      const c = G.curves[k]; if (cut.has(c.key)) return false; cut.add(c.key); if (!swing) { swing = []; done.push(swing); undone.length = 0; } swing.push(c.key); if (still()) return true;
+      const c = G.curves[k]; if (cut.has(c.key)) return false; cut.add(c.key); offs = null; if (!swing) { swing = []; done.push(swing); undone.length = 0; } swing.push(c.key); if (still()) return true;
       parts.push({ k, key: c.key, p, t: 0, back: false }); for (let i = 0; i < 9; i++) { const n = spark++ % SPARKS, a = Math.random() * 6.283, y = Math.random() * 1.6 - 0.5, r = 0.12 + Math.random() * 0.3; sp[0].setXYZ(n, ...p); sp[1].setXYZ(n, Math.cos(a) * r, y * 0.4, Math.sin(a) * r); born.setX(n, clock); } sp[0].needsUpdate = sp[1].needsUpdate = born.needsUpdate = true; return true;
     }
     const ends = V(), put = p => kit.local(ends.fromArray(p), v).toArray();
     /** Everything that the blade crossed on its way from one place to the other. */
     function cross(a, b) {
-      const T = sweep(a, b, put), pos = S.pos, hid = G.curveHidden; let n = 0;
+      const T = sweep(a, b, put), pos = S.pos, hid = G.curveHidden, box = [0, 1, 2].flatMap(x => { const all = T.flatMap(t => [t.a[x], t.a[x] + t.e[x], t.a[x] + t.f[x]]); return [Math.min(...all), Math.max(...all)]; }); let n = 0;
+      const beside = (i, j, room) => { for (let x = 0; x < 3; x++) { const p = pos[i + x], q = pos[j + x]; if ((p < q ? q : p) < box[x * 2] - room || (p < q ? p : q) > box[x * 2 + 1] + room) return true; } return false; }; // most links are nowhere near the blade
       for (let k = 0; k < G.curves.length; k++) {
-        const c = G.curves[k]; if (hid?.[k] || G.hidden[c.a] || G.hidden[c.b] || cut.has(c.key)) continue; const i = c.a * 3, j = c.b * 3, bent = c.a === c.b || c.slots > 1 && c.slot !== (c.slots - 1) / 2; let at = null;
+        const c = G.curves[k]; if (hid?.[k] || G.hidden[c.a] || G.hidden[c.b]) continue; const i = c.a * 3, j = c.b * 3, bent = c.a === c.b || c.slots > 1 && c.slot !== (c.slots - 1) / 2; if (beside(i, j, c.a === c.b ? LOOP : bent ? FAN * c.slots : 0) || cut.has(c.key)) continue; let at = null;
         if (!bent) { for (const t of T) { const u = through(t, pos[i], pos[i + 1], pos[i + 2], pos[j], pos[j + 1], pos[j + 2]); if (u >= 0) { at = [0, 1, 2].map(x => pos[i + x] + (pos[j + x] - pos[i + x]) * u); break; } } }
         else if (T.some(t => { const s = x => ((pos[x] - t.a[0]) * t.n[0] + (pos[x + 1] - t.a[1]) * t.n[1] + (pos[x + 2] - t.a[2]) * t.n[2]) / (t.size || 1), x = s(i), y = s(j); return x > 0 !== y > 0 || Math.min(Math.abs(x), Math.abs(y)) < 0.25; })) { // only near the blade it is worth to follow the bend
           let p = kit.local(view.linkPoint(k, 0, w), v).toArray(); for (let s = 1; s <= 8 && !at; s++) { const r = kit.local(view.linkPoint(k, s / 8, w), v).toArray(); for (const t of T) { const u = through(t, ...p, ...r); if (u >= 0) { at = p.map((x, y) => x + (r[y] - x) * u); break; } } p = r; }
@@ -99,13 +101,13 @@ export default {
       if (n) reckon(); return n;
     }
     function undo() {
-      swing = null; const list = done.pop(); if (!list) { kit.refuse('Nothing is cut'); return true; } undone.push(list); for (const key of list) { cut.delete(key); const k = G.curveIndex.get(key), old = parts.find(p => p.key === key); if (k === undefined || still()) continue; if (old) { old.back = true; continue; } const m = kit.local(view.linkPoint(k, 0.5, w), v).toArray(); parts.push({ k, key, p: m, t: APART, back: true }); }
+      swing = null; const list = done.pop(); if (!list) { kit.refuse('Nothing is cut'); return true; } undone.push(list); offs = null; for (const key of list) { cut.delete(key); const k = G.curveIndex.get(key), old = parts.find(p => p.key === key); if (k === undefined || still()) continue; if (old) { old.back = true; continue; } const m = kit.local(view.linkPoint(k, 0.5, w), v).toArray(); parts.push({ k, key, p: m, t: APART, back: true }); }
       reckon(); kit.cue('undo', { src: srcId }); kit.say(`Joined ${plural(list.length, 'link')} again`); return true;
     }
     function redo() {
       swing = null; const list = undone.pop(); if (!list) { kit.refuse('No cut to make again'); return true; } const rest = [...undone]; for (const key of list) { const k = G.curveIndex.get(key); if (k !== undefined) { const old = parts.findIndex(p => p.key === key); if (old >= 0) parts.splice(old, 1); part(k, kit.local(view.linkPoint(k, 0.5, w), v).toArray()); } } swing = null; undone.push(...rest); reckon(); kit.cue('redo', { src: srcId }); kit.say(`Cut ${plural(list.length, 'link')} again`); return true;
     }
-    function selectLost() { const ids = lost.map(i => G.nodes[i].id), name = nameOf(); if (!ids.length) return; kit.stop('close'); void kit.run({ cmd: 'select.only', args: { nodes: ids } }); kit.say({ text: `Selected the ${plural(ids.length, 'node')} that lost their way to ${name}. Every link is back.`, ms: 6000 }); }
+    function selectLost() { const ids = lost.map(i => G.nodes[i].id), name = nameOf(); if (!ids.length) return; kit.stop('close'); void kit.run({ cmd: 'select.only', args: { nodes: ids } }); kit.say({ text: `Selected the ${plural(ids.length, 'node')} that lost ${ids.length === 1 ? 'its' : 'their'} way to ${name}. Every link is back.`, ms: 6000 }); }
 
     /** The hand that holds it: the main one, or the only one. */
     const holder = () => { const l = kit.sources(); return (drag || press) && l.find(s => s.id === (drag || press).src) || l.find(s => s.hand === kit.prefs.mainHand && s.kind !== 'mouse') || l[0] || null; };
@@ -155,14 +157,15 @@ export default {
         drag = { id: i.id, src: i.src }; from = { o: i.from.o, d: i.from.d }; swing = null; return true;
       },
       paint(shown) {
-        if (G !== S.G) return; const off = cutNow(); for (const p of parts) if (p.back) off.add(p.k); if (off.size) { const base = shown.curveHidden; shown.curveHidden = Uint8Array.from(G.curves, (_, k) => (base?.[k] || off.has(k) ? 1 : 0)); }
-        const gone = i => dark.get(i) <= clock; if (!dark.size) return; const { dim, halo, dimCurves } = shown; shown.dim = Uint8Array.from(G.nodes, (_, i) => (dim?.[i] || gone(i) ? 1 : 0)); shown.halo = Uint8Array.from(G.nodes, (_, i) => (halo?.[i] && !gone(i) ? 1 : 0)); shown.dimCurves = Uint8Array.from(G.curves, (c, k) => (dimCurves?.[k] || gone(c.a) || gone(c.b) ? 1 : 0));
+        if (G !== S.G) return; const off = cutNow(); if (off.size || parts.length) { const all = new Uint8Array(G.curves.length); if (shown.curveHidden) all.set(shown.curveHidden); for (const k of off) all[k] = 1; for (const p of parts) if (p.back) all[p.k] = 1; shown.curveHidden = all; }
+        if (!dark.size) return; const copy = (from, n) => { const a = new Uint8Array(n); if (from) a.set(from); return a; }, dim = shown.dim = copy(shown.dim, G.nodes.length), halo = shown.halo = copy(shown.halo, G.nodes.length), curves = shown.dimCurves = copy(shown.dimCurves, G.curves.length); // a swing paints in every frame, so plain loops
+        for (const [i, t] of dark) if (t <= clock) { dim[i] = 1; halo[i] = 0; for (const l of near[i]) curves[l.k] = 1; }
       },
       bar() {
         const n = cut.size, m = lost.length, name = nameOf(); return { text: n ? `${plural(n, 'link')} cut` : 'No link is cut', sub: n ? `${m ? plural(m, 'node') : 'No node'} lost ${m === 1 ? 'its' : m ? 'their' : 'its'} way to ${name}, on your canvas` : `Who loses the way to ${name}? Only on your screen`,
           keys: [{ id: 'mend', label: 'Mend', icon: 'VectorLink', tip: 'Join the last cut again', off: done.length ? null : 'Nothing is cut', do: undo }, { id: 'pick', label: m ? `\u00a0Select the ${m.toLocaleString('en-US')}\u00a0` : '\u00a0Select them\u00a0', icon: 'SelectGroup', tip: 'Keep the nodes that lost their way as the selection', off: m ? null : 'No node lost its way', do: selectLost }] };
       },
-      changed: () => false,
+      changed: (_, same) => same, // links or hidden nodes: load() counts again
       /** For the tests: what is cut and who is lost, and what the blade does now. */
       state: () => ({ cut: [...cut], lost: [...lost], chosen, len, speed, lit, dragging: !!drag, a: beam.material.uniforms.uA.value.toArray(), b: beam.material.uniforms.uB.value.toArray() }),
       stop() { for (const m of [beam, trail, sparks, mark, halves.mesh]) drop(m); },

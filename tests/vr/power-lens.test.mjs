@@ -17,8 +17,8 @@ test('the fields it reads are fields that Cartography writes', () => {
   const text = readFileSync(new URL('../../data/schemas/cartography.json', import.meta.url), 'utf8'), code = readFileSync(new URL('../../static/vr/powers/lens.js', import.meta.url), 'utf8'); for (const f of ['exposed_internet', '_ont_public', 'publicly_accessible', '_ont_scheme', 'load_balancing_scheme', 'publicipaddress', '_ont_public_ip_address', 'anonymous_access', 'no_modeled_internet_path']) assert.ok(text.includes(`"${f}"`) && code.includes(f), f);
 });
 test('a node belongs to the account it names, or else to the one it is linked to', () => {
-  const g = G([N('a', 'AWSAccount', { id: '111122223333' }), N('b', 'EC2Instance'), N('c', 'GuardDutyFinding', { accountid: '444455556666' }), N('d', 'EBSVolume', { ownerid: '111122223333' }), N('e', 'IpRange', { ownerid: 'amazon' })], [R('r', 'a', 'b')]), of = owners(g, id => `name of ${id}`);
-  assert.deepEqual(of, [['111122223333', 'name of a'], ['111122223333', 'name of a'], ['444455556666', '444455556666'], ['111122223333', 'name of a'], null]);
+  const g = G([N('a', 'AWSAccount', { id: '000000000000' }), N('b', 'EC2Instance'), N('c', 'GuardDutyFinding', { accountid: 'other-account' }), N('d', 'EBSVolume', { ownerid: '000000000000' }), N('e', 'IpRange', { ownerid: 'amazon' })], [R('r', 'a', 'b')]), of = owners(g, id => `name of ${id}`);
+  assert.deepEqual(of, [['000000000000', 'name of a'], ['000000000000', 'name of a'], ['other-account', 'other-account'], ['000000000000', 'name of a'], null]);
   const l = readLayer('owner', g, { nameOf: id => id }); assert.deepEqual([...l.of], [0, 0, 1, 0, -1]); assert.notEqual(l.keys[0].color, l.keys[1].color);
 });
 test('links and categories', () => {

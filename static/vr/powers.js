@@ -13,7 +13,9 @@
 //     paint(shown)   changes the masks of view.setState() for this frame. Call kit.repaint() when they change. New arrays, never the old ones changed
 //     undo(), redo() true when it took the step itself
 //     bar()          { text, sub, keys: [{ id, label, icon, on, off, do }] } for the bar at the bottom
-//     changed(G)     nodes came or went. False, or left out: the power ends
+//     changed(G, same)  nodes or links came, went or were hidden. same: the nodes did not change. False, or left out: the power ends
+//     again()        its colors are made at the start: what to give start() when the theme changes, so that it begins once more
+//     captions       how many names of nodes may show, where that is not for the view to say
 //     clear          true: no haze over what is far away, for a picture that goes all round the wearer
 //     wheel(by)      the wheel of the mouse and the zoom commands. Left out: they scale the graph
 //     alone          true: no panels while this lasts, both hands are full
@@ -36,8 +38,8 @@ export const canUse = (p, room) => (p.rooms || ['graph']).includes(room);
 export function nearOf(G, cut = null) {
   const near = G.nodes.map(() => []); G.curves.forEach((c, k) => { if (c.a === c.b || G.curveHidden?.[k] || G.hidden[c.a] || G.hidden[c.b] || cut?.has(k)) return; near[c.a].push({ to: c.b, k }); near[c.b].push({ to: c.a, k }); }); return near;
 }
-/** How many links away each node is from the first ones, -1: no way. */
-export function hops(near, from) { const d = new Int32Array(near.length).fill(-1), q = [...from]; for (const i of q) d[i] = 0; for (let h = 0; h < q.length; h++) for (const { to } of near[q[h]]) if (d[to] < 0) { d[to] = d[q[h]] + 1; q.push(to); } return d; }
+/** How many links away each node is from the first ones, -1: no way. cut: curves that do not count. */
+export function hops(near, from, cut = null) { const d = new Int32Array(near.length).fill(-1), q = [...from]; for (const i of q) d[i] = 0; for (let h = 0; h < q.length; h++) for (const { to, k } of near[q[h]]) if (d[to] < 0 && !cut?.has(k)) { d[to] = d[q[h]] + 1; q.push(to); } return d; }
 /** The shortest way over the drawn links as indexes of nodes, or null. */
 export function route(near, a, b) { const from = new Int32Array(near.length).fill(-1), q = [a]; from[a] = a; for (let h = 0; h < q.length && from[b] < 0; h++) for (const { to } of near[q[h]]) if (from[to] < 0) { from[to] = q[h]; q.push(to); } if (from[b] < 0) return null; const out = [b]; while (out[0] !== a) out.unshift(from[out[0]]); return out; }
 
@@ -65,7 +67,7 @@ export function createPowers(kit) {
     /** True: the graph is not to do anything with it. */
     intent(i) { if (!on) return false; if (on.intent?.(i)) return true; return KEEPS.has(i.type) || i.type === 'drag' && ['node', 'stroke', 'badge'].includes(i.verb); },
     positions: () => on?.positions?.() || null, paint: shown => on?.paint?.(shown), undo: () => !!on?.undo?.(), redo: () => !!on?.redo?.(), bar: () => on?.bar?.() || {}, hide: () => on?.hide || [],
-    changed(G) { if (on && !on.changed?.(G)) api.stop('changed'); },
+    changed(G, same = false) { if (on && !on.changed?.(G, same)) api.stop('changed'); },
   };
   return api;
 }
