@@ -127,6 +127,16 @@ What the 3D and VR page does differently from the 2D page:
 - **Your wrist** has a display. Look at the back of your left wrist, as at a watch: it shows where you are, how many nodes are on your canvas, four keys you choose in Settings, and three pockets. It holds still in the air, so your arm can rest while the other hand presses.
 - **Flick to fetch.** Drag a node that is far away and flick the controller up, or give a short pull with a bare hand: it flies to your hand with a card. Let go and it flies home; nothing changes. In the data model select a category first.
 - **Pockets.** Let a fetched node go over your other wrist to keep it, or choose **Keep in a pocket** in its menu. Press it to go to it or to put it back on the canvas, or pull it out. **Path between them** looks for the route between two. Pockets last as long as the browser tab.
+- **Powers**, behind the wand in the bar, are eight other ways to look at the graph on your canvas. One runs at a time, B or **Close** ends it, and the graph itself does not change unless you choose to keep a result. They work on the graph, not in the data model.
+  - **Snow globe**: hold the graph between your hands, or open your arms and stand inside it.
+  - **Shockwave**: hit a node, and a wave shows what it touches, one link at a time.
+  - **Time dial**: turn a ring to see the graph as it was before.
+  - **Light blade**: cut links, and see which nodes lose their way in.
+  - **Web shooter**: shoot two nodes, and pull the route between them to you.
+  - **Black hole**: close your fist on a node, and all of its kind come to you.
+  - **Zip line**: float inside the graph and glide along its links.
+  - **Open to the internet**: look at another layer of the graph through a frame between your hands.
+- **The camera** in the bar takes a screenshot after a count of three: the graph alone, or with the panels and your hands.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
 - With groups closed, Select counts what is drawn. Open the groups to select their members.
 - Export writes the members of closed groups and of grouped relationships. Only what you hid stays out.
