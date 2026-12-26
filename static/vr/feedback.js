@@ -11,7 +11,7 @@ export const CUES = {
   grab: cue([0.3, 15, 1], 1, 'low'), drop: cue([0.4, 20, 1], 2, 'high'),
   catch: cue([0.2, 6, 1], 1, 'tick', 60), strand: cue([0.25, 8, 1], 1, 'ratchet'),
   arrive: cue([0.3, 40, 1], 2, 'bloom'), remove: cue([0.4, 15, 2], 2, 'falling'), clear: cue([0.2, 10, 1], 1),
-  hop: cue([0.35, 18, 1], 2, 'hop'), cut: cue([0.6, 22, 1], 2, 'cut'), whoosh: cue([0.4, 30, 1], 2, 'whoosh'), boom: cue([1, 60, 1], 2, 'boom'), notch: cue([0.35, 10, 1], 1, 'ratchet', 25),
+  hop: cue([0.35, 18, 1], 2, 'hop'), cut: cue([0.6, 22, 1], 2, 'cut'), whoosh: cue([0.4, 30, 1], 2, 'whoosh'), boom: cue([1, 60, 1], 2, 'boom'), notch: cue([0.35, 10, 1], 1, 'ratchet', 25), detent: cue([0.75, 45, 1], 2, 'click', 25), // a notch at which much happened
   shutter: cue([0.5, 20, 2], 2, 'shutter'),
   undo: cue([0.3, 15, 1], 2, 'fall'), redo: cue([0.3, 15, 1], 2, 'rise'), refused: cue([0.6, 12, 2], 3, 'knock'),
 };

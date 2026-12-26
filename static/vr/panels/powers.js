@@ -1,9 +1,9 @@
 // Powers: the list to choose one from, and the bar that takes the place of the dock while one runs.
 import { canUse, POWERS, powerOf } from '../powers.js';
-import { barKey, keyW } from './_frame.js';
+import { barKey, keyW as narrow } from './_frame.js';
 import { BAR, T, measure } from './_kit.js';
 
-const cmd = (name, args) => ({ cmd: name, args }), DOCK = 5.2;
+const cmd = (name, args) => ({ cmd: name, args }), DOCK = 5.2, keyW = label => narrow(label) + 0.7; // these labels are longer than those of the dock, and would touch
 let app = null;
 export const picker = {
   name: 'powers', slot: 'dialog', title: 'Powers', icon: 'AutoFix', size: [58, 37], start(a) { app = a; },
