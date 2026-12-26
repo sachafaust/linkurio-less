@@ -345,7 +345,7 @@ def env(port):
     """What server.py needs to use the sample."""
     base = f"http://127.0.0.1:{port}"
     return {"GRAPHQL_ENDPOINT": base + "/graphql", "GRAPHQL_AUTH_URL": base + "/oauth/token", "GRAPHQL_CLIENT_ID": fixture.CLIENT_ID,
-            "GRAPHQL_CLIENT_SECRET": fixture.CLIENT_SECRET, "GRAPHQL_ADAPTER": "wiz", "GRAPHQL_LABEL": "Wiz sample", "GRAPHQL_ID": "wiz",
+            "GRAPHQL_CLIENT_SECRET": fixture.CLIENT_SECRET, "GRAPHQL_ADAPTER": "wiz", "GRAPHQL_LABEL": "Wiz", "GRAPHQL_ID": "wiz",
             "GRAPHQL_TOKEN": "", "GRAPHQL_TOKEN_ENV": "GRAPHQL_TOKEN", "GRAPHQL_PROJECT_ID": "*"}    # nothing of a tenant that .env still holds
 
 

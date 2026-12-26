@@ -1,0 +1,13 @@
+// The wall of the data model: how it goes away, comes closer and turns. No headset.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bend, onWall, WALL } from '../../static/vr/schema.js';
+const DEG = Math.PI / 180, near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b}`);
+
+test('further away the wall keeps its size and takes less of the view', () => {
+  for (const [az, el] of [[0, 0], [100, 30], [-100, -16], [40, 12]]) for (const out of [1, 1.3, 2.8]) {
+    const p = onWall(az, el), q = bend([9, ...p], 1, out).slice(1); near(Math.hypot(...q), WALL.radius * out); near(Math.atan2(q[0], -q[2]) / DEG, az / out, 1e-6); near(Math.asin(q[1] / Math.hypot(...q)) / DEG, el / out, 1e-6);
+    bend(q, 0, out, true).forEach((v, k) => near(v, p[k]));
+  }
+  assert.ok(WALL.wide / 2.8 < 80, 'all of it fits one view');
+});

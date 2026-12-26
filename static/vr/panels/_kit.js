@@ -50,7 +50,7 @@ export function wrap(text, width, size, weight = 400, maxLines = 3) {
     if (lines.length === maxLines - 1) { lines.push(fit(rest, width, size, weight)); return { lines, cut: true }; }
     let lo = 1, hi = Math.min(rest.length, 600);
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (measure(rest.slice(0, m), size, weight) <= width) lo = m; else hi = m - 1; }
-    let at = lo; for (let i = lo; i > lo * 0.3; i--) if ((i > lo * 0.6 ? /[\s:/_.,\-]/ : /\s/).test(rest[i - 1])) { at = i; break; }
+    let at = lo; for (let i = lo; i > lo * 0.3; i--) if ((i > lo * 0.6 ? /[\s:/_.,\-]/ : /\s/).test(rest[i - 1]) && !(/[.,]/.test(rest[i - 1]) && /\d/.test(rest[i] || ''))) { at = i; break; }
     lines.push(rest.slice(0, at).trimEnd()); rest = rest.slice(at).trimStart();
   }
   return { lines: lines.length ? lines : [''], cut: false };
@@ -443,10 +443,11 @@ export function dry(def, m, host = {}) {
 export function frame(def, host, m, w, h) {
   const C = host.C, bar = def.look === 'bar', l = new List(host, w, h, { pad: def.pad ?? (bar ? 0.4 : PAD) }); if (def.look !== 'none') l.box(0.06, 0.06, w - 0.12, h - 0.12, { r: 0.6, fill: bar ? BAR.bg : C.card, line: bar ? BAR.line : C.edge });
   const title = typeof def.title === 'function' ? def.title(m, host.args || {}) : def.title;
+  if (title && def.slot !== 'dialog' || def.grab) l.box(w / 2 - 2.6, 0.42, 5.2, 0.42, { r: 0.21, fill: C.muted }); if (def.grab) l.y += 0.7; // the handle it is moved by
   if (title) {
     let x = l.x, right = w - 0.5; if (def.close !== false) { const first = host.inner === 'left', at = first ? 0.5 : right -= 3.1; l.iconKey({ id: 'close', icon: 'Close', color: C.muted, tip: 'Close', do: { close: true } }, at, 0.6); if (first) x = 3.9; } // at the corner that is nearer the middle of the view
     for (const a of [...(def.actions?.(m, host) || [])].filter(Boolean).reverse()) { right -= 3.1; l.iconKey(a, right, 0.6); } if (def.icon) { l.glyph(def.icon, x + 1, 2.15, 2, C.teal); x += 2.7; }
     l.put(String(title).toUpperCase(), x, 2.15, { size: T.head, weight: 500, w: right - x - 0.3 }); l.zone('title', x - 0.3, 0, right - x + 0.3, 4, { move: true }); l.y = 4.3;
   }
-  def.layout(l, m); if (!l.body) l.need = l.y + l.foot + l.pad; if (bar && !def.passing) l.zone('bar', 0, 0, w, h, { move: true }); return l;
+  def.layout(l, m); if (!l.body) l.need = l.y + l.foot + l.pad; if (bar && !def.passing) l.zone('bar', 0, 0, w, h, { move: true }); if (def.grab) l.zone('grab', 0, 0, w, h, { move: true, tip: 'Drag it to where you want it' }); return l;
 }

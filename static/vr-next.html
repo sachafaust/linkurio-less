@@ -17,10 +17,10 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #start > button, #start .more > * { pointer-events: auto; } #start h1 { margin: 0; font-size: clamp(40px, 5.2vw, 64px); font-weight: 600; letter-spacing: -0.01em; } #start p { margin: 0 0 18px; color: #c9ccd2; font-size: 19px; }
 body.light #start { background: radial-gradient(ellipse 46vmax 34vmax at center, #f8f8f8f2 0, #f8f8f8c8 45%, #f8f8f800 100%); } body.light #start p { color: #4a4a4a; } body.start #top { display: none; }
 #start button, #start a { font: 500 17px GXRoboto, Roboto, sans-serif; cursor: pointer; border: 0; border-radius: 8px; text-decoration: none; }
-#enter { padding: 20px 72px; color: #fff; background: #148f8a; font-size: 26px !important; box-shadow: 0 10px 40px #0007; }
-#enter:hover { background: #17a29c; } #enter small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; }
-#enter-model { padding: 14px 40px; color: #fff; background: #2c3136; border: 2px solid #148f8a !important; font-size: 20px !important; } #enter-model:hover { background: #3b424a; } #enter-model small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; }
-#sources { display: flex; gap: 4px; padding: 4px; margin-bottom: 6px; border-radius: 10px; background: #14161a; pointer-events: auto; } #sources button { padding: 11px 26px; color: #c9ccd2; background: none; } #sources button[aria-pressed=true] { color: #fff; background: #148f8a; } #sources button:hover:not([aria-pressed=true]) { background: #3b424a; } #sources button:disabled { cursor: progress; }
+.ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; } .ways button { pointer-events: auto; width: 340px; max-width: 90vw; padding: 24px 20px; color: #fff; font-size: 26px !important; box-shadow: 0 10px 40px #0007; } .ways small { display: block; margin-top: 4px; font-size: 16px; font-weight: 400; }
+#enter { background: #148f8a; } #enter:hover { background: #17a29c; } #enter-model { background: #2c3136; border: 2px solid #148f8a !important; } #enter-model:hover { background: #3b424a; }
+#start p.how { margin: 4px 0 10px; font-size: 16px; } #from { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; color: #c9ccd2; } body.light #from { color: #4a4a4a; }
+#sources { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #14161a; pointer-events: auto; } #sources button { padding: 11px 26px; color: #c9ccd2; background: none; } #sources button[aria-pressed=true] { color: #fff; background: #148f8a; } #sources button:hover:not([aria-pressed=true]) { background: #3b424a; } #sources button:disabled { cursor: progress; }
 #start .more { display: flex; gap: 8px; } #start .more > * { padding: 13px 20px; color: #fff; background: #2c3136; }
 #start .more > *:hover { background: #3b424a; } #start :focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
 body.light { background: #f8f8f8; color: #303030; } body.light #status { color: #6a6a6a; } body.light #status.bad { color: #b8492c; }
@@ -37,9 +37,10 @@ body.light { background: #f8f8f8; color: #303030; } body.light #status { color: 
 <div id="say" aria-live="polite"></div>
 <div id="start" hidden>
   <h1>linkurio-less</h1><p id="about">Loading the graph…</p>
-  <div id="sources" role="group" aria-label="Data source" hidden></div>
-  <button id="enter" type="button">Step inside<small>Pull the trigger, or pinch, anywhere</small></button>
-  <button id="enter-model" type="button">Explore the data model<small>Every category around you, and how they link</small></button>
+  <div class="ways"><button id="enter" type="button">Your graph<small>The nodes and relationships in your data</small></button>
+  <button id="enter-model" type="button">The data model<small>Every category there can be, and how they link</small></button></div>
+  <p class="how">Point at one and pull the trigger, or pinch. Inside, <b>Graph</b> and <b>Data model</b> in the bar switch between them.</p>
+  <div id="from" hidden><span>Data from</span><div id="sources" role="group" aria-label="Data source"></div></div>
   <div class="more"><button id="explore" type="button">Explore on this screen</button><button id="import" type="button" hidden>Import queries…</button><a href="/">2D explorer</a></div>
 </div>
 <div id="keep" hidden></div>

@@ -1,7 +1,7 @@
 // The data model as a place: which categories come in, where they stand on the wall, and what a part of it holds.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WALL, around, districts, docOf, idOf, isWhole, linksOf, onWall, productsOf, readModel, sizeOf, wallOf } from '../../static/vr/schema.js';
+import { WALL, around, districts, docOf, idOf, isWhole, linksOf, onWall, only, partsOf, productsOf, readModel, sizeOf, wallOf } from '../../static/vr/schema.js';
 
 const many = (word, n) => Array.from({ length: n }, (_, i) => `${word}Thing${i}`), cats = names => Object.fromEntries(names.map((c, i) => [c, { count: i * 7, labels: [c], props: { id: 'STRING' } }]));
 const NAMES = [...many('AWS', 60), ...many('GCP', 25), ...many('GitHub', 9), 'OpenAIUser', 'OpenAIProject', 'OpenAIApiKey', 'OpenAIOrganization', 'Lonely'];
@@ -18,6 +18,14 @@ test('nothing is a problem for an empty or a broken answer', () => { for (const 
 test('a large model keeps the busiest, and the one that was asked for with what it links to', () => {
   const m = readModel(SCHEMA, { nodes: 20, edges: 10 }); assert.equal(m.nodes.size, 20); assert.equal(m.left, NAMES.length - 20); const few = readModel(SCHEMA, { nodes: 20, edges: 5 }); assert.ok(few.links.length > 5); assert.equal(docOf(few, null, null, {}).raw.size, 5); assert.ok(!m.nodes.has(idOf('Lonely')));
   assert.ok(readModel(SCHEMA, { nodes: 20, edges: 10 }, ['Lonely']).nodes.has(idOf('Lonely'))); const g = readModel(SCHEMA, { nodes: 20, edges: 1500 }, ['GCPThing0']); assert.ok(g.nodes.has(idOf('GCPThing0')) && g.nodes.has(idOf('AWSThing0')));
+});
+test('inside one product the parts give the groups, by their full name', () => {
+  const p = partsOf(['AWSS3Acl', 'AWSS3Bucket', 'AWSS3Notification', 'AWSS3PolicyStatement', 'AWSSageMakerModel', 'AWSSageMakerDomain', 'AWSSageMakerSpace', 'AWSSageMakerTrainingJob', 'AWSRole', 'AccountAccessKey']);
+  assert.equal(p.get('AWSS3Bucket'), 'S3'); assert.equal(p.get('AWSSageMakerModel'), 'SageMaker'); assert.equal(p.has('AWSRole'), false); assert.equal(partsOf([]).size, 0);
+});
+test('one product of the whole schema; what the data has none of is marked', () => {
+  const s = { categories: { A: { count: 0, labels: ['A'], props: {}, area: 'x' }, B: { count: 2, labels: ['B'], props: {}, area: 'x' }, C: { count: 1, labels: ['C'], props: {}, area: 'y' } }, links: [{ source: 'A', type: 'T', target: 'B' }, { source: 'A', type: 'T', target: 'C' }] };
+  const m = readModel(only(s, 'x')); assert.deepEqual([...m.nodes.values()].map(n => [n.category, n.absent]), [['A', true], ['B', false]]); assert.equal(m.links.length, 1); assert.equal(readModel({ categories: { Z: { count: 0, labels: ['Z'], props: {} } } }).nodes.get(idOf('Z')).absent, false);
 });
 test('names give the product; OpenAI is one word, and a few alike are not a product', () => { const p = productsOf(NAMES); assert.equal(p.get('AWSThing3'), 'AWS'); assert.equal(p.get('GitHubThing1'), 'GitHub'); assert.equal(p.get('OpenAIUser'), 'OpenAI'); assert.ok(!p.has('Lonely')); assert.equal(productsOf(['DuoUser', 'DuoGroup']).size, 0); });
 test('districts fill the wall and never overlap', () => {
@@ -41,4 +49,8 @@ test('with more links than can be drawn, each category keeps one, the asked one 
 });
 test('no step of the layout holds a frame up, also with every category in one district', () => {
   const names = many('AWS', 600), m = readModel({ categories: cats(names), links: [] }), g = wallOf(m, () => null); const took = []; for (;;) { const t = performance.now(), r = g.next(); took.push(performance.now() - t); if (r.done) break; } took.sort((a, b) => a - b); assert.ok(took.length > 100, String(took.length)); const most = took[Math.floor(took.length * 0.95)]; assert.ok(most < 12, String(most)); // not the longest: another program can hold any one up
+});
+test('what stands in front of the wall keeps its direction while the wall goes away, and the way back is exact', async () => {
+  const { bend, WALL } = await import('../../static/vr/schema.js'); const az = p => Math.atan2(p[0], -p[2]) * 180 / Math.PI;
+  for (const out of [1.5, 2.8, 3.92]) for (const r of [0.6, 0.9, 1.4, 1.9, WALL.radius]) for (const a of [-40, 10, 40]) { const p = [Math.sin(a * Math.PI / 180) * r, 0.1, -Math.cos(a * Math.PI / 180) * r], q = bend([...p], 0, out), b = bend([...q], 0, out, true); assert.ok(Math.hypot(b[0] - p[0], b[1] - p[1], b[2] - p[2]) < 1e-3, `${out} ${r} ${a}: ${b} for ${p}`); if (r < 1) assert.ok(Math.abs(az(q) - az(p)) < 7, `${az(p)} to ${az(q)}`); }
 });

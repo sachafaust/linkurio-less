@@ -6,6 +6,8 @@ import { layoutMap } from './_map.js';
 
 const DEG = Math.PI / 180;
 export const WALL = { radius: 2, wide: 200, low: -16, high: 30, head: 3.4 }; // metres, and degrees: how far it reaches to both sides together, down and up, and the strip of a district that holds its name
+/** A large model gets a larger wall, so that its categories stand apart: nearly all the way round, and higher. */
+export function wallFor(n) { const k = Math.max(0, Math.min(1, (n - 450) / 600)); return { wide: WALL.wide + 80 * k, low: WALL.low - 4 * k, high: WALL.high + 10 * k }; }
 const NEAR = [6.4, 3.3], EDGE = 1.6, FEW = 4; // room for a category with its name, the margin of a district, and the least a family needs for one of its own
 export const idOf = name => `model:${name}`;
 export const isWhole = (doc, model) => doc.nodes.size === model.nodes.size;
@@ -20,7 +22,7 @@ export function readModel(schema, limit = { nodes: 600, edges: 1500 }, first = [
   const busy = new Map(all.map(c => [c, 0])); for (const l of links) { busy.set(l.source, busy.get(l.source) + 1); if (l.target !== l.source) busy.set(l.target, busy.get(l.target) + 1); if (first.includes(l.source)) must.add(l.target); if (first.includes(l.target)) must.add(l.source); }
   const rank = c => (first.includes(c) ? 2e9 : must.has(c) ? 1e9 : 0) + busy.get(c) * 1e3 + Math.log1p(cats[c].count || 0), kept = all.length <= limit.nodes ? all : [...all].sort((a, b) => rank(b) - rank(a) || (a < b ? -1 : 1)).slice(0, limit.nodes);
   const nodes = new Map(), near = new Map(), out = []; let seq = 1;
-  for (const c of kept) { const v = cats[c], id = idOf(c); near.set(id, new Set()); nodes.set(id, { kind: 'node', id, labels: v.labels?.length ? v.labels : [c], category: c, props: {}, degree: 0, partial: false, seq: seq++, count: v.count ?? null, fields: v.props || {}, loops: [] }); }
+  for (const c of kept) { const v = cats[c], id = idOf(c); near.set(id, new Set()); nodes.set(id, { kind: 'node', id, labels: v.labels?.length ? v.labels : [c], category: c, props: {}, degree: 0, partial: false, seq: seq++, count: v.count ?? null, about: v.about || '', shared: v.shared || null, absent: v.area !== undefined && v.count === 0, area: v.area ?? null, fields: v.props || {}, loops: [] }); }
   for (const l of links) {
     const a = nodes.get(idOf(l.source)), b = nodes.get(idOf(l.target)); if (!a || !b) continue; if (a === b) { a.loops.push(l.type); continue; }
     out.push({ id: `model:${JSON.stringify([l.source, l.type, l.target])}`, type: l.type, source: a.id, target: b.id, props: {} }); a.degree++; b.degree++; near.get(a.id).add(b.id); near.get(b.id).add(a.id);
@@ -45,6 +47,19 @@ export const sizeOf = n => 0.8 + Math.min(0.9, Math.log10(1 + (n.count || 0)) * 
 /** A place on the wall. az to the right and el up, in degrees, as seen from its middle. */
 export const onWall = (az, el, r = WALL.radius) => [Math.sin(az * DEG) * Math.cos(el * DEG) * r, Math.sin(el * DEG) * r, -Math.cos(az * DEG) * Math.cos(el * DEG) * r];
 
+/**
+ * The wall further away: out times as far, and as wide as it was, so it takes less of the view and bends less. Works on p from i on;
+ * back takes it to where it was. Its middle, straight ahead of an unturned wall, stays where it is. What was pulled out in front of the
+ * wall keeps about its distance and direction: the nearer it is, the less it goes along.
+ */
+const part = r => Math.min(1, r / WALL.radius) ** 4, deeper = (r, out) => (r >= WALL.radius ? r * out : r + (out - 1) * WALL.radius * part(r));
+function shallower(d, out) { if (d >= WALL.radius * out) return d / out; let a = 0, b = WALL.radius; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (deeper(m, out) < d) a = m; else b = m; } return (a + b) / 2; }
+export function bend(p, i, out, back = false) {
+  const x = p[i], y = p[i + 1], z = p[i + 2], r = Math.hypot(x, y, z); if (out === 1 || r < 1e-6) return p;
+  const d = back ? shallower(r, out) : deeper(r, out), f = 1 + (out - 1) * part(back ? d : r), k = back ? f : 1 / f, within = (a, most) => Math.max(-most, Math.min(most, a)), az = within(Math.atan2(x, -z) * k, Math.PI * 0.99), el = within(Math.asin(within(y / r, 1)) * k, Math.PI * 0.49), c = Math.cos(el) * d;
+  p[i] = Math.sin(az) * c; p[i + 1] = Math.sin(el) * d; p[i + 2] = -Math.cos(az) * c; return p;
+}
+
 /** Boxes of the districts, side by side in columns, the largest in front. list: [{ id, n }]. Gives Map id -> { x, y, w, h }, in degrees. */
 export function districts(list, { wide = WALL.wide, low = WALL.low, high = WALL.high } = {}) {
   const tall = high - low, sum = list.reduce((a, d) => a + d.n, 0), out = new Map(); if (!sum) return out;
@@ -64,27 +79,47 @@ export function productsOf(names, few = FEW) {
   for (const c of names) { const w = words.find(x => first.get(c).startsWith(x)); if (w) out.set(c, w); } return out;
 }
 
+/** Inside one product: the words after the name that most of them share. EC2 for AWSEC2Instance. */
+const PART = /^(?:[A-Z]+\d+|[A-Z]+(?=[A-Z][a-z])|[A-Z]+(?![a-z])|[A-Z]?[a-z]+)/;
+export function partsOf(names, few = FEW) {
+  const words = [...new Set(names.map(c => WORD.exec(c)?.[0] || ''))].filter(w => w.length > 1).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)), own = words.find(w => names.filter(c => c.startsWith(w)).length * 2 > names.length) || '';
+  const rest = new Map(names.map(c => [c, c.startsWith(own) ? c.slice(own.length) : c])), first = new Map([...rest].map(([c, r]) => [c, PART.exec(r)?.[0] || ''])), many = new Map(); for (const w of first.values()) if (w.length > 1) many.set(w, (many.get(w) || 0) + 1);
+  const full = new Map(); for (const [c, w] of first) if (many.get(w) >= few) { const r = rest.get(c), was = full.get(w) ?? r; let i = 0; while (i < was.length && was[i] === r[i]) i++; full.set(w, was.slice(0, i)); } // SageMaker, not Sage
+  for (const [w, t] of full) { let end = t.length; const cuts = [...rest].filter(([c]) => first.get(c) === w).map(([, r]) => r); while (end > w.length && cuts.some(r => /[a-z\d]/.test(r[end] || ''))) { end--; while (end > w.length && !/[A-Z]/.test(t[end])) end--; } full.set(w, t.slice(0, Math.max(end, w.length))); }
+  return new Map([...first].filter(([, w]) => full.has(w)).map(([c, w]) => [c, full.get(w)]));
+}
+/** The categories that the connected data has. One that nobody counted stays. */
+export const held = schema => ({ ...schema, categories: Object.fromEntries(Object.entries(schema.categories).filter(([, v]) => v.count !== 0)) });
+/** The categories of one product of a whole model. */
+export const only = (schema, area) => ({ ...schema, categories: Object.fromEntries(Object.entries(schema.categories).filter(([, v]) => v.area === area)) });
+
 /**
  * A generator, so that a page can give it a few milliseconds per frame. Yields while it works and returns
- * { pos: Map id -> [x, y, z], districts: [{ id, label, color, count, x, y, w, h }] }. familyOf(category) = { id, label, color } or null; a shared first word goes before it.
+ * { pos: Map id -> [x, y, z], districts: [{ id, label, color, count, x, y, w, h }], wide }. familyOf(category) = { id, label, color } or null; a shared first word goes before it.
+ * modules: Map area -> label. With it every module of the source has a district of its own, however small.
  */
-export function* wallOf(model, familyOf, colorOf = () => '#8a8f98') {
+export function* wallOf(model, familyOf, colorOf = () => '#8a8f98', modules = null) {
   const groups = new Map(), small = { id: '', label: 'Other', color: '#8a8f98' };
-  const names = [...model.nodes.values()].map(n => n.category), products = productsOf(names);
-  for (const n of model.nodes.values()) { const w = products.get(n.category), f = w ? { id: `word:${w}`, label: w, color: colorOf(n.category) } : familyOf(n.category) || small; if (!groups.has(f.id)) groups.set(f.id, { ...f, of: [] }); groups.get(f.id).of.push(n); }
-  const other = groups.get('') || { ...small, of: [] }; if (groups.size > 1) for (const [id, g] of groups) if (id && g.of.length < FEW) { other.of.push(...g.of); groups.delete(id); } if (other.of.length) groups.set('', other);
-  const boxes = districts([...groups.values()].map(g => ({ id: g.id, n: g.of.length + 2 }))), pos = new Map(), list = [];
+  const names = [...model.nodes.values()].map(n => n.category), products = model.area ? partsOf(names) : productsOf(names);
+  for (const n of model.nodes.values()) { const w = products.get(n.category), f = modules ? { id: `module:${n.area ?? ''}`, label: modules.get(n.area) || 'Not in the schema', color: colorOf(n.category) } : w ? { id: `word:${w}`, label: w, color: colorOf(n.category) } : familyOf(n.category) || small; if (!groups.has(f.id)) groups.set(f.id, { ...f, of: [] }); groups.get(f.id).of.push(n); }
+  const other = groups.get('') || { ...small, of: [] }; if (groups.size > 1 && !modules) for (const [id, g] of groups) if (id && g.of.length < FEW) { other.of.push(...g.of); groups.delete(id); } if (other.of.length) groups.set('', other);
+  const size = wallFor(model.nodes.size), boxes = districts([...groups.values()].map(g => ({ id: g.id, n: g.of.length + 2 })), size), pos = new Map(), list = [], links = model.links.map(l => ({ source: model.nodes.get(l.source).category, target: model.nodes.get(l.target).category, type: l.type }));
   for (const g of groups.values()) {
-    const b = boxes.get(g.id), own = new Set(g.of.map(n => n.category)), steps = layoutMap({ categories: Object.fromEntries(g.of.map(n => [n.category, 1])), links: model.links.map(l => ({ source: model.nodes.get(l.source).category, target: model.nodes.get(l.target).category, type: l.type })).filter(l => own.has(l.source) && own.has(l.target)) });
+    const b = boxes.get(g.id), own = new Set(g.of.map(n => n.category)), steps = layoutMap({ categories: Object.fromEntries(g.of.map(n => [n.category, 1])), links: links.filter(l => own.has(l.source) && own.has(l.target)) });
     let r = steps.next(); while (!r.done) { yield; r = steps.next(); }
-    const map = r.value, n = map.names.length, x = new Float32Array(n), y = new Float32Array(n), x0 = b.x + EDGE + 1.4, y0 = b.y + EDGE + 1.6, w = Math.max(0.1, b.w - 2 * EDGE - 2.8), h = Math.max(0.1, b.h - 2 * EDGE - 1.6 - WALL.head);
+    const map = r.value, n = map.names.length, x = new Float32Array(n), y = new Float32Array(n), tight = b.h < 16 ? 0.4 : 1, dx = (EDGE + 1.4) * (b.w < 16 ? 0.7 : 1), low = (EDGE + 1.6) * (tight < 1 ? 0.75 : 1), x0 = b.x + dx, y0 = b.y + low, w = Math.max(0.1, b.w - 2 * dx), h = Math.max(0.1, b.h - low - EDGE * tight - WALL.head); // a small one has no room to give away
     const [ax, bx] = [Math.min(...map.x), Math.max(...map.x)], [ay, by] = [Math.min(...map.y), Math.max(...map.y)]; for (let i = 0; i < n; i++) { x[i] = bx > ax ? (map.x[i] - ax) / (bx - ax) * w : w / 2; y[i] = by > ay ? (map.y[i] - ay) / (by - ay) * h : h / 2; }
     const k = Math.min(1.5, Math.sqrt(w * h / n / (NEAR[0] * NEAR[1]))), sx = NEAR[0] * k, sy = NEAR[1] * k; // what a district has room for, wider than high because names are
     let work = 0; for (let round = 0; round < 160; round++) {
       let most = 0; for (let i = 0; i < n; i++) { if ((work += n - i) > 12000) { work = 0; yield; } for (let j = i + 1; j < n; j++) { let dx = (x[j] - x[i]) / sx, dy = (y[j] - y[i]) / sy; const d = Math.hypot(dx, dy); if (d >= 1) continue; if (d < 1e-3) { dx = Math.cos(i * 2.4 + j); dy = Math.sin(i * 2.4 + j); } const f = (1 - d) / Math.max(d, 1e-3) * 0.45; x[i] -= dx * f * sx * 0.5; x[j] += dx * f * sx * 0.5; y[i] -= dy * f * sy * 0.5; y[j] += dy * f * sy * 0.5; most = Math.max(most, 1 - d); } }
       for (let i = 0; i < n; i++) { x[i] = Math.max(0, Math.min(w, x[i])); y[i] = Math.max(0, Math.min(h, y[i])); } if (most < 0.02) break;
     }
+    let least = 9; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) least = Math.min(least, Math.hypot((x[j] - x[i]) / sx, (y[j] - y[i]) / sy));
+    if (least < 0.55) { // too many for it to settle: rows, each category near where it wanted to be
+      const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * w / h * NEAR[1] / NEAR[0])))), rows = Math.ceil(n / cols), order = [...Array(n).keys()].sort((i, j) => y[i] - y[j] || i - j);
+      for (let r = 0; r < rows; r++) { const of = order.slice(r * cols, (r + 1) * cols).sort((i, j) => x[i] - x[j] || i - j); of.forEach((i, c) => { x[i] = of.length > 1 ? c / (of.length - 1) * w : w / 2; y[i] = rows > 1 ? r / (rows - 1) * h : h / 2; }); }
+    }
     map.names.forEach((c, i) => pos.set(idOf(c), onWall(x0 + x[i], y0 + y[i]))); list.push({ id: g.id, label: g.label, color: g.color, count: n, ...b }); yield;
   }
-  return { pos, districts: list };
+  return { pos, districts: list, wide: size.wide };
 }

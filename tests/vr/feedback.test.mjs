@@ -14,7 +14,7 @@ const setup = () => { const c = { t: 0 }, audio = fakeAudio(), f = createFeedbac
 const src = (gamepad, kind = 'controller') => ({ source: { kind, gamepad } });
 
 test('P-116 every cue of spec 4 has its pulse and rank', () => {
-  assert.deepEqual(CUES.target.pulse, [0.15, 8, 1]); assert.deepEqual(CUES.refused, { pulse: [0.6, 12, 2], rank: 3, sound: 'knock', gapMs: 0 }); assert.deepEqual(CUES.remove.pulse, [0.4, 15, 2]); assert.equal(CUES.catch.gapMs, 60); assert.equal(Object.keys(CUES).length, 18);
+  assert.deepEqual(CUES.target.pulse, [0.15, 8, 1]); assert.deepEqual(CUES.refused, { pulse: [0.6, 12, 2], rank: 3, sound: 'knock', gapMs: 0 }); assert.deepEqual(CUES.remove.pulse, [0.4, 15, 2]); assert.equal(CUES.catch.gapMs, 60); assert.equal(Object.keys(CUES).length, 19);
   for (const c of ['select', 'drop', 'arrive', 'remove', 'undo', 'redo', 'menu']) assert.equal(CUES[c].rank, 2);
 });
 test('P-116 a higher pulse is not cut by a lower one; an equal one replaces it', () => {

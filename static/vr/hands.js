@@ -70,5 +70,5 @@ export function createHands({ scene, xr, input, labels, hit, near, poke, coming 
       s.ring.visible = s.fill > 0; if (s.fill > 0) { s.ring.position.copy(p); s.ring.quaternion.copy(s.dot.quaternion); s.ring.scale.setScalar(0.0062 * k); s.ring.material.uniforms.k.value = s.fill; s.ring.material.uniforms.tint.value.set(dark ? 0x2dd4bf : 0x148f8a); }
     }
   }
-  return { slots, draw, samples: out => { for (const s of slots) if (s.source) out.push(sample(s)); }, slot: i => slots[i] || null, get bare() { return slots.some(s => s.source?.hand); }, hide: () => slots.forEach(hide) };
+  return { slots, draw, samples: out => { for (const s of slots) if (s.source) out.push(sample(s)); }, slot: i => slots[i] || null, get bare() { return slots.some(s => s.source?.hand); }, hide: () => slots.forEach(hide), /** All that is drawn of them. */ parts: () => slots.flatMap(s => [s.o, s.grip, s.hand, s.beam, s.dot, s.ring, s.joints, s.bones]) };
 }

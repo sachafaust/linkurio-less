@@ -796,9 +796,23 @@ def run_all(pg, url):
         pg.click("[data-panel=queries]")
         ev(pg, "openDataModel()"); pg.wait_for_selector("#dm-cy canvas", timeout=15000); pg.wait_for_timeout(1500)
         cats = ev(pg, "Object.keys(S.schema.categories).length")
-        shot(pg, "18-data-model"); pg.click(".modal [data-close]")
-        assert cats >= 30
-        return f"data model shows {cats} categories"
+        shot(pg, "18-data-model")
+        pg.wait_for_function("document.querySelectorAll('[data-dm-show] option').length > 20", timeout=20000)
+        drawn = "[...document.querySelector('.modal.dm')._dm.nodes()].map(n => n.data('absent'))"
+        pg.select_option("[data-dm-show]", "aws")
+        pg.wait_for_function(f"document.querySelector('[data-dm-wait]').classList.contains('is-done') && {drawn}.includes(1)", timeout=30000)
+        aws = ev(pg, drawn)
+        assert ev(pg, "Object.keys(S.schema.categories).length") == cats, "the product replaced the model that search and filters read"
+        ev(pg, "(() => { const f = window.fetch; window.fetch = (u, o) => String(u).includes('known=1') ? Promise.reject(new TypeError('Failed to fetch')) : f(u, o); window.fetchBack = () => { window.fetch = f; }; })()")
+        pg.select_option("[data-dm-show]", "azure"); pg.wait_for_selector("[data-dm-again]", timeout=15000)
+        ev(pg, "fetchBack()"); pg.click("[data-dm-again]")
+        pg.wait_for_function(f"document.querySelector('[data-dm-wait]').classList.contains('is-done') && {drawn}.length < 120", timeout=30000)
+        pg.select_option("[data-dm-show]", "")
+        pg.wait_for_function(f"document.querySelector('[data-dm-wait]').classList.contains('is-done') && !{drawn}.includes(1)", timeout=30000)
+        back = len(ev(pg, drawn))
+        pg.click(".modal [data-close]")
+        assert cats >= 30 and back == cats and len(aws) > 170
+        return f"data model shows {cats} categories; AWS has {len(aws)}, {sum(aws)} of them not in the data"
     check("understand your data model view", t_data_model)
 
     def t_minimap_dark():

@@ -14,7 +14,7 @@ const edge = (type, props = {}, more = {}) => ({ type, props, count: 1, merged: 
 
 test('P-88 the icon list is that of the 2D page', () => {
   const src = readFileSync(new URL('static/app.js', root), 'utf8'), re = /filter\(n => !(\/\^\(Menu.*?\)\/)\.test/.exec(src)[1]; const want = Object.keys(icons).filter(n => !new RegExp(re.slice(1, -1)).test(n));
-  assert.deepEqual(Y.ICON_CHOICES(icons), want); assert.equal(want.length, 89); assert.deepEqual(Y.PALETTE, JSON.parse(/const PALETTE = (\[.*?\]);/.exec(src)[1].replaceAll("'", '"'))); assert.equal(Y.PALETTE.length, 24);
+  assert.deepEqual(Y.ICON_CHOICES(icons), want); assert.equal(want.length, 90); assert.deepEqual(Y.PALETTE, JSON.parse(/const PALETTE = (\[.*?\]);/.exec(src)[1].replaceAll("'", '"'))); assert.equal(Y.PALETTE.length, 24);
 });
 test('P-86 colours: default, live change, bad text ignored, reset, reload', () => {
   const s = make(), n = node('AWSAccount'), was = s.nodeColor(n), v = s.version; assert.equal(was, cfg.categories.AWSAccount.color); s.setCat('AWSAccount', { color: 'rebeccapurple' }); assert.equal(s.nodeColor(n), '#663399'); assert.ok(s.version > v);

@@ -22,7 +22,8 @@ import { missing, PANELS } from './panels.js';
 import * as D from './doc.js';
 import * as Sel from './select.js';
 import { createSigns } from './signs.js';
-import { sizeOf, WALL } from './schema.js';
+import { createCamera } from './camera.js';
+import { bend, sizeOf, WALL } from './schema.js';
 import { redact } from './text.js';
 
 const $ = s => document.querySelector(s), params = new URLSearchParams(location.search), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -90,13 +91,18 @@ const handle = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.15, 4, 10).rota
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), q1 = new THREE.Quaternion(), inverse = new THREE.Matrix4(), R = new THREE.Ray(), head = { pos: new THREE.Vector3(0, EYE, 0), q: new THREE.Quaternion() };
 let screen = true, stage = 'screen', xrOk = false, exploring = false, needPlace = false; // screen: one flat picture, not a headset
 const flat = () => !renderer.xr.isPresenting, live = () => !flat() || !xrOk || exploring, twoEyes = () => !!window.__emulate?.state.stereo, onePicture = () => !!window.__emulate && !twoEyes();
-const worldOf = (i, out = new THREE.Vector3()) => out.fromArray(S.pos, i * 3).applyMatrix4(graph.matrixWorld), where = i => worldOf(i, v4).toArray(), local = (p, out) => out.copy(p).applyMatrix4(inverse.copy(graph.matrixWorld).invert());
+let farNow = 1; /** Draws the wall as far away as it stands. */
+function stand() { if (farNow === pose.out) return false; farNow = pose.out; view.setFar(farNow); view.setPositions(S.pos); signs.place(farNow); if (space.inside) view.labelBudget(captions()); return true; }
+/** How many captions the view may have. Far away the names of the districts say more than some of the categories. */
+const captions = () => (stats.step > 2 ? 12 : !space.inside ? 28 : pose.out > 1.6 ? 0 : 46);
+const bent = (v, back) => { if (space.inside && pose.out !== 1) v.fromArray(bend(v.toArray(bentAt), 0, pose.out, back)); return v; }, bentAt = [0, 0, 0]; // the wall can stand further away than its nodes were laid out
+const worldOf = (i, out = new THREE.Vector3()) => bent(out.fromArray(S.pos, i * 3)).applyMatrix4(graph.matrixWorld), where = i => worldOf(i, v4).toArray(), local = (p, out) => bent(out.copy(p).applyMatrix4(inverse.copy(graph.matrixWorld).invert()), true);
 
 const space = createSpace({
   rest: () => S.rest, count: () => S.G.nodes.length, hidden: () => S.G.hidden, radius: i => view.radius(i), floors: () => floors, free: () => ui.free(), screen: () => screen, live, still: () => prefs.reduceMotion, gaze: () => rig.worldToLocal(v1.set(0, 0, -WALL.radius).applyQuaternion(head.q).add(head.pos)).clone(),
   lens() { if (flat()) { const h = Math.tan(camera.fov / 2 * DEG); return [h * camera.aspect, h, -camera.rotation.x]; } if (onePicture()) { const h = Math.tan(window.__emulate.device.fovy / 2); return [h * innerWidth / innerHeight, h, 5 * DEG]; } return twoEyes() ? [0.9, 0.62, 5 * DEG] : [1, 0.78, 5 * DEG]; }, // what a wearer takes in without turning the head
 });
-const { pose } = space;
+const { pose } = space, lens = createCamera({ renderer, scene });
 
 // ---------- input, feedback, panels ----------------------------------------------------
 const input = createInput({ main: prefs.mainHand, probe: { micro: params.has('micro') } }), feedback = createFeedback(), labels = createLabels({ scene, input, theme }), hints = createHints({ input });
@@ -107,7 +113,7 @@ const MISSING = missing(name => !!ui.panel(name));
 const sourceOf = src => { const s = hands.slot(src)?.source; return s ? { kind: s.hand ? 'hand' : 'controller', gamepad: s.gamepad } : null; };
 let lastSrc = null; const cue = (name, i, more) => feedback.play(name, { source: sourceOf(i?.src ?? lastSrc), at: i?.hit?.dist ? i.hit.point : undefined, ...more });
 const refuse = (text, i) => { say({ text, cue: 'refused', src: i?.src }); return false; };
-const menuEnv = () => ({ G: S.G, sel: S.sel, S: { source: S.source, sources: S.sources, queries: S.queries, view: store.view, budget: S.budget, prefs, path: S.path, ready: S.ready, status: S.status, room: S.room }, theme, gate: GATE, words: words(), graphqlName: 'Wiz', canPaste: !!store.clip(), history: history.list(), missing: MISSING });
+const menuEnv = () => ({ G: S.G, sel: S.sel, S: { source: S.source, sources: S.sources, queries: S.queries, view: store.view, budget: S.budget, prefs, path: S.path, ready: S.ready, status: S.status, room: S.room }, theme, gate: GATE, words: words(), graphqlName: 'Wiz', canPaste: !!store.clip(), history: history.list(), missing: MISSING, home: room === plan ? data.datamodel?.pos : null });
 const words = () => ({ doubleTap: input.shortcut('expand.default', data.kind) || 'Double tap' });
 function model() {
   const env = menuEnv(); data.coach = coach.view({ kind: data.kind, main: prefs.mainHand }); const age = S.status?.cache?.age_s;
@@ -120,7 +126,7 @@ function refreshUi() {
 }
 /** The start screen has the switch of the data source too. */
 function paintSources() {
-  const box = $('#sources'), list = S.sources.length > 1 ? S.sources : [], key = list.map(s => s.id + s.label).join(); box.hidden = !list.length; if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...list.map(s => Object.assign(document.createElement('button'), { type: 'button', textContent: s.label, value: s.id, onclick: () => void run({ cmd: 'source.switch', args: { id: s.id } }) }))); }
+  const box = $('#sources'), list = S.sources.length > 1 ? S.sources : [], key = list.map(s => s.id + s.label).join(); $('#from').hidden = !list.length; if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...list.map(s => Object.assign(document.createElement('button'), { type: 'button', textContent: s.label, value: s.id, onclick: () => void run({ cmd: 'source.switch', args: { id: s.id } }) }))); }
   for (const b of box.children) { b.setAttribute('aria-pressed', String(b.value === S.source?.id)); b.disabled = !!S.busy; }
 }
 let keptFiles = ''; function paintKept() { // what was made or saved in VR and needs a browser: files and web links
@@ -138,6 +144,7 @@ function setOnline(ok, why = '') { if (ok === S.online && why === S.down) return
 function setBusy(label, ids = []) { S.busy = label ? { label, ids, since: performance.now() } : null; touchUi(); paintStatus(); if (!label) setTimeout(beginLesson); }
 
 // ---------- from the document to the picture ---------------------------------------------
+const ABSENT = '#59606b'; // a category that the data does not hold
 let shape = null, floors = null, laid = null, stream = null, masksOld = true, M = null, simOld = false, growIn = false;
 const shapeOf = d => [d.nodes, d.hubs, d.raw, d.edgeGroups, d.rule, d.open, style.version, prefs.hideFiltered], sameList = (a, b) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);
 function job(G) { // what sim.js needs to know
@@ -150,17 +157,18 @@ function rebuild() {
   const n = G.nodes.length, old = S.pos, pos = new Float32Array(n * 3), rest = G.pos;
   for (let i = 0; i < n; i++) { let j = was.index.get(G.nodes[i].id); if (j === undefined) { const g = was.groupOf.get(G.nodes[i].id); j = g === undefined ? undefined : was.index.get(g); } if (j === undefined) for (const a of G.adj[i]) if ((j = was.index.get(G.nodes[a.to].id)) !== undefined) break; pos.set(j === undefined || j * 3 + 2 >= old.length ? rest.subarray(i * 3, i * 3 + 3) : old.subarray(j * 3, j * 3 + 3), i * 3); }
   S.G = G; S.pos = pos; S.rest = placed(G); if (stream && !stream.done) stream = same ? { ...stream, G } : null; else stream = null;
-  if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: room === plan ? d => ({ ...style.node(d), size: sizeOf(d) }) : d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always }); }
+  if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: room === plan ? d => ({ ...style.node(d), size: sizeOf(d), ...(d.absent ? { color: ABSENT } : null) }) : d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always, plain: room === plan && data.datamodel?.known?.directed === false }); }
   S.sel = Sel.prune(G, S.sel); if (S.path && (!G.index.has(S.path.from) || S.path.route?.some(id => !G.index.has(id)))) endPath();
   if (gestures.size && same) { simOld = true; for (let i = 0; i < n; i++) if (sim.pinned[i] !== G.pinned[i]) sim.pin(i, G.pinned[i]); } else { loadSim(); if (prefs.reduceMotion) S.pos.set(goalPos()); } S.moving = far(S.pos, goalPos());
   view.setPositions(S.pos); standIn(); masksOld = true; paintState(); space.measure(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); touchUi();
 }
 /** On the wall of the data model the wearer stands in the middle. Any other picture stands in front of them. */
 function standIn() {
-  const on = room === plan && history.doc.layout.name === 'wall', was = space.inside > 0; signs.show(on ? data.datamodel?.districts || null : null, theme === 'dark'); if (on === was) return;
-  space.inside = on ? WALL.radius : 0; view.labelBudget(stats.step > 2 ? 12 : on ? 46 : 28); pose.spin = 0; space.fit(false); seenRoom = '';
+  const on = room === plan && history.doc.layout.name === 'wall', was = space.inside > 0; signs.show(on ? data.datamodel?.districts || null : null, theme === 'dark'); if (on) space.wide = data.datamodel?.wide || WALL.wide; if (on === was) return;
+  const left = room !== plan ? null : was ? space.goal() : stood; space.inside = on ? WALL.radius : 0; stood = on ? null : left; stand(); view.labelBudget(captions()); pose.spin = 0; space.fit(false); if (on && left) space.restore(left, false); seenRoom = '';
 }
 /** Changes the room. Each keeps its selection, its place and its way back; nothing of the data model is ever saved as the user's graph. */
+let stood = null; // where the wall stood when a part of the model came in front of it
 const aside = {}, leaving = () => ({ sel: S.sel, cam: { ...space.goal(), framed: space.framed }, list: walks.list, at: walks.at, lost, laid });
 function enter(name, doc) {
   const to = name === 'model' ? plan : own; if (to === room && !doc) return true; handleAll(input.cancel('replaced')); ui.closeMenu(); clearTimeout(counting); summary = null;
@@ -246,7 +254,7 @@ function paintState() {
 /** On the wall a link to another part of it would run across the whole view. It shows with the category it belongs to: pointed at, or selected. */
 let longs = { G: null, key: '', long: null, mask: null };
 function nearOnly(G) {
-  if (!space.inside) return G.curveHidden; if (longs.G !== G) { const r = S.rest, most = Math.cos(24 * DEG) * WALL.radius ** 2; longs = { G, key: null, mask: null, long: Uint8Array.from(G.curves, c => (r[c.a * 3] * r[c.b * 3] + r[c.a * 3 + 1] * r[c.b * 3 + 1] + r[c.a * 3 + 2] * r[c.b * 3 + 2] < most ? 1 : 0)) }; }
+  if (!space.inside) return G.curveHidden; if (longs.G !== G) { const r = S.rest, most = Math.cos(24 * DEG), size = i => Math.hypot(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]) || 1; longs = { G, key: null, mask: null, long: Uint8Array.from(G.curves, c => (!(space.isOut(c.a) && space.isOut(c.b)) && r[c.a * 3] * r[c.b * 3] + r[c.a * 3 + 1] * r[c.b * 3 + 1] + r[c.a * 3 + 2] * r[c.b * 3 + 2] < most * size(c.a) * size(c.b) ? 1 : 0)) }; }
   const on = new Set([...S.sel.nodes]); if (!on.size && hover?.on === 'node') on.add(hover.id); const key = [...on].join('\n') + '|' + [...S.sel.edges].join('\n'); if (key === longs.key) return longs.mask; longs.key = key;
   return longs.mask = Uint8Array.from(G.curves, (c, i) => (G.curveHidden[i] || longs.long[i] && !on.has(G.nodes[c.a].id) && !on.has(G.nodes[c.b].id) && !c.ids.some(id => S.sel.edges.has(id)) ? 1 : 0));
 }
@@ -317,7 +325,7 @@ const table = {
   'budget.set': a => { S.session = a; S.budget = applyBudget(S.status?.budget, VR_LIMIT, a); say('Used until this page closes'); }, exit: () => { const s = renderer.xr.getSession(); if (s) s.end(); else if (xrOk) enterVR(); else location.href = '/'; },
 };
 /** What the commands of a panel file get besides their arguments. capture(f): the next presses on nodes go to f(id) until capture(null); f may return false to let one pass. */
-const app = { takeSource, firstScene, begin: () => begun.add(own), readQueries, rebuild: () => rebuild(), /** Makes the names of the districts ready before the wall is shown, so no frame waits for them. */ warm: list => { signs.show(list, theme === 'dark'); signs.group.visible = room === plan && space.inside > 0; return Promise.race([renderer.compileAsync(signs.group, camera, scene).catch(() => {}), sleep(1500)]); }, S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, places: () => places(), capture(f) { capture = f; }, get captured() { return !!capture; }, enter, arrange, /** Puts what arrange() found into the step it belongs to. */ positions: (token, pos) => { const d = plan.doc; if (!token || !plan.amend(token, x => D.setPositions(x, pos))) plan.commit(D.setPositions(d, pos), 'moving', S.sel); } };
+const app = { /** What the wearer sees now, twice: { graph, all }, as canvases. */ shoot: () => shooting ||= new Promise((done, fail) => { snapped = { done, fail, wait: 2, got: {} }; }).finally(() => { shooting = snapped = null; }), /** Shows what the controls do for a while. */ showControls: ms => { labels.flash(undefined, ms); }, inVr: () => !flat(), takeSource, firstScene, begin: () => begun.add(own), readQueries, rebuild: () => rebuild(), /** Makes the names of the districts ready before the wall is shown, so no frame waits for them. */ warm: list => { signs.show(list, theme === 'dark'); signs.group.visible = room === plan && space.inside > 0; return Promise.race([renderer.compileAsync(signs.group, camera, scene).catch(() => {}), sleep(1500)]); }, S, data, api, ops, store, history, space, ui, run: (c, ctx) => run(c, ctx), say, refuse, setSel, touch: () => touchUi(), setBusy, gate: GATE, indexes, nameOf, get style() { return style; }, get view() { return view; }, get sim() { return sim; }, get head() { return head; }, useStyle: () => useStyle(), redraw() { masksOld = true; touchUi(); }, places: () => places(), capture(f) { capture = f; }, get captured() { return !!capture; }, enter, arrange, /** Puts what arrange() found into the step it belongs to. */ positions: (token, pos) => { const d = plan.doc; if (!token || !plan.amend(token, x => D.setPositions(x, pos))) plan.commit(D.setPositions(d, pos), 'moving', S.sel); } };
 let capture = null;
 /** Every way out of a path: its panel, its line and its claim on the next press go together. */
 function endPath() { if (S.path || capture) table['path.end']({}); S.path = null; places(); capture = null; view.setStroke(null); masksOld = true; touchUi(); }
@@ -326,7 +334,7 @@ const REFUSED = { 'query.edit': 'saveQuery', 'query.duplicate': 'saveQuery', 'qu
 const GROWS = new Set(['expand.default', 'expand.selection', 'expand.branch', 'expand.more', 'hub.load', 'group.toggle']), ENDS_ADD = new Set(['model.expand', 'model.remove', ...GROWS, 'remove', 'pin', 'hide', 'copy', 'paste', 'path.find', 'path.from', 'focus.neighbors', 'nodes.group']); // what one does with a set of nodes: the Add tool has served then
 /** The room of the data model: what a command of the graph means there, and which ones mean the same. Everything else is refused, so nothing of the graph can change unseen. */
 const IN_MODEL = { 'expand.default': a => ({ cmd: 'model.expand', args: { ids: [a.id] } }), 'expand.selection': () => ({ cmd: 'model.expand' }), search: () => ({ cmd: 'model.find' }), commands: () => ({ cmd: 'model.find' }), remove: a => ({ cmd: 'model.remove', args: { ids: a.items?.nodes || [...S.sel.nodes] } }) };
-const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'panels.back', 'panel.close', 'cache.refresh', 'source.switch', 'loop.other', 'loop.add']);
+const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'panels.back', 'panel.close', 'cache.refresh', 'source.switch', 'loop.other', 'loop.add', 'shot.take', 'shot.save']);
 /** Runs a command. Gives true when it was known and allowed, after it is done. */
 async function run(c, ctx = {}) {
   if (!c?.cmd) return false; if (ctx.src != null) lastSrc = ctx.src; const f = table[c.cmd], a = c.args || {}, name = a.name; VR.ran.push(c.cmd); if (VR.ran.length > 200) VR.ran.shift(); touchUi();
@@ -370,7 +378,9 @@ function closeOne(ctx) {
 const EMPTY = Object.freeze({ on: 'empty', key: 'empty', id: null, ids: Object.freeze([]), kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: Object.freeze([0, 0, 0]) });
 const targets = new Map(), rays = [{}, {}, {}, {}]; let again = null, lastTap = -1e9; // targets: one object for each thing, so pointing makes little garbage
 function targetOf(on, id, kind = null, ids = EMPTY.ids) { const key = `${on}/${id}`; let t = targets.get(key); if (!t) targets.set(key, t = { on, key, id, ids, kind, panel: null, control: null, drag: 'none', off: false }); return t; }
-const hitAt = (t, dist, ray) => ({ on: t.on, key: t.key, id: t.id, ids: t.ids, kind: t.kind, panel: t.panel, control: t.control, drag: t.drag, off: t.off, dist, point: [ray.o[0] + ray.d[0] * dist, ray.o[1] + ray.d[1] * dist, ray.o[2] + ray.d[2] * dist] });
+const hitAt = (t, dist, ray) => ({ on: t.on, key: t.key, id: t.id, ids: t.ids, kind: t.kind, panel: t.panel, control: t.control, drag: t.drag, off: t.off, loose: t.on === 'node' && space.inside > 0 && canPull(t.id), dist, point: [ray.o[0] + ray.d[0] * dist, ray.o[1] + ray.d[1] * dist, ray.o[2] + ray.d[2] * dist] });
+/** On the wall a press takes hold of all of it. A category that is selected, or that stands in front of it already, comes alone. */
+const canPull = id => S.sel.nodes.has(id) || space.isOut(S.G.index.get(id) ?? 0);
 const modal = () => !!ui.dialog() || !!ui.typing() || data.finding;
 function hit(ray, aim, slot = 3) {
   const h = ui.group.visible ? ui.hit(ray, rays[slot]) : null, panel = () => { const t = ui.target(h); return hitAt(t, h.dist, ray); }; if (h && (h.panel.base.over || modal())) return panel(); if (!graph.visible || modal() || !live()) return h ? panel() : EMPTY;
@@ -410,7 +420,7 @@ const modsOf = i => { const m = i.src === MOUSE ? mouse.m.mod : null; return { a
 function onIntent(i, dt) {
   labels.saw(i); if (i.type === 'tap' || i.type === 'press' || i.type === 'menu') lastSrc = i.src; if (i.type === 'press' || i.type === 'tap') pointing = i.src;
   if (i.type === 'tap' && i.hit?.on === 'panel' && underIt(i)) i = { ...i, count: 2, hit: first.hit };
-  if (i.hit?.on === 'panel' && !(i.type === 'drag' && GRAPH_DRAG.has(i.verb)) && !['close', 'undo', 'redo', 'commands', 'locate', 'minimap', 'hold'].includes(i.type)) { i.dt = dt; if (i.type === 'hover') setHover(i); if (i.type === 'tap' && menuFresh(i)) return; if (i.type === 'tap' && !i.hit.control && !['menu', 'toast'].includes(i.hit.panel)) ui.closeMenu(); ui.handle(i); if (i.type === 'tap') { lastTap = i.t; if (i.hit.off) touchUi(); } if (i.type === 'settle' && i.hit.control) cue('target', i); return; }
+  if (i.hit?.on === 'panel' && !(i.type === 'drag' && GRAPH_DRAG.has(i.verb)) && !['close', 'undo', 'redo', 'commands', 'locate', 'minimap', 'home', 'hold'].includes(i.type)) { i.dt = dt; if (i.type === 'hover') setHover(i); if (i.type === 'tap' && menuFresh(i)) return; if (i.type === 'tap' && !i.hit.control && !['menu', 'toast'].includes(i.hit.panel)) ui.closeMenu(); ui.handle(i); if (i.type === 'tap') { lastTap = i.t; if (i.hit.off) touchUi(); } if (i.type === 'settle' && i.hit.control) cue('target', i); return; }
   switch (i.type) {
     case 'hover': ui.handle(i); setHover(i); break;
     case 'settle': cue('target', i); break;
@@ -421,7 +431,7 @@ function onIntent(i, dt) {
     case 'menu': comeAlong(); if (ui.menuOpen()) ui.closeMenu(); if (!S.ready) refuse('Initializing…', i); else if (i.hit.on !== 'handle') menuAt(i.hit, i); break;
     case 'menu-run': ui.handle(i); break;
     case 'close': closeOne(i); break;
-    case 'undo': case 'redo': case 'commands': case 'minimap': if (i.type === 'commands') comeAlong(); run({ cmd: i.type }, { src: i.src, kind: i.kind }); break;
+    case 'undo': case 'redo': case 'commands': case 'minimap': case 'home': if (i.type === 'commands') comeAlong(); run({ cmd: i.type === 'home' ? 'fit' : i.type }, { src: i.src, kind: i.kind }); break;
     case 'history': pastBy(i); break;
     case 'locate': if (S.ready) locate(i.again); break;
     case 'pin-flip': for (const g of gestures.values()) if (g.verb === 'node') { g.flip = !g.flip; say(prefs.pinOnDrag !== g.flip ? 'Will be pinned where you let go' : 'Will not be pinned'); cue(prefs.pinOnDrag !== g.flip ? 'toggle-on' : 'toggle-off', i); } break;
@@ -456,7 +466,7 @@ function tap(i) {
 }
 /** Who looks to the side of the wall and presses there gets the panels there too. The wall stays where it is. */
 function comeAlong() {
-  if (!space.inside || flat() || stage === 'screen') return; v1.set(0, 0, -1).applyQuaternion(head.q); const a = Math.atan2(-v1.x, -v1.z), by = Math.atan2(Math.sin(a - rig.rotation.y), Math.cos(a - rig.rotation.y)); if (Math.abs(by) < 38 * DEG) return;
+  if (!space.inside || flat() || stage === 'screen' || gestures.size) return; v1.set(0, 0, -1).applyQuaternion(head.q); const a = Math.atan2(-v1.x, -v1.z), by = Math.atan2(Math.sin(a - rig.rotation.y), Math.cos(a - rig.rotation.y)); if (Math.abs(by) < 38 * DEG) return;
   rig.rotation.y += by; rig.updateMatrixWorld(true); space.follow(by);
 }
 const rayOf = src => (src === MOUSE ? mouseRay.d : hands.slot(src)?.ray?.d) || [0, 0, 0], mouseRay = { o: [0, 0, 0], d: [0, 0, -1] };
@@ -465,16 +475,18 @@ function pastBy(i) {
   if (!mayStep()) return; const n = clamp(i.steps || 0, -l.at, l.labels.length - l.at); if (S.past?.steps !== n) cue('strand', i); S.past = { ...l, steps: n }; touchUi();
 }
 function stick(i, dt) {
-  const { verb, x, y } = i, k = dt || 1 / 72; if (verb === 'depth') { for (const g of gestures.values()) if (g.depth && g.src === i.src) g.depth = clamp(g.depth * Math.exp(-y * k * 1.3), 0.25, 6); return; }
+  const { verb, x, y } = i, k = dt || 1 / 72; if (verb === 'depth') { for (const g of gestures.values()) if (space.inside && g.verb === 'carry' && g.src === i.src) space.push(Math.exp(y * k * 1.1), g.ahead); else if (g.depth && g.src === i.src) g.depth = clamp(g.depth * Math.exp(-y * k * 1.3), 0.25, 6); return; }
   if (verb === 'radius') return sizeBrush(Math.exp(-y * k * 1.4), true); if (verb === 'amount') { if (i.phase === 'start') amountAt = 0; if (i.phase === 'end' || i.t - amountAt < 180) return; amountAt = i.t; return void table['pull.amount']({ by: Math.sign(x) }); }
-  if (i.phase === 'end' || laying) return; if (space.inside && verb === 'pan') { if (i.phase === 'start') comeAlong(); return space.turn(-x * 60 * DEG * k, -y * 30 * DEG * k); } if (verb === 'zoom' && y) space.zoom(Math.exp(-y * k * 1.1), spotOf(i.hit)); else if (verb === 'turn' && x) space.turn(x * 72 * DEG * k, 0); else if (verb === 'pan') space.move(v1.set(x * 0.6 * k, -y * 0.6 * k, 0).applyQuaternion(q1.copy(rig.quaternion).invert().multiply(head.q)));
+  if (i.phase === 'end' || laying) return; if (space.inside && verb === 'pan') { if (i.phase === 'start') comeAlong(); return space.turn(x * 60 * DEG * k, -y * 30 * DEG * k); } if (verb === 'zoom' && y) space.zoom(Math.exp(-y * k * 1.1), spotOf(i.hit)); else if (verb === 'turn' && x) space.turn(x * 72 * DEG * k, 0); else if (verb === 'pan') space.move(v1.set(x * 0.6 * k, -y * 0.6 * k, 0).applyQuaternion(q1.copy(rig.quaternion).invert().multiply(head.q)));
 }
 let amountAt = 0;
 
 // ---------- gestures -----------------------------------------------------------------------------
+/** The hand itself, not the far end of its ray. */
+const handOf = i => i.ray.o;
 const reachIn = p => rig.worldToLocal(new THREE.Vector3(...p));
 /** Something held at the end of the ray. Pushing the hand forward sends it further than the hand went. */
-function carried(g, i) { if (i.via === 'near') return v1.fromArray(i.reach); const { o, d } = i.ray; if (g.o) g.depth = clamp(g.depth + ((o[0] - g.o[0]) * d[0] + (o[1] - g.o[1]) * d[1] + (o[2] - g.o[2]) * d[2]) * 2.5, 0.25, 6); g.o = o; return v1.set(o[0] + d[0] * g.depth, o[1] + d[1] * g.depth, o[2] + d[2] * g.depth); }
+function carried(g, i) { if (i.via === 'near') return v1.fromArray(i.reach); const { o, d } = i.ray; if (g.o) g.depth = clamp(g.depth + ((o[0] - g.o[0]) * d[0] + (o[1] - g.o[1]) * d[1] + (o[2] - g.o[2]) * d[2]) * 2.5, 0.25, 8); g.o = o; return v1.set(o[0] + d[0] * g.depth, o[1] + d[1] * g.depth, o[2] + d[2] * g.depth); }
 function drag(i) {
   if (i.phase === 'start') { if (ui.menuLoose()) ui.closeMenu(); pose.spin = 0; pose.to = null; const g = { verb: i.verb, src: i.src, at: performance.now() }; if (GRAB[i.verb] && GRAB[i.verb](g, i) !== false) gestures.set(i.id, g); busyHand(i.src, true); return; }
   if (i.phase !== 'move') busyHand(i.src, false); const g = gestures.get(i.id); if (!g) return; if (i.phase === 'move') return void MOVE[i.verb]?.(g, i); if (i.phase === 'end') MOVE[i.verb]?.(g, i);
@@ -484,10 +496,10 @@ const busyHand = (src, on) => { const s = hands.slot(src); if (s) s.busy = on; }
 const settled = i => { if (laying || ops.running && stream) { refuse('Laying out. Try again in a moment.', i); return false; } if (S.moving) { S.pos.set(goalPos()); S.moving = false; view.setPositions(S.pos); } return true; };
 const GRAB = {
   node(g, i) {
-    if (!settled(i)) return false; const h = i.hit, id = h.id, G = S.G, open = x => G.groups.find(q => q.id === x && q.open), of = x => open(x)?.members || [x]; g.ids = S.sel.nodes.has(id) ? [id, ...[...S.sel.nodes].filter(x => x !== id)] : [id]; g.id = id; const at = indexes(g.ids.flatMap(of)); if (sim.active || simOld) loadSim();
-    const taken = sim.grab(at, { follow: prefs.follow }); if (!taken) return false; g.lead = taken[0]; g.flip = false; g.start = worldOf(g.lead); g.depth = Math.max(0.25, v2.fromArray(i.from.o).distanceTo(g.start)); g.o = i.from.o; g.hold = i.via === 'near' ? g.start.clone().sub(v1.fromArray(i.reach)) : g.start.clone().sub(v1.fromArray(i.from.d).multiplyScalar(g.depth).add(v2)); g.travel = 0; cue('grab', i);
+    if (!settled(i)) return false; const h = i.hit, id = h.id, G = S.G, open = x => G.groups.find(q => q.id === x && q.open), of = x => open(x)?.members || [x]; g.wall = space.inside > 0; g.ids = S.sel.nodes.has(id) && !g.wall ? [id, ...[...S.sel.nodes].filter(x => x !== id)] : [id]; g.id = id; const at = indexes(g.ids.flatMap(of)); if (sim.active || simOld) loadSim();
+    const taken = sim.grab(at, { follow: prefs.follow && !g.wall }); if (!taken) return false; g.lead = taken[0]; g.flip = false; g.start = worldOf(g.lead); g.depth = Math.max(0.25, v2.fromArray(i.from.o).distanceTo(g.start)); g.o = i.from.o; g.most = 2.2; for (let k = 0; k < S.rest.length; k += 3) g.most = Math.max(g.most, Math.hypot(S.rest[k], S.rest[k + 1], S.rest[k + 2]) * 1.1); g.hold = i.via === 'near' ? g.start.clone().sub(v1.fromArray(i.reach)) : g.start.clone().sub(v1.fromArray(i.from.d).multiplyScalar(g.depth).add(v2)); g.travel = 0; cue('grab', i);
   },
-  turn(g, i) { if (laying) return false; comeAlong(); g.last = null; }, carry(g, i) { comeAlong(); g.depth = rig.localToWorld(v1.copy(pose.pos)).distanceTo(v2.fromArray(i.ray.o)); cue('grab', i); }, both(g, i) { g.last = null; },
+  turn(g, i) { if (laying) return false; comeAlong(); g.last = null; }, carry(g, i) { comeAlong(); g.depth = rig.localToWorld(v1.copy(pose.pos)).distanceTo(v2.fromArray(i.ray.o)); cue('grab', i); }, both(g, i) { if (space.inside) comeAlong(); g.last = null; },
   stroke(g, i) {
     if (!S.ready || !settled(i)) return false; pose.spin = 0; comeAlong(); if (i.stroke !== 'brush') S.chip = null; g.kind = i.stroke; g.base = S.sel; if (i.stroke === 'brush') { const d = i.hit.dist || rig.localToWorld(v1.copy(pose.pos)).distanceTo(v2.fromArray(i.ray.o)); g.erase = i.hit.on === 'node' && S.sel.nodes.has(i.hit.id); g.tool = createBrush({ base: S.sel, erase: g.erase, radius: brushSize, depth: d }); MOVE.stroke(g, i); return; }
     g.add = i.add || S.mode.lassoAdd; g.tool = createLasso({ mode: i.stroke === 'edge' ? 'edge' : 'node', add: g.add, base: S.sel, head: head.pos.toArray(), centre: space.inside ? head.pos.toArray() : rig.localToWorld(v1.copy(pose.pos)).toArray() }); g.tool.move(i.from); MOVE.stroke(g, i); cue('grab', i);
@@ -498,18 +510,31 @@ const GRAB = {
   },
   scroll: () => false, slide: () => false, panel: () => false, row: () => false,
 };
+/** Pushing the hand away sends the wall away, pulling brings what was grabbed closer. An arm's length goes most of the way. at and ahead: the hand and the direction, in the space of the wearer. */
+function shove(g, at, ahead, still = 0.025) {
+  at = at.clone().sub(rig.worldToLocal(v3.copy(head.pos))); ahead = ahead.clone(); ahead.y *= 0.5; ahead.normalize(); // as seen from the wearer, who may walk or turn
+  if (!g.from) { g.from = at; g.ahead = ahead; g.sum = g.gone = 0; return; } const way = v2.addVectors(ahead, g.ahead).normalize(); g.sum += v3.subVectors(at, g.from).dot(way); g.from = at; g.ahead = ahead; // step by step along the ray: a swing of the arm goes across it and only turns
+  const d = g.sum, gone = Math.sign(d) * Math.max(0, Math.abs(d) - still), by = gone - g.gone; if (Math.abs(by) < 5e-4) return;
+  g.gone = gone; space.push(Math.exp(by * 4.5), g.ahead); g.turned = (g.turned || 0) + Math.abs(by);
+}
+const inRig = d => new THREE.Vector3(...d).applyQuaternion(q1.copy(rig.quaternion).invert());
 /** The wall goes with the ray, as if it were held there. */
 function follow(g, i, glide) {
-  const d = v1.fromArray(i.ray.d).applyQuaternion(q1.copy(rig.quaternion).invert()), az = Math.atan2(d.x, -d.z), el = Math.asin(clamp(d.y, -1, 1)); if (g.az != null) { const by = -Math.atan2(Math.sin(az - g.az), Math.cos(az - g.az)) / pose.scale; space.turn(by, (el - g.el) / pose.scale); g.turned = (g.turned || 0) + Math.abs(by); if (glide) pose.spin = pose.spin * 0.7 + by / Math.max(frameDt, 0.005) * 0.3; } g.az = az; g.el = el;
+  const d = v1.fromArray(i.ray.d).applyQuaternion(q1.copy(rig.quaternion).invert()), az = Math.atan2(d.x, -d.z), el = Math.asin(clamp(d.y, -1, 1)); if (g.az != null) { const n = space.nearness(), by = -Math.atan2(Math.sin(az - g.az), Math.cos(az - g.az)) / n; space.turn(by, (el - g.el) / n); g.turned = (g.turned || 0) + Math.abs(by); if (glide) pose.spin = pose.spin * 0.7 + by / Math.max(frameDt, 0.005) * 0.3; } g.az = az; g.el = el;
 }
 const MOVE = {
-  node(g, i) { const p = carried(g, i).add(g.hold); g.travel = Math.max(g.travel, p.distanceTo(g.start)); local(p, v2); const r = v2.length(); if (r > 2.2) v2.multiplyScalar(2.2 / r); sim.drag(g.lead, v2.x, v2.y, v2.z); },
+  node(g, i) {
+    if (g.wall) { // an arm's length brings it from the wall to the hand. It never comes into the face, nor goes behind the wall
+      if (i.via !== 'near') { const { o, d } = i.ray; g.depth = clamp(g.depth * Math.exp(((o[0] - g.o[0]) * d[0] + (o[1] - g.o[1]) * d[1] + (o[2] - g.o[2]) * d[2]) * 4), 0.4, 12); g.o = o; v1.set(o[0] + d[0] * g.depth, o[1] + d[1] * g.depth, o[2] + d[2] * g.depth); } else v1.fromArray(i.reach);
+      const p = v1.add(g.hold); g.travel = Math.max(g.travel, p.distanceTo(g.start)); v3.subVectors(p, head.pos); if (v3.length() < 0.48) p.copy(head.pos).add(v3.setLength(0.48)); local(p, v2); v2.setLength(clamp(v2.length(), 0.55, WALL.radius)); sim.drag(g.lead, v2.x, v2.y, v2.z); return;
+    }
+    const p = carried(g, i).add(g.hold); g.travel = Math.max(g.travel, p.distanceTo(g.start)); local(p, v2); const r = v2.length(); if (r > g.most) v2.multiplyScalar(g.most / r); sim.drag(g.lead, v2.x, v2.y, v2.z); },
   turn(g, i) {
-    if (space.inside) return follow(g, i, true); const p = i.kind === 'mouse' ? v1.set(mouse.m.px, -mouse.m.py, 0) : v1.copy(reachIn(i.reach)), k = i.kind === 'mouse' ? 0.006 : Math.PI / 0.45; if (g.last) { const dx = (p.x - g.last.x) * k; space.turn(dx, -(p.y - g.last.y) * k); g.turned = (g.turned || 0) + Math.abs(dx); pose.spin = pose.spin * 0.7 + dx / Math.max(frameDt, 0.005) * 0.3; } g.last = (g.last || new THREE.Vector3()).copy(p);
+    if (space.inside) { follow(g, i, true); if (i.kind !== 'mouse') shove(g, reachIn(handOf(i)), inRig(i.ray.d), 0.04); return; } const p = i.kind === 'mouse' ? v1.set(mouse.m.px, -mouse.m.py, 0) : v1.copy(reachIn(i.reach)), k = i.kind === 'mouse' ? 0.006 : Math.PI / 0.45; if (g.last) { const dx = (p.x - g.last.x) * k; space.turn(dx, -(p.y - g.last.y) * k); g.turned = (g.turned || 0) + Math.abs(dx); pose.spin = pose.spin * 0.7 + dx / Math.max(frameDt, 0.005) * 0.3; } g.last = (g.last || new THREE.Vector3()).copy(p);
   },
-  carry(g, i) { if (space.inside) return follow(g, i, false); const p = rig.worldToLocal(carried(g, i)); if (g.last) space.move(v2.subVectors(p, g.last)); g.last = (g.last || new THREE.Vector3()).copy(p); },
+  carry(g, i) { if (space.inside) { follow(g, i, false); if (i.kind !== 'mouse') shove(g, reachIn(handOf(i)), inRig(i.ray.d)); return; } const p = rig.worldToLocal(carried(g, i)); if (g.last) space.move(v2.subVectors(p, g.last)); g.last = (g.last || new THREE.Vector3()).copy(p); },
   both(g, i) {
-    const a = reachIn(i.reach), b = reachIn(i.other.reach); if (g.last) { const [p, q] = g.last, d0 = p.distanceTo(q), d1 = a.distanceTo(b), yaw = (x, y) => Math.atan2(y.x - x.x, y.z - x.z), turn = yaw(a, b) - yaw(p, q); if (d0 > 0.02 && d1 > 0.02) space.zoom(clamp(d1 / d0, 0.8, 1.25)); const by = Math.atan2(Math.sin(turn), Math.cos(turn)); space.turn(by, 0); g.turned = (g.turned || 0) + Math.abs(by); space.move(v2.addVectors(a, b).sub(p).sub(q).multiplyScalar(0.75)); } g.last = [a, b]; pose.spin = 0;
+    const a = reachIn(i.reach), b = reachIn(i.other.reach); if (g.last) { const [p, q] = g.last, d0 = p.distanceTo(q), d1 = a.distanceTo(b), yaw = (x, y) => Math.atan2(y.x - x.x, y.z - x.z), turn = yaw(a, b) - yaw(p, q); if (d0 > 0.02 && d1 > 0.02) space.zoom(clamp(d1 / d0, 0.8, 1.25)); const by = Math.atan2(Math.sin(turn), Math.cos(turn)); space.turn(by, 0); g.turned = (g.turned || 0) + Math.abs(by); space.move(v2.addVectors(a, b).sub(p).sub(q).multiplyScalar(0.75)); } if (space.inside) shove(g, v2.addVectors(a, b).multiplyScalar(0.5), inRig(i.ray.d).add(inRig(i.other.ray.d))); g.last = [a, b]; pose.spin = 0;
   },
   stroke(g, i) {
     const skip = S.mode.peel?.mask || null; if (g.kind === 'brush') { const r = g.tool.move(i.ray, S.G, where, skip); view.setBrush({ point: r.point, radius: g.tool.radius(brushSize), erase: g.erase }); if (r.caught.length) { setSel(r.sel, 'paint'); cue('catch', i, { count: r.caught.length }); } return; }
@@ -521,6 +546,7 @@ function chipPull(g) { const s = g.pull.strands().find(x => x.key === g.strand);
 const DROP = {
   node(g, i, done) {
     if (!done || g.travel < 0.012) { sim.release(g.lead, 'cancel'); if (done) sim.step(0, S.pos); return; } sim.release(g.lead, 'place'); const to = S.pos.slice(); const until = performance.now() + 5; for (let k = 0; k < 600 && sim.active && performance.now() < until; k++) sim.step(1 / 60, to); /* never more than part of a frame */ const pos = new Map(); S.G.nodes.forEach((n, k) => { if (Math.abs(to[k * 3] - S.rest[k * 3]) + Math.abs(to[k * 3 + 1] - S.rest[k * 3 + 1]) + Math.abs(to[k * 3 + 2] - S.rest[k * 3 + 2]) > 1e-6) pos.set(n.id, [to[k * 3], to[k * 3 + 1], to[k * 3 + 2]]); });
+    if (g.wall) { for (const id of pos.keys()) if (!g.ids.includes(id)) pos.delete(id); if (!pos.size) return loadSim(); void run({ cmd: 'model.moved', args: { ids: g.ids, pos } }, { src: i.src }); cue('drop', i); return; }
     const pin = prefs.pinOnDrag !== g.flip && S.G.doc.nodes.has(g.id) ? g.id : null; if (!pos.size) return loadSim(); ops.move(g.ids, pos, { pin }); cue('drop', i); if (pin) say('Pinned');
   },
   stroke(g, i, done) {
@@ -571,7 +597,7 @@ function busyAiming(now) {
 const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, room: 'graph' }, frameIn = { t: 0, dt: 0, head: { p: [0, 0, 0], q: [0, 0, 0, 1] }, ctx, sources: [] }, caster = new THREE.Raycaster(), xy = new THREE.Vector2();
 const mouseSample = { id: MOUSE, hand: 'right', kind: 'mouse', profile: '', tracked: true, ray: mouseRay, grip: null, buttons: [{ pressed: false, touched: false, value: 0 }], axes: [], joints: null, hit: EMPTY, near: null, poke: null };
 function readInput(now, dt) {
-  const list = frameIn.sources; list.length = 0; ctx.typing = !!ui.typing(); ctx.dialog = !!ui.dialog(); ctx.menu = !!ui.menuOpen() && !ui.menuLoose(); ctx.peel = !!S.mode.peel; ctx.selection = S.sel.nodes.size + S.sel.edges.size; ctx.path = !!S.path; ctx.busy = !!S.busy; ctx.ready = S.ready; ctx.blocked = modal() ? 'graph' : null; ctx.tool = S.mode.tool; ctx.room = S.room;
+  const list = frameIn.sources; list.length = 0; ctx.typing = !!ui.typing(); ctx.wall = space.inside > 0; ctx.dialog = !!ui.dialog(); ctx.menu = !!ui.menuOpen() && !ui.menuLoose(); ctx.peel = !!S.mode.peel; ctx.selection = S.sel.nodes.size + S.sel.edges.size; ctx.path = !!S.path; ctx.busy = !!S.busy; ctx.ready = S.ready; ctx.blocked = modal() ? 'graph' : null; ctx.tool = S.mode.tool; ctx.room = S.room;
   if (flat()) {
     if (live()) { const m = mouse.m, over = mouse.over(); if (over) { caster.setFromCamera(xy.set(m.x, m.y), camera); mouseSample.ray = { o: caster.ray.origin.toArray(), d: caster.ray.direction.toArray() }; mouseRay.o = mouseSample.ray.o; mouseRay.d = mouseSample.ray.d; mouseHit = hit(mouseSample.ray, input.aimFor(MOUSE), 2); } else mouseHit = EMPTY; mouseSample.hit = mouseHit; const b = mouseSample.buttons[0]; b.pressed = b.touched = m.down; b.value = +m.down; list.push(mouseSample); if (ctx.tool === 'point' && (m.mod === 'add' || m.mod === 'edge') && !['node', 'frame', 'badge', 'panel'].includes(mouseHit.on)) ctx.tool = m.mod === 'edge' ? 'edge-lasso' : 'lasso'; }
   } else hands.samples(list);
@@ -580,7 +606,7 @@ function readInput(now, dt) {
 const quality = { n: 0, miss: 0, skip: 120 };
 function watchFrames(dt) { // missed frames, not the median: a frame time only ever lands on a multiple of the interval
   const session = renderer.xr.getSession(), rate = session?.frameRate || 72; stats.rate = session?.frameRate || null; stats.interval = 1000 / rate; if (quality.skip > 0 || S.busy || session?.visibilityState !== 'visible') { quality.skip--; quality.n = quality.miss = 0; return; }
-  const late = dt * 1000 > stats.interval * 1.5; stats.frames++; quality.n++; if (late) { stats.missed++; quality.miss++; } if (quality.n >= rate * 3) { if (quality.miss / quality.n > 0.05 && stats.step < 3) { stats.step++; if (stats.step < 3) renderer.xr.setFoveation(stats.step / 2); else view.labelBudget(space.inside ? 20 : 12); } quality.n = quality.miss = 0; }
+  const late = dt * 1000 > stats.interval * 1.5; stats.frames++; quality.n++; if (late) { stats.missed++; quality.miss++; } if (quality.n >= rate * 3) { if (quality.miss / quality.n > 0.05 && stats.step < 3) { stats.step++; if (stats.step < 3) renderer.xr.setFoveation(stats.step / 2); else view.labelBudget(space.inside ? Math.min(20, captions()) : 12); } quality.n = quality.miss = 0; }
 }
 const inTheWay = s => { if (!window.__emulate) return false; v1.setFromMatrixPosition(s.body.matrixWorld); const d = v1.distanceTo(head.pos); if (d < 0.25) return true; v1.sub(head.pos).normalize(); return !!ui.hit({ o: head.pos.toArray(), d: v1.toArray() }, rays[3]); }; // the emulated controller goes wherever its ray needs it, so it may not cover what is read
 const heldHit = { on: 'node', control: null, dist: 0, point: [0, 0, 0] };
@@ -591,14 +617,19 @@ renderer.setAnimationLoop((t, frame) => {
   const now = performance.now(), vr = !flat(), dt = frameDt = clamp((t - lastT) / 1000 || 0.014, 0.001, 0.1); if (vr) watchFrames((t - lastT) / 1000); lastT = t; renderer.info.reset(); readHead(frame);
   const s0 = stage; screen = !vr || onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; if (s0 !== stage) place(); let moving = S.moving;
   readInput(now, dt); if (S.moving) { S.moving = chase(S.pos, goalPos(), dt, growing > now ? 4 : 9); view.setPositions(S.pos); } else if (sim.active && sim.step(dt, S.pos)) { view.setPositions(S.pos); moving = true; }
-  const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; if (!live() && !pose.to && !prefs.reduceMotion && S.G.nodes.length) { pose.yaw += dt * 0.07; moving = true; } graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ'); graph.updateWorldMatrix(true, true); watchRoom(now);
+  const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; if (!live() && !pose.to && !prefs.reduceMotion && S.G.nodes.length) { pose.yaw += dt * 0.07; moving = true; } if (stand()) moving = true; graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, 0, 'XYZ'); graph.updateWorldMatrix(true, true); watchRoom(now);
   if (S.chip?.until && now > S.chip.until) { S.chip = S.mode.peel ? peelChip() : null; touchUi(); } if (S.mode.peel && (moving || held)) peelNow(); if (S.busy?.ids.length && now - pulseAt > 1300) { pulseAt = now; view.pulse(indexes(S.busy.ids)); }
   if (uiOld) refreshUi(); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() || data.finding ? 0.65 : 0; if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
   if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; headOf.inside = space.inside > 0; view.update(dt, headOf); ui.update(dt);
   if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.firstSession = firstSession; labelOf.open = ui.dialog() === 'help'; labelOf.call = data.coach?.call || null; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
   else canvas.style.cursor = !live() ? 'pointer' : held ? 'grabbing' : LOOP.has(S.mode.tool) || S.mode.tool === 'brush' ? 'crosshair' : mouseHit.on === 'panel' ? mouseHit.control && !mouseHit.off ? 'pointer' : 'default' : mouseHit.on === 'empty' ? 'grab' : 'pointer';
-  renderer.render(scene, camera); stats.jsMs = stats.jsMs * 0.95 + (performance.now() - now) * 0.05; stats.draws = renderer.info.render.calls; stats.tris = renderer.info.render.triangles;
+  renderer.render(scene, camera); if (snapped) photograph(); stats.jsMs = stats.jsMs * 0.95 + (performance.now() - now) * 0.05; stats.draws = renderer.info.render.calls; stats.tris = renderer.info.render.triangles;
 });
+/** Takes the two pictures of a screenshot in two frames, so that neither of them is late by both. The first frames are for the note of the countdown to go. */
+let shooting = null, snapped = null; function photograph() {
+  const s = snapped; if (s.wait-- > 0) return; const what = s.got.graph ? s.got.all ? null : 'all' : 'graph'; if (!what) return; const bare = what === 'graph', hide = bare ? [ui.group, handle, fan.mesh, ...labels.parts(), ...hands.parts()] : [];
+  s.got[what] = lens.take({ pos: head.pos, quat: head.q, hide, ...(flat() && { aspect: innerWidth / innerHeight, fov: camera.fov }) }); s.got[what].catch(s.fail); if (!bare) Promise.all([s.got.graph, s.got.all]).then(([graph, all]) => s.done({ graph, all }), s.fail);
+}
 let paintedHover, growing = 0, pointing = null;
 /** The hand that points: the one that moved or pressed last, and at first the main hand. */
 const swing = new Map();

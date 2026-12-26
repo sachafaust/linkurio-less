@@ -1944,7 +1944,7 @@ async function clearCache() {
 async function openDataModel() {
   if (document.querySelector('.modal.dm')) return;
   const counts = instanceCountLine();
-  const bg = modal('Understand your data model', `<div class="dm-layout"><div class="dm-stage"><div id="dm-cy"></div><div class="dm-wait" data-dm-wait role="status"></div></div><div data-dminfo="1"><div class="section-d">Properties appear here.</div></div></div>
+  const bg = modal('Understand your data model', `<select class="hidden" data-dm-show aria-label="What to show" style="margin-bottom:8px;max-width:100%"></select><div class="dm-layout"><div class="dm-stage"><div id="dm-cy"></div><div class="dm-wait" data-dm-wait role="status"></div></div><div data-dminfo="1"><div class="section-d">Properties appear here.</div></div></div>
     <div class="section-d" data-dm-foot style="margin-top:8px">Whole graph: ${counts}. These are counts, not elements, so this view does not grow with the graph and does not put those nodes on the canvas.</div>`,
     `<div class="dm-cache" data-dm-cache role="status"></div>`, { width: 1100 });
   const box = $('.modal', bg);
@@ -1968,6 +1968,20 @@ async function openDataModel() {
   let noteTimer = null;
   // The category on display. A reload shows it again when the new model still has it.
   let current = null;
+  // What to show: '' what the data holds, '*' the schema that ships with the explorer (data/schemas/), or one product of it.
+  const ships = () => S.schema?.known || S.source?.known;
+  let part = sourceIsGraphQL() && ships() ? '*' : '';
+  // The list of products. Their numbers are known once the whole schema was read.
+  function paintShow(known) {
+    const box = $('[data-dm-show]', bg); if (!box || !known) return;
+    if (known.areas || !box.options.length) {
+      const n = a => a.have == null ? a.total : `${a.have} of ${a.total}`, opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+      box.innerHTML = (sourceIsGraphQL() ? '' : opt('', 'What your data holds')) + opt('*', `All of ${known.name} ${known.version} (${n(known)})`) + (known.areas || []).map(a => opt(a.id, `${a.label} (${n(a)})`)).join('');
+      box.onchange = () => { part = box.value; current = null; load(); };
+      if (!known.areas) api('/api/schema?known=1').then(s => { if (bg.isConnected) paintShow(s.known); }, () => {});
+    }
+    box.value = part; box.classList.remove('hidden');
+  }
   // refresh=false reads the saved copy. The Refresh button rebuilds it in the background.
   async function load() {
     const mine = ++seq;
@@ -1978,29 +1992,40 @@ async function openDataModel() {
     let sc;
     // A GraphQL source reads its whole data model here only. S.schema keeps the
     // light model that search, filters, and Advanced search read.
-    try { sc = sourceIsGraphQL() ? await api('/api/schema?full=1') : (S.schema = await api('/api/schema')); }
+    try { sc = part ? await api('/api/schema?known=1') : sourceIsGraphQL() ? await api('/api/schema?full=1') : (S.schema = await api('/api/schema')); }
     catch (e) {
       clearTimeout(noteTimer);
       if (mine !== seq || !bg.isConnected) return;
-      if (wait) wait.innerHTML = `<div class="err">${esc(e.message)}</div>`;
+      if (wait) {
+        wait.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn" data-dm-again>Try again</button>`;
+        $('[data-dm-again]', wait).onclick = load;
+      }
+      // A database that does not answer, or has no password yet, can still show the schema that ships with the explorer.
+      if (ships()) paintShow(ships());
+      else if (!part) api('/api/schema?known=1').then(s => { if (mine === seq && bg.isConnected) paintShow(s.known); }, () => {});
       return;
     }
     clearTimeout(noteTimer);
     if (mine !== seq || !bg.isConnected) return;
     noteSchemaCache(sc);
+    paintShow(sc.known);
+    if (part && part !== '*') sc = { ...sc, categories: Object.fromEntries(Object.entries(sc.categories).filter(([, v]) => v.area === part)) };
+    if (part) sc = { ...sc, links: sc.links.filter(l => sc.categories[l.source] && sc.categories[l.target]) };
+    const absent = c => !!part && sc.categories[c].count === 0;
     const foot = $('[data-dm-foot]', bg);
-    if (foot) foot.textContent = `Whole graph: ${counts}. These are counts, not elements, so this view does not grow with the graph and does not put those nodes on the canvas. ${Object.keys(sc.categories).length} node categories · ${Object.keys(sc.types).length} relationship types. Click a category for its properties.`;
+    if (foot) foot.textContent = `Whole graph: ${counts}. These are counts, not elements, so this view does not grow with the graph and does not put those nodes on the canvas. ${Object.keys(sc.categories).length} node categories · ${part ? new Set(sc.links.map(l => l.type)).size : Object.keys(sc.types).length} relationship types. Click a category for its properties.`;
     let kept = null;
     if (dm) {
       kept = { pos: {}, zoom: dm.zoom(), pan: { ...dm.pan() } };
       dm.nodes().forEach(n => { kept.pos[n.id()] = { ...n.position() }; });
       dm.destroy(); dm = null;
     }
-    const els = [...Object.entries(sc.categories).map(([c, v]) => ({ data: { id: 'c:' + c, label: v.count == null ? c : `${c} (${v.count})`, cat: c } })),
+    const els = [...Object.entries(sc.categories).map(([c, v]) => ({ data: { id: 'c:' + c, absent: absent(c) ? 1 : 0, label: !v.count && part ? c : v.count == null ? c : `${c} (${v.count})`, cat: c } })),
       ...sc.links.filter(l => l.source !== l.target).map((l, i) => ({ data: { id: 'l' + i, source: 'c:' + l.source, target: 'c:' + l.target, label: l.type } }))];
     dm = cytoscape({ container: $('#dm-cy', bg), elements: els, wheelSensitivity: 0.3, style: [
       { selector: 'node', style: { 'background-color': e => catStyle(e.data('cat')).color, label: 'data(label)', 'font-size': 9, 'text-valign': 'bottom', width: 22, height: 22, 'border-width': 1.5, 'border-color': '#fff', 'background-image': e => catStyle(e.data('cat')).icon ? iconUri(catStyle(e.data('cat')).icon) : 'none', 'background-fit': 'contain', 'text-outline-color': '#f8f8f8', 'text-outline-width': 2 } },
-      { selector: 'edge', style: { width: 1, 'line-color': '#9e9e9e', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#9e9e9e', 'curve-style': 'bezier', 'arrow-scale': 0.6, label: 'data(label)', 'font-size': 6, color: '#777', 'text-rotation': 'autorotate', 'min-zoomed-font-size': 6 } }],
+      { selector: 'node[absent = 1]', style: { opacity: 0.4 } },
+      { selector: 'edge', style: { width: 1, 'line-color': '#9e9e9e', 'target-arrow-shape': part && sc.known?.directed === false ? 'none' : 'triangle', 'target-arrow-color': '#9e9e9e', 'curve-style': 'bezier', 'arrow-scale': 0.6, label: 'data(label)', 'font-size': 6, color: '#777', 'text-rotation': 'autorotate', 'min-zoomed-font-size': 6 } }],
       layout: { name: 'preset' } });
     // The same categories keep their places. A new set runs the layout again.
     const ids = dm.nodes().map(n => n.id());
@@ -2008,7 +2033,7 @@ async function openDataModel() {
     if (same) { dm.nodes().forEach(n => n.position(kept.pos[n.id()])); dm.viewport({ zoom: kept.zoom, pan: kept.pan }); }
     else dm.layout({ name: 'fcose', animate: false, nodeRepulsion: 12000, idealEdgeLength: 110 }).run();
     const info = $('[data-dminfo]', bg);
-    const show = c => { const v = sc.categories[c]; if (!v) return; current = c; info.innerHTML = `${catChip(c)}<div class="section-d" style="margin-top:6px">Labels: ${esc(v.labels.join(', '))}</div><table class="kv">${Object.entries(v.props).sort().map(([k, t]) => `<tr><td>${esc(k)}</td><td style="color:var(--muted)">${esc(t)}</td></tr>`).join('')}</table>`; };
+    const show = c => { const v = sc.categories[c]; if (!v) return; current = c; info.innerHTML = `${catChip(c)}${absent(c) ? '<div class="section-d" style="margin-top:6px"><b>Not in your data</b></div>' : ''}${v.about ? `<div class="section-d" style="margin-top:6px">${esc(v.about)}</div>` : ''}<div class="section-d" style="margin-top:6px">Labels: ${esc(v.labels.join(', '))}</div><table class="kv">${Object.entries(v.props).sort().map(([k, t]) => `<tr><td>${esc(k)}</td><td style="color:var(--muted)">${esc(t)}</td></tr>`).join('')}</table>`; };
     dm.on('tap', 'node', e => show(e.target.data('cat')));
     box._dm = dm;
     const pick = current && sc.categories[current] ? current : Object.keys(sc.categories)[0];
