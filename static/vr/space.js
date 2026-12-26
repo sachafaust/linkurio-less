@@ -172,7 +172,7 @@ export function createSpace(env) {
   function move(d) { if (inside) return turn(-d.x / inside / nearness(), d.y / inside / nearness()); pose.pos.add(d); pose.to = null; framed = false; keepClear(); }
   /** One frame of easing or of the last of a turn. True while the graph moves. */
   function step(dt, held) {
-    if (pose.roll) { pose.roll = !inside || env.still() || Math.abs(pose.roll) < 0.002 ? 0 : pose.roll * Math.exp(-4 * dt); if (!pose.to) { if (Math.abs(pose.spin) <= 0.02 || held) return true; } }
+    if (pose.roll && !loose) { pose.roll = env.still() || Math.abs(pose.roll) < 0.002 ? 0 : pose.roll * Math.exp(-4 * dt); if (!pose.to) { if (Math.abs(pose.spin) <= 0.02 || held) return true; } }
     if (pose.to) {
       const k = 1 - Math.exp(-dt * 7), g = pose.to; let left = g.pos.distanceTo(pose.pos); pose.pos.lerp(g.pos, k); for (const key of ['yaw', 'pitch', 'scale', 'out']) { const d = g[key] - pose[key]; pose[key] += d * k; left = Math.max(left, Math.abs(d)); }
       if (left < 0.002) { pose.yaw = g.yaw; pose.pitch = g.pitch; pose.scale = g.scale; pose.out = g.out; pose.pos.copy(g.pos); pose.to = null; } return true;

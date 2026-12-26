@@ -1,0 +1,233 @@
+"""The snow globe: held by the grips and by bare hands, stood in, set down, taken again and put away. Real inputs of the emulated headset."""
+import math
+
+import run_vr_desk_tests as D
+from run_vr2_tests import check, expect, tap_key
+
+NOW = "(() => { const g = __vr.powers.on; return { inside: g.inside, held: g.held, r: g.now.r, at: g.now.at.toArray(), q: g.now.q.toArray(), n: g.now.mid.toArray() }; })()"
+
+
+def hold(pg, x, y=1.42, z=-0.42, turn=0.0):
+    """Both controllers at the sides of the globe, `turn` radians round the line of sight."""
+    D.js(pg, "([x, y, z, t]) => { for (const [s, k] of [['right', 1], ['left', -1]]) dev.controllers[s].position.set(k * x * Math.cos(t), y + k * x * Math.sin(t), z); }", [x, y, z, turn])
+
+
+def grips(pg, on, sides=("left", "right")):
+    D.js(pg, "([v, l]) => l.forEach(s => dev.controllers[s].updateButtonValue('squeeze', v))", [1 if on else 0, list(sides)])
+
+
+def palms(pg, x, y=1.45, z=-0.42):
+    """Bare hands held up, fingers to the sky, palms to each other."""
+    D.js(pg, "([x, y, z]) => { for (const [s, k] of [['right', 1], ['left', -1]]) { dev.hands[s].position.set(k * x, y, z); dev.hands[s].quaternion.set(0, 0, -k * Math.SQRT1_2, Math.SQRT1_2); } }", [x, y, z])
+
+
+def start(pg):
+    D.press(pg, "top", "powers")
+    D.wait_open(pg, "powers")
+    D.press(pg, "powers", "power/globe")
+    pg.wait_for_function("__vr.S.power === 'globe'")
+    pg.wait_for_timeout(1300)
+
+
+def key(pg, k):
+    D.press(pg, "power", k)
+
+
+def put_down(pg, n):
+    key(pg, "down")
+    pg.wait_for_function("n => __vr.app.things.length === n && !__vr.S.power", arg=n)
+    D.settle(pg)
+
+
+def point_at(pg, k, side="right"):
+    pg.wait_for_timeout(900)  # it flies to its place
+    D.js(pg, "([k, s]) => { const v = new __vr.view.pos.constructor(); __vr.app.things[k].group.getWorldPosition(v); aim(s, v.x, v.y, v.z); }", [k, side])
+    pg.wait_for_timeout(350)
+
+
+def check_globe(b, url):
+    pg = D.page(b, url)
+    st = {}
+
+    def shrinks():
+        st["hash"] = D.js(pg, "hash()")
+        start(pg)
+        g = D.js(pg, NOW)
+        far = math.dist(g["at"], [0, 0, 0])
+        expect(abs(g["r"] - 0.12) < 0.02 and 0.4 < far < 0.75, g)
+        pose = D.js(pg, "[__vr.view.scale, Math.max(...__vr.view.pos.toArray().map(Math.abs))]")
+        expect(pose[0] < 0.2, pose)
+        D.shot(pg, "globe-chest")
+        return f"{g['r'] * 200:.0f} cm across, {far * 100:.0f} cm from the eyes"
+    check("globe: the graph shrinks to a globe in front of the chest", shrinks, pg)
+
+    def between():
+        hold(pg, 0.18)
+        grips(pg, True)
+        pg.wait_for_timeout(900)
+        a = D.js(pg, NOW)
+        expect(a["held"] == 2 and abs(a["at"][0]) < 0.05, a)
+        for i in range(1, 9):
+            hold(pg, 0.24, turn=i * 0.08)
+            pg.wait_for_timeout(50)
+        pg.wait_for_timeout(500)
+        z = D.js(pg, NOW)
+        dot = abs(sum(p * q for p, q in zip(a["q"], z["q"])))
+        angle = 2 * math.acos(min(1, dot))
+        expect(z["r"] > a["r"] + 0.03, (a["r"], z["r"]))
+        expect(abs(angle - 0.64) < 0.12, f"turned {angle:.2f} rad")
+        D.shot(pg, "globe-held")
+        return f"radius {a['r']:.2f} to {z['r']:.2f} m, turned {math.degrees(angle):.0f} degrees with the hands"
+    check("globe: both grips hold it, size and turn follow the hands", between, pg)
+
+    def opens():
+        for i in range(12):
+            hold(pg, 0.24 + i * 0.016)
+            pg.wait_for_timeout(50)
+        pg.wait_for_function("__vr.powers.on.inside")
+        pg.wait_for_timeout(3200)
+        near = D.js(pg, "(() => { const h = new __vr.view.pos.constructor(0, 1.6, 0), d = __vr.S.G.nodes.map((n, i) => nodeWorld(i)).map(p => [Math.hypot(p[0] - h.x, p[1] - h.y, p[2] - h.z), Math.atan2(p[0], -p[2])]); return { least: Math.min(...d.map(x => x[0])), sides: [0, 1, 2, 3].map(q => d.filter(x => Math.floor((x[1] + Math.PI) / (Math.PI / 2)) % 4 === q).length) }; })()")
+        expect(near["least"] >= 1.15 and min(near["sides"]) > 10, near)
+        D.shot(pg, "globe-inside")
+        for i in range(20):
+            hold(pg, 0.42 - i * 0.014)
+            pg.wait_for_timeout(50)
+        pg.wait_for_function("!__vr.powers.on.inside")
+        pg.wait_for_timeout(1200)
+        grips(pg, False)
+        expect(D.js(pg, NOW)["r"] < 0.34, D.js(pg, NOW))
+        return f"nearest node {near['least']:.2f} m, on the four sides {near['sides']}"
+    check("globe: open arms go inside, hands together come back", opens, pg)
+
+    def one():
+        pg.wait_for_timeout(400)
+        a = D.js(pg, NOW)
+        D.js(pg, "p => dev.controllers.right.position.set(p[0] + .12, 1.6 + p[1], p[2])", a["at"])
+        pg.wait_for_timeout(150)
+        grips(pg, True, ["right"])
+        pg.wait_for_timeout(400)
+        b0 = D.js(pg, NOW)
+        expect(b0["held"] == 1, b0)
+        D.js(pg, "p => dev.controllers.right.position.set(p[0] - .13, 1.6 + p[1], p[2])", a["at"])
+        pg.wait_for_timeout(700)
+        z = D.js(pg, NOW)
+        grips(pg, False)
+        expect(abs(b0["at"][0] - z["at"][0] - 0.25) < 0.08, (b0["at"], z["at"]))
+        return "it moves with one grip"
+    check("globe: one grip carries it", one, pg)
+
+    def down():
+        put_down(pg, 1)
+        expect(D.js(pg, "hash()") == st["hash"], "the graph changed")
+        D.run(pg, "scene.open", id="homer")
+        D.settle(pg)
+        st["homer"] = D.js(pg, "hash()")
+        start(pg)
+        put_down(pg, 2)
+        point_at(pg, 0)
+        expect(D.js(pg, "__vr.app.things[0].hot"), "pointing does not light it")
+        D.shot(pg, "globe-two")
+        D.run(pg, "model.open")
+        pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy")
+        D.settle(pg)
+        expect(D.js(pg, "__vr.app.things.length === 2 && __vr.app.things.every(t => t.group.visible)"), "they are gone in the data model")
+        D.shot(pg, "globe-model")
+        return D.js(pg, "__vr.app.things.map(t => t.name + ' ' + t.nodes)")
+    check("globe: two set down, in both rooms", down, pg)
+
+    def takes():
+        point_at(pg, 0)
+        D.pull(pg)
+        pg.wait_for_function("__vr.S.power === 'globe' && __vr.S.room === 'graph'", timeout=30000)
+        pg.wait_for_timeout(1200)
+        expect(D.js(pg, "hash()") == st["hash"], "not the graph that was set down")
+        expect(D.js(pg, "__vr.app.things.length") == 1, "it is still parked")
+        key(pg, "close")
+        D.settle(pg)
+        D.run(pg, "undo")
+        D.settle(pg)
+        expect(D.js(pg, "hash()") == st["homer"], "Undo does not bring the other back")
+        return "from the data model back to the graph, and Undo"
+    check("globe: the trigger picks one up", takes, pg)
+
+    def gone():
+        before = D.js(pg, "hash()")
+        point_at(pg, 0)
+        tap_key(pg, "right", "a")
+        pg.wait_for_function("__vr.app.things.length === 0")
+        expect(D.js(pg, "hash()") == before, "the graph changed")
+        D.quiet(pg)
+        return "A puts it away"
+    check("globe: put away", gone, pg)
+
+    def third():
+        for id_ in ("aws", "homer", "aws"):
+            D.run(pg, "scene.open", id=id_)
+            D.settle(pg)
+            D.run(pg, "power", name="globe")
+            pg.wait_for_timeout(500)
+            D.run(pg, "power.key", id="down")
+            pg.wait_for_timeout(500)
+        expect(D.js(pg, "__vr.app.things.length") == 2, "the same graph stands there twice, or one is missing")
+        return "never more than two, and no graph twice"
+    check("globe: a third", third, pg)
+    pg.context.close()
+
+
+def check_globe_hand(b, url):
+    pg = D.page(b, url, hand=True)
+
+    def held():
+        D.run(pg, "power", name="globe")
+        pg.wait_for_timeout(900)
+        palms(pg, 0.17)
+        pg.wait_for_timeout(900)
+        a = D.js(pg, NOW)
+        expect(a["held"] == 2, a)
+        D.shot(pg, "globe-palms")
+        for i in range(16):
+            palms(pg, 0.17 + i * 0.016)
+            pg.wait_for_timeout(50)
+        pg.wait_for_function("__vr.powers.on.inside")
+        for i in range(20):
+            palms(pg, 0.41 - i * 0.014)
+            pg.wait_for_timeout(50)
+        pg.wait_for_function("!__vr.powers.on.inside")
+        return "palms to each other hold it, open arms go inside, hands together come back"
+    check("globe by hand: two palms", held, pg)
+
+    def pinch():
+        D.js(pg, "dev.hands.left.position.set(-.3, 1.0, -.2); dev.hands.left.quaternion.set(0, 0, 0, 1); dev.hands.right.quaternion.set(0, 0, 0, 1)")
+        pg.wait_for_timeout(900)
+        D.js(pg, "p => dev.hands.right.position.set(p[0] + .06, 1.6 + p[1], p[2] + .1)", D.js(pg, NOW)["at"])
+        pg.wait_for_timeout(300)
+        D.js(pg, "trigger('right', 1)")
+        pg.wait_for_timeout(400)
+        a = D.js(pg, NOW)
+        expect(a["held"] == 1, a)
+        D.js(pg, "(() => { const p = dev.hands.right.position; p.set(p.x - .2, p.y, p.z); })()")
+        pg.wait_for_timeout(700)
+        z = D.js(pg, NOW)
+        D.js(pg, "trigger('right', 0)")
+        pg.wait_for_timeout(300)
+        expect(a["at"][0] - z["at"][0] > 0.12 and D.js(pg, NOW)["held"] == 0, (a["at"], z["at"]))
+        return "a pinch near it carries it"
+    check("globe by hand: one pinch", pinch, pg)
+
+    def parks():
+        before = D.js(pg, "hash()")
+        D.js(pg, "dev.hands.right.position.set(.25, 1.3, -.3)")  # out of the globe, as one does to reach for the bar
+        put_down(pg, 1)
+        point_at(pg, 0)
+        D.pull(pg)
+        pg.wait_for_function("__vr.S.power === 'globe' && !__vr.app.things.length")
+        pg.wait_for_timeout(900)
+        put_down(pg, 1)
+        point_at(pg, 0)
+        D.pull(pg, hold=900)
+        pg.wait_for_function("!__vr.app.things.length")
+        expect(not D.js(pg, "__vr.S.power") and D.js(pg, "hash()") == before, "holding took it instead")
+        D.quiet(pg)
+        return "a pinch takes it, a long pinch puts it away"
+    check("globe by hand: set down, take, put away", parks, pg)
+    pg.context.close()
