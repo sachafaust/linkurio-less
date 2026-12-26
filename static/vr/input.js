@@ -28,6 +28,7 @@ const row = (on, act, label, when, more = {}) => ({ on, act, label, when, ...mor
 export const BINDINGS = [
   // Trigger or pinch, moved
   row('drag', null, '', c => !graph(c) && c.on !== 'panel'),
+  row('drag', 'turn', 'drag to turn, push or pull', c => c.wall && (c.tool === 'point' || c.tool === 'add') && !c.near && (!c.add || c.pinchAdd) && (thing(c) || space(c))),
   row('drag', null, '', c => c.pinchAdd && graph(c) && c.on !== 'handle'),
   row('drag', 'stroke', 'paint', c => graph(c) && c.tool === 'brush', { stroke: 'brush' }),
   row('drag', 'stroke', 'draw a loop', c => graph(c) && c.tool === 'lasso', { stroke: 'node' }),
@@ -61,6 +62,7 @@ export const BINDINGS = [
   row('hold', 'menu', 'Menu', c => thing(c) || c.on === 'link', { kind: 'controller', role: 'off' }),
   // Grip
   row('grip', 'panel', 'Move the panel', c => c.on === 'panel', { kind: 'controller' }),
+  row('grip', 'carry', 'Push, pull or turn', c => c.wall && graph(c) && !c.stroke && !c.badge),
   row('grip', 'carry', 'Carry the graph', c => graph(c) && !c.stroke && !c.badge),
   // Face buttons
   row('primary.tap', 'pin-flip', 'Pin on release', c => c.moving, { kind: 'controller', role: 'tool' }),
@@ -101,7 +103,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a
 const angle = (a, b) => { const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; return Math.atan2(len(c), dot(a, b)); };
 const rightOf = ([x, y, z, w]) => { const v = [1 - 2 * (y * y + z * z), 0, 2 * (x * z - w * y)], l = len(v); return l > 1e-6 ? [v[0] / l, 0, v[2] / l] : [1, 0, 0]; }; // level, whatever the head tilt
 const EMPTY = Object.freeze({ on: 'empty', key: 'empty', id: null, ids: Object.freeze([]), kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: Object.freeze([0, 0, 0]) });
-const CTX = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null };
+const CTX = { typing: false, dialog: false, menu: false, tool: 'point', wall: false, peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null };
 const isTouch = profile => /(oculus|meta-quest)-touch/i.test(profile || '');
 const EDITS = new Set(['node', 'stroke', 'badge', 'slide', 'row', 'panel']), GRAPH_EDITS = new Set(['node', 'stroke', 'badge']), VIEWS = new Set(['turn', 'carry', 'both']);
 
@@ -130,7 +132,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
 
   function context(s, hit, mods = modsOf(s)) {
     const g = [...gestures], own = g.find(x => x.srcs.includes(s));
-    return { on: hit.on, node: hit.kind, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, selection: ctx.selection || 0,
+    return { on: hit.on, node: hit.kind, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', wall: !!ctx.wall, blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, selection: ctx.selection || 0,
       own: own?.verb || null, moving: g.some(x => x.verb === 'node'), stroke: g.find(x => x.verb === 'stroke')?.stroke || null, badge: g.some(x => x.verb === 'badge'), editing: !!history || g.some(x => EDITS.has(x.verb)) };
   }
   const fits = (r, s, on) => r.on === on && (!r.kind || r.kind === s.kind) && (!r.role || r.role === role(s));
@@ -230,7 +232,11 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   }
   function startDrag(s, r) {
     const p = s.press, verb = r.act; dropHold(s);
-    const refused = GRAPH_EDITS.has(verb) ? editingBy(s, GRAPH_EDITS) : VIEWS.has(verb) && ([...gestures].some(g => g.verb === 'stroke' || g.verb === 'badge') || verb === 'turn' && [...gestures].some(g => g.verb === 'turn' || g.verb === 'both'));
+    const o = ctx.wall && verb === 'turn' && [...srcs.values()].find(x => x !== s && x.lostAt === null && x.press && x.press.up === null && !x.press.outside && x.press.hit.on !== 'panel' && (!x.press.g || x.press.g.verb === 'turn'));
+    if (o) { // two hands on the wall, whatever each of them met there
+      const q = o.press; if (q.g) { stop(q.g, 'cancel', 'second'); o.press = q; q.g = null; } dropHold(o); q.spent = true; begin('both', 'press', [o, s], { hit: q.hit, mods: { add: false, near: false } }); return;
+    }
+    const refused = GRAPH_EDITS.has(verb) ? editingBy(s, GRAPH_EDITS) : VIEWS.has(verb) && ([...gestures].some(g => g.verb === 'stroke' || g.verb === 'badge') || verb === 'turn' && [...gestures].some(g => g.verb === 'turn' || g.verb === 'both' || ctx.wall && g.verb === 'carry'));
     if (refused) { s.press = null; return; }
     begin(verb, 'press', [s], { hit: p.hit, via: p.via, from: p.ray0, mods: p.mods, ...(verb === 'stroke' && { stroke: r.stroke, add: (ctx.tool === 'lasso' || ctx.tool === 'edge-lasso') && (p.mods.add || p.mods.near) }) });
   }
@@ -242,7 +248,10 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   function onEnd(s, t, clean) {
     const p = s.press; s.pinchAt = t; if (!p) return;
     if (!clean || s.lostAt !== null) { p.up = t; p.whole = false; p.apart = s.lostAt !== null; return; } // cut off: wait for it to come back
-    if (p.g) return stop(p.g, 'end');
+    if (p.g) {
+      const g = p.g, o = ctx.wall && g.verb === 'both' && g.srcs.find(x => x !== s), q = o?.press; stop(g, 'end');
+      if (o && q && o.lostAt === null && q.up === null) { o.press = q; begin('turn', 'press', [o], { hit: q.hit, mods: { add: false, near: false } }); } return; // the other hand keeps the wall
+    }
     if (p.open) {
       const e = latched(s, t), h = e.hit; s.press = null;
       if (h.on === 'panel' && /^menu/.test(h.panel || '') && h.control && !h.off && angle(p.open.d, e.ray.d) >= T.menuRunDeg * RAD) emit(s, 'menu-run', { hit: h }, p.mods);
@@ -290,6 +299,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   function startGrip(s, hit = s.hit) { // what it took hold of when it closed, not what the ray has reached since
     if (s.lostAt !== null || history) return; const r = acts(s, 'grip', context(s, hit)); if (!r) return;
     const other = (r.act === 'carry' || r.act === 'panel') && [...srcs.values()].find(o => o !== s && o.lostAt === null && (o.gripG?.verb === 'carry' || o.gripG?.verb === 'panel' && now - o.gripG.t0 < T.bothMs)); // with the graph in one hand, the other takes hold of it too, whatever its ray meets; and two hands that close at once mean the graph
+    if (ctx.wall && r.act === 'carry') for (const g of [...gestures]) if (g.verb === 'turn') stop(g, 'cancel', 'second'); // one of the two moves it, or it would go twice as fast
     if (other) { stop(other.gripG, 'cancel', 'second'); begin('both', 'grip', [other, s], { hit }); } else if (r.act !== 'carry' || !editingBothBusy()) begin(r.act, 'grip', [s], { hit });
   }
   const editingBothBusy = () => [...gestures].some(g => g.verb === 'both');

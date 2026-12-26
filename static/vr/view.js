@@ -4,6 +4,7 @@
 // Selection is a halo, Focus a dim and a filter a grey: three states of a node that can show together.
 // Icons, letters and digits share one distance-field atlas, so they stay sharp at any distance.
 // Colors are handled as plain sRGB from end to end, like the canvas of the 2D page.
+import { bend as bendWall } from './schema.js';
 import * as THREE from 'three';
 import { near } from './sim.js';
 
@@ -466,7 +467,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
   /** The signed place of a curve in its fan, or its number among the loops of its node. Seen from the lower index, so opposite directions part. */
   function bend(c) { return c.loop || c.a === c.b ? c.slot || 0 : (c.slot - (c.slots - 1) / 2) * (c.a < c.b ? 1 : -1) || 0; }
   function upload() { for (let i = 0; i < n; i++) { const q = i * 4, p = i * 3; posData[q] = pos[p]; posData[q + 1] = pos[p + 1]; posData[q + 2] = pos[p + 2]; posData[q + 3] = off[i] & 1 ? 0 : rad[i]; } P.tex.needsUpdate = true; }
-  function setPositions(p) { const k = Math.min(p.length, n * 3); for (let q = 0; q < k; q++) pos[q] = p[q]; upload(); still = 0; posSeen = dirty = framesDirty = true; }
+  function setPositions(p) { const k = Math.min(p.length, n * 3); for (let q = 0; q < k; q++) pos[q] = p[q]; if (farther !== 1) for (let q = 0; q + 2 < k; q += 3) bendWall(pos, q, farther); upload(); still = 0; posSeen = dirty = framesDirty = true; }
   function crowding() { // one factor for all nodes, so that sizes keep their meaning: as large as it goes while hardly any two touch
     if (n < 2) return GROW; const room = new Float32Array(n).fill(GROW); let most = 0; for (let i = 0; i < n; i++) most = Math.max(most, base[i]);
     near(pos, n, most * 2.2 * GROW, (i, j) => { if (off[i] & 1 || off[j] & 1) return; const p = i * 3, q = j * 3, d = Math.hypot(pos[p] - pos[q], pos[p + 1] - pos[q + 1], pos[p + 2] - pos[q + 2]) * 0.86 / (base[i] + base[j]); if (d < room[i]) room[i] = d; if (d < room[j]) room[j] = d; });
@@ -732,6 +733,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
     glyphs = tg.instanceCount = g_; for (const a of texts) { a.clearUpdateRanges(); a.addUpdateRange(0, g_ * 4); a.needsUpdate = true; }
   }
 
+  let farther = 1; // how much further away the wall of the data model stands than it was laid out
   let walls = [-9, 9]; // tangents at which the panels at the sides begin: no caption runs in behind them
   function update(dt, { headPos, headQuat, graphMoving = false, edges, inside = false } = {}) {
     if (edges && (Math.abs(edges[0] - walls[0]) > 0.02 || Math.abs(edges[1] - walls[1]) > 0.02)) { walls = [...edges]; dirty = true; }
@@ -754,7 +756,7 @@ export function createView({ scene, graph, maxNodes = 2048, maxLinks = 5000, ico
     const tri = g => !g.index ? g.attributes.position.count / 3 : g.index.count / 3 * (g.isInstancedBufferGeometry ? g.instanceCount : 1), on = x => x.visible;
     return { nodes: n, links: m, cut: cut_, near: D.node.k, labels: shown.length, glyphs, shrink, draws: meshes.filter(on).length, trisPerEye: meshes.filter(x => on(x) && !x.isPoints).reduce((s, x) => s + tri(x.geometry), 0), updateMs: ms };
   }
-  const api = { setTheme, setFloors, setGraph, setPositions, setState, setStroke, setStrands, setBrush, pulse, minimap,
+  const api = { setTheme, setFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; }, setState, setStroke, setStrands, setBrush, pulse, minimap,
     /** 0..1: fades the graph behind a dialog. */ setVeil: k => { u.uVeil.value = Math.max(0, Math.min(1, k)); },
     /** Metres in the graph: as drawn now, and before the common factor. */ radius: i => rad[i] || 0, baseRadius: i => base[i] || 0,
     pickNode, pickLink, pickBadge, pickFrame, badgePoint, linkPoint, lastT: 0, lastU: 0.5, update, /** How a link is meant to look: how far it is dimmed, and its width. */ linkLook: k => ({ dim: wL[k], wide: wW[k] }), labelBudget: k => { budget = Math.max(0, k | 0); dirty = true; }, stats,

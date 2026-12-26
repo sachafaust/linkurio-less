@@ -374,7 +374,7 @@ def model(b, url, hand=False):
         T.clear(pg)
         i = cat()
         T.aim_node(pg, i)
-        w, k = world(i), js(pg, "__vr.view.scale")
+        w, k = world(i), js(pg, "__vr.app.space.nearness()")
         if hand:
             run(pg, "zoom", by=1.6)
         else:
@@ -382,12 +382,15 @@ def model(b, url, hand=False):
             pg.wait_for_timeout(500)
             js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, 0)")
         settle(pg)
-        expect(js(pg, "__vr.view.scale") > k * 1.2, "no zoom")
+        expect(js(pg, "__vr.app.space.nearness()") > k * 1.2, "no zoom")
         if not hand:
-            d = sum((a - c) ** 2 for a, c in zip(w, world(i))) ** 0.5
-            expect(d < 0.03, f"the spot under the ray moved {d:.2f} m")
+            import math
+            ways_ = [(p[0], p[1] - 1.6, p[2]) for p in (w, world(i))]
+            size = [math.sqrt(sum(c * c for c in p)) for p in ways_]
+            d = math.degrees(math.acos(min(1, sum(a * c for a, c in zip(*ways_)) / size[0] / size[1])))
+            expect(d < 1.5 and size[1] < size[0] * 0.95, f"the spot under the ray went {d:.1f} degrees aside, {size}")
         shot(pg, f"model-near-{who}")
-        return f"{got}, then {js(pg, '__vr.view.scale'):.1f} times nearer"
+        return f"{got}, then {js(pg, '__vr.app.space.nearness()'):.1f} times nearer"
     check(f"P-101 find a category and zoom by {who}", finds, pg)
 
     def turns():
@@ -622,6 +625,275 @@ def model_mode(b, url):
         return "the key in the bar opens it"
     check("P-101 the data model from the bar", key, pg)
     pg.context.close()
+
+
+HOLD = """([s, how, on]) => { if (how === 'hand') dev.hands[s].updatePinchValue(on); else dev.controllers[s].updateButtonValue(how, on); }"""
+MOVE = """([s, how, dx, dy, dz]) => { const p = (how === 'hand' ? dev.hands : dev.controllers)[s].position; p.set(p.x + dx, p.y + dy, p.z + dz); }"""
+DRAWN = """const t = __vr.world(0).clone(), drawn = i => __vr.app.view.badgePoint(i, t).clone();"""      # where the picture has it, not where it was worked out
+DIST = "() => { " + DRAWN + """ const g = __vr.S.nodes.map((_, i) => drawn(i)).filter(w => w.z < 0).map(w => [Math.abs(w.x / -w.z), Math.hypot(w.x, w.y - 1.6, w.z)]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(x => x[1]); return g.reduce((a, b) => a + b, 0) / g.length; }"""
+
+
+def push(pg, how, by, sides=("right",), steps=16):
+    """Takes hold of the wall, moves the hands forward (by < 0) or back, and lets go."""
+    for s in sides:
+        js(pg, HOLD, [s, how, 1])
+    pg.wait_for_timeout(120)
+    for _ in range(steps):
+        for s in sides:
+            js(pg, MOVE, [s, how, 0, 0, by / steps])
+        pg.wait_for_timeout(20)
+    for s in sides:
+        js(pg, HOLD, [s, how, 0])
+    settle(pg)
+    for s in sides:
+        js(pg, MOVE, [s, how, 0, 0, -by])
+
+
+def wall(b, url, hand=False):
+    """The wall of the data model comes closer and goes away: by grabbing it, with both hands, the stick, the keys and the wheel."""
+    pg = page(b, url, hand=hand)
+    who = "hand" if hand else "controller"
+    run(pg, "model.open")
+    settle(pg)
+    seen = "() => { " + DRAWN + """ return __vr.S.nodes.filter((_, i) => { const w = drawn(i); return w.z < 0 && Math.abs(w.x / w.z) < 0.9 && Math.abs((w.y - 1.6) / w.z) < 0.8; }).length; }"""
+
+    def away():
+        n = nodes(pg)
+        start, few = js(pg, DIST), js(pg, seen)
+        out = []
+        for how in (["hand"] if hand else ["squeeze", "trigger"]):
+            for sides in (("right",), ("left", "right")):
+                for what in ("empty", "node"):
+                    run(pg, "fit")
+                    settle(pg)
+                    if what == "empty":
+                        for s in sides:
+                            aim(pg, T.empty_spot(pg, s), s)
+                    else:      # a category under each ray: the wall goes, not the category
+                        i = js(pg, "[...Array(__vr.S.nodes.length).keys()].filter(i => __vr.world(i).z < 0).sort((a, b) => { const f = i => { const w = __vr.world(i); return Math.abs(w.x / w.z) + Math.abs((w.y - 1.6) / w.z); }; return f(a) - f(b); })")
+                        for k, s in enumerate(sides):
+                            T.aim_node(pg, i[k * 3], s)
+                    pg.wait_for_timeout(200)
+                    before = js(pg, "JSON.stringify([...__vr.S.doc.pos])")
+                    push(pg, how, -0.3, sides)
+                    far = js(pg, DIST)
+                    many = js(pg, seen)
+                    if len(sides) == 2 and what == "empty":
+                        shot(pg, f"wall-far-{how}")
+                    push(pg, how, 0.3, sides)
+                    back = js(pg, DIST)
+                    push(pg, how, 0.3, sides)
+                    near = js(pg, DIST)
+                    if len(sides) == 1 and what == "empty":
+                        shot(pg, f"wall-near-{how}")
+                    out.append((how, len(sides), what, round(far, 2), round(back, 2), round(near, 2), many))
+                    expect(far > start * 1.6 and many > few * 1.5, (out[-1], start, few))
+                    expect(near < start * 0.85 and near < back, (out[-1], start))
+                    expect(js(pg, "JSON.stringify([...__vr.S.doc.pos])") == before and nodes(pg) == n, "the push moved a category")
+        return f"from {start:.1f} m with {few} in view: " + ", ".join(f"{h} x{k} on {w} {f}/{b_}/{c} m, {m} in view" for h, k, w, f, b_, c, m in out)
+    check(f"the wall goes away and comes closer by {who}", away, pg)
+
+    def all_of_it():
+        run(pg, "fit")
+        settle(pg)
+        js(pg, "__vr.ui.closeMenu()")
+        for _ in range(14):
+            run(pg, "zoom", by=0.8)
+        settle(pg)
+        n, many = nodes(pg), js(pg, seen)
+        shot(pg, f"wall-out-{who}")
+        expect(many == n, f"{many} of {n} in view at the end")
+        i = js(pg, "__vr.S.G.index.get('model:AWSRole')")
+        T.aim_node(pg, i)
+        pull(pg, "right") if not hand else pull(pg, "right")
+        settle(pg)
+        expect(js(pg, "[...__vr.S.sel.nodes][0]") == "model:AWSRole", js(pg, "[...__vr.S.sel.nodes]"))
+        js(pg, "__vr.ui.closeMenu()")
+        for _ in range(26):
+            run(pg, "zoom", by=1.25)
+        settle(pg)
+        least = js(pg, "Math.min(...__vr.S.nodes.map((_, i) => { const w = __vr.world(i); return Math.hypot(w.x, w.y - 1.6, w.z); }))")
+        shot(pg, f"wall-in-{who}")
+        expect(least > 0.95, f"a category came as near as {least:.2f} m")
+        run(pg, "select.clear")
+        run(pg, "model.whole")
+        settle(pg)
+        expect(abs(js(pg, DIST) - 2) < 0.05, js(pg, DIST))
+        run(pg, "model.close")
+        settle(pg)
+        quiet(pg)
+        return f"all {n} in one view, a press there still finds its category; nearest {least:.2f} m; Around you puts it back"
+    check(f"the wall from one end to the other by {who}", all_of_it, pg)
+
+    # how far the wall is in the direction (x, z), and how large it was made
+    far = """([x, z]) => { const s = __vr.app.space, p = s.pose, l = Math.hypot(x, z), b = (p.pos.x * x + p.pos.z * z) / l, r = s.inside * p.scale * p.out; return b + Math.sqrt(b * b - p.pos.lengthSq() + r * r); }"""
+    put = """([s, how, x, y, z, deg]) => { const h = (how === 'hand' ? dev.hands : dev.controllers)[s], a = -deg * Math.PI / 360; h.position.set(x, y, z); h.quaternion.set(0, Math.sin(a), 0, Math.cos(a)); }"""
+    look = "deg => { const a = -deg * Math.PI / 360; dev.quaternion.set(0, Math.sin(a), 0, Math.cos(a)); }"
+    pose = "(() => { const p = __vr.app.space.pose; return { out: p.out, scale: p.scale, yaw: p.yaw, off: p.pos.length() }; })()"
+
+    def fresh():
+        js(pg, look, 0)
+        for s in ("left", "right"):
+            js(pg, put, [s, "hand" if hand else "squeeze", -0.2 if s == "left" else 0.2, 1.35, -0.4, 0])
+        if js(pg, "__vr.S.room") != "model":
+            run(pg, "model.open")
+        run(pg, "select.clear")
+        run(pg, "fit")
+        settle(pg)
+
+    def at_angle(s, how, deg, reach):
+        """The hand at this angle round the shoulder, pointing outward."""
+        import math
+        a, side = math.radians(deg), -0.18 if s == "left" else 0.18
+        js(pg, put, [s, how, side + math.sin(a) * reach, 1.4, -math.cos(a) * reach, deg])
+
+    def go_round(s, how, a, b_, reach=0.5, steps=24):
+        for k in range(steps + 1):
+            at_angle(s, how, a + (b_ - a) * k / steps, reach)
+            pg.wait_for_timeout(18)
+
+    ways = ["hand"] if hand else ["squeeze", "trigger"]
+
+    def swing():
+        out = []
+        for how in ways:
+            fresh()
+            at_angle("right", how, 0, 0.5)
+            pg.wait_for_timeout(150)
+            js(pg, HOLD, ["right", how, 1])
+            pg.wait_for_timeout(100)
+            yaw = js(pg, pose)["yaw"]
+            go_round("right", how, 0, 60)
+            got = js(pg, pose)
+            js(pg, HOLD, ["right", how, 0])
+            settle(pg)
+            out.append((how, round(abs(got["yaw"] - yaw), 2), round(got["off"], 3), round(got["out"], 3)))
+            expect(abs(got["yaw"] - yaw) > 0.7 and got["off"] < 0.12 and got["scale"] == 1 and got["out"] < 1.06, out[-1])
+        return f"a swing of 60 degrees turns it and leaves the distance: {out}"
+    check(f"turning the wall does not move it closer by {who}", swing, pg)
+
+    def other_side():
+        out = []
+        js(pg, "() => { const s = __vr.app.space, f = s.follow; window.turnedBy = 0; s.follow = by => { window.turnedBy += by; return f(by); }; }")      # the space of the wearer turns with them
+        for how in ways:
+            fresh()
+            at_angle("right", how, 0, 0.6)
+            pg.wait_for_timeout(150)
+            js(pg, HOLD, ["right", how, 1])
+            pg.wait_for_timeout(80)
+            for k in range(16):
+                at_angle("right", how, 0, 0.6 - 0.02 * k)
+                pg.wait_for_timeout(18)
+            js(pg, HOLD, ["right", how, 0])
+            settle(pg)
+            close = js(pg, pose)
+            expect(close["off"] > 0.4, close)
+            for deg in (90, 180):
+                js(pg, look, deg)
+                at_angle("right", how, deg, 0.3)
+                pg.wait_for_timeout(300)
+                js(pg, HOLD, ["right", how, 1])
+                pg.wait_for_timeout(100)
+                seen_, last = [], None
+                for k in range(16):
+                    at_angle("right", how, deg, 0.3 + 0.018 * k)
+                    pg.wait_for_timeout(18)
+                    d = js(pg, "deg => { const a = deg * Math.PI / 180 + window.turnedBy; return (" + far + ")([Math.sin(a), -Math.cos(a)]); }", deg)
+                    seen_.append(round(d, 2))
+                js(pg, HOLD, ["right", how, 0])
+                settle(pg)
+                expect(all(b_ >= a - 0.03 for a, b_ in zip(seen_, seen_[1:])) and seen_[-1] > seen_[0] * 1.2, (how, deg, seen_))
+                out.append(f"{how} at {deg}: {seen_[0]} to {seen_[-1]} m")
+        js(pg, look, 0)
+        return ", ".join(out)
+    check(f"a push never brings the wall nearer by {who}", other_side, pg)
+
+    def one_goes():
+        out = []
+        for how in ways:
+            fresh()
+            for s in ("left", "right"):
+                js(pg, HOLD, [s, how, 1])
+            pg.wait_for_timeout(100)
+
+            def forward(sides, n=8):
+                for _ in range(n):
+                    for s in sides:
+                        js(pg, MOVE, [s, how, 0, 0, -0.018])
+                    pg.wait_for_timeout(20)
+            forward(("left", "right"))
+            a = js(pg, pose)["out"]
+            js(pg, HOLD, ["left", how, 0])
+            pg.wait_for_timeout(120)
+            forward(("right",))
+            c = js(pg, pose)["out"]
+            js(pg, HOLD, ["right", how, 0])
+            settle(pg)
+            expect(a > 1.2 and c > a * 1.2, (how, a, c))
+            out.append(f"{how} {a:.2f} to {c:.2f}")
+        if not hand:
+            fresh()
+            js(pg, HOLD, ["left", "squeeze", 1])
+            js(pg, MOVE, ["left", "squeeze", 0, 0, -0.02])
+            pg.wait_for_timeout(60)
+            js(pg, HOLD, ["right", "trigger", 1])
+            for _ in range(8):
+                for s in ("left", "right"):
+                    js(pg, MOVE, [s, "squeeze", 0, 0, -0.018])
+                pg.wait_for_timeout(20)
+            mixed = js(pg, pose)["out"]
+            for s, how in (("left", "squeeze"), ("right", "trigger")):
+                js(pg, HOLD, [s, how, 0])
+            settle(pg)
+            expect(1.2 < mixed < 2.2, f"a grip and a trigger: {mixed}")
+            out.append(f"grip and trigger {mixed:.2f}")
+        return "after one hand let go the other went on: " + ", ".join(out)
+    check(f"one of two hands lets go of the wall by {who}", one_goes, pg)
+
+    def around():
+        fresh()
+        for _ in range(14):
+            run(pg, "zoom", by=0.8)
+        settle(pg)
+        far_ = js(pg, pose)["out"]
+        bearing = "(() => { const w = __vr.world(0); return Math.atan2(w.x, -w.z); })()"
+        for deg in (90, 150):      # a look to the side and a press there leaves it where it is
+            js(pg, look, deg)
+            at_angle("right", "hand" if hand else "trigger", deg, 0.4)
+            pg.wait_for_timeout(250)
+            a = js(pg, bearing)
+            pull(pg, "right")
+            pg.wait_for_timeout(200)
+            expect(abs(js(pg, bearing) - a) < 0.02, f"it jumped by {js(pg, bearing) - a:.2f} at {deg}")
+        js(pg, look, 0)
+        at_angle("right", "hand" if hand else "trigger", 0, 0.4)
+        pg.wait_for_timeout(250)
+        pull(pg, "right")
+        settle(pg)
+        js(pg, "__vr.ui.closeMenu()")
+        run(pg, "model.expand", ids=["model:AWSRole"])
+        settle(pg)
+        expect(js(pg, "__vr.S.doc.layout.name") == "radial" and js(pg, pose)["out"] == 1, js(pg, pose))
+        run(pg, "undo")
+        settle(pg)
+        expect(js(pg, pose)["out"] == far_, (far_, js(pg, pose)))
+        run(pg, "model.go", name="AWSRole")
+        settle(pg)
+        i = js(pg, "__vr.S.G.index.get('model:AWSRole')")
+        d = js(pg, "i => { const w = __vr.world(i); return Math.hypot(w.x, w.y - 1.6, w.z); }", i)
+        shot(pg, f"wall-found-{who}")
+        expect(d < 2.3, f"what was looked for is still {d:.1f} m away")
+        run(pg, "model.close")
+        settle(pg)
+        expect(js(pg, pose)["out"] == 1 and not js(pg, "__vr.app.space.inside"), "the graph stands bent")
+        quiet(pg)
+        return f"kept at {far_} times, found at {d:.1f} m"
+    check(f"looking round, opening and finding on a far wall by {who}", around, pg)
+    pg.context.close()
+
+
+def wall_hand(b, url):
+    wall(b, url, True)
 
 
 def model_hand(b, url):
@@ -1073,7 +1345,7 @@ def startup(b, url):
     pg.context.close()
 
 
-GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_mode, views, views_hand, export, export_hand, desk, desk_hand, writes]
+GROUPS = [startup, queries, queries_hand, cypher, cypher_hand, model, model_hand, model_late, model_mode, wall, wall_hand, views, views_hand, export, export_hand, desk, desk_hand, writes]
 
 
 def main():

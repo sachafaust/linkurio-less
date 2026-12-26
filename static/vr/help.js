@@ -334,6 +334,7 @@ export const HAND_MOVES = main => [
   ['Turn', `Pinch empty space with either hand and move it sideways.`],
   ['Zoom and turn', 'Pinch empty space with both hands. Move them apart, together, or around each other.'],
   ['Carry', 'Pinch the bar below the graph and move it.'],
+  ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
   ['Select several', `Hold a pinch on empty space with the ${other(main)} hand and pinch nodes with the ${main} one. Or press Add below the graph.`],
   ['Draw a loop', 'Press Lasso or Edge lasso below the graph, then pinch and draw.'],
   ['Look closer', 'Rest the ray on a node or a relationship for a moment.'],

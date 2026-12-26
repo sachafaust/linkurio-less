@@ -803,9 +803,9 @@ def run_all(pg, url):
         pg.wait_for_function(f"document.querySelector('[data-dm-wait]').classList.contains('is-done') && {drawn}.includes(1)", timeout=30000)
         aws = ev(pg, drawn)
         assert ev(pg, "Object.keys(S.schema.categories).length") == cats, "the product replaced the model that search and filters read"
-        pg.route("**/api/schema?known=1", lambda r: r.abort())
+        ev(pg, "(() => { const f = window.fetch; window.fetch = (u, o) => String(u).includes('known=1') ? Promise.reject(new TypeError('Failed to fetch')) : f(u, o); window.fetchBack = () => { window.fetch = f; }; })()")
         pg.select_option("[data-dm-show]", "azure"); pg.wait_for_selector("[data-dm-again]", timeout=15000)
-        pg.unroute("**/api/schema?known=1"); pg.click("[data-dm-again]")
+        ev(pg, "fetchBack()"); pg.click("[data-dm-again]")
         pg.wait_for_function(f"document.querySelector('[data-dm-wait]').classList.contains('is-done') && {drawn}.length < 120", timeout=30000)
         pg.select_option("[data-dm-show]", "")
         pg.wait_for_function(f"document.querySelector('[data-dm-wait]').classList.contains('is-done') && !{drawn}.includes(1)", timeout=30000)

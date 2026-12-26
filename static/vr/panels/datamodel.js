@@ -41,7 +41,7 @@ function told(name = '') {
   const part = M().area && M().area !== '*' && M().known.areas.find(a => a.id === M().area);
   if (part) return app.say({ ms: 7000, text: `${part.label}: ${plural(part.total, 'category', 'categories')}${part.have == null ? '' : part.have === part.total ? ', all in your data' : `, ${num(part.have)} in your data. The grey ones are not`}.` });
   app.say({ ms: 7000, text: model.left ? `${who}${name ? 'the' : 'The'} ${num(model.nodes.size)} categories with the most links, of ${num(model.total)}. Find lists them all.` : name ? `${who}${plural(model.total, 'category', 'categories')}, all around you`
-    : hidden > 0 ? `Your data model, all around you. ${num(hidden)} links are not drawn; the card of a category names them all.` : 'Your data model, all around you. Press a category, or press twice to open what it links to.' });
+    : hidden > 0 ? `Your data model, all around you. ${num(hidden)} links are not drawn; the card of a category names them all.` : 'Your data model, all around you. Grab it and push to see more of it, or pull to bring it closer.' });
 }
 const commands = {
   async 'model.open'({ at } = {}) {
@@ -81,7 +81,7 @@ const commands = {
     const from = new Map(doc.pos); for (const id of fresh) if (!onWall) from.set(id, doc.pos.get(list.find(x => model.near.get(x).has(id))) || [0, 0, 0]); const token = app.history.commit(docOf(model, want, from, onWall ? { name: 'radial', root: list[0] } : { ...doc.layout }), `opening ${who}`, app.S.sel);
     app.setSel({ nodes: new Set(list), edges: new Set(), last: { kind: 'node', id: list[0] } }); await place(doc.layout.name === 'force' ? fresh : null, token); if (here()) app.say({ text: onWall ? `${who} and the ${num(near.size - list.length)} it links to` : `Added ${plural(fresh.length, 'category', 'categories')}`, ms: 2500 }); return true;
   },
-  'model.whole'() { if (!M().model) return app.refuse(WAIT); if (app.S.doc.layout.name === 'wall') { app.space.fit(); return true; } app.history.commit(wall(), 'showing the whole model', app.S.sel); const at = app.indexes(app.S.sel.nodes); if (at.length) app.space.centre(at); return true; },
+  'model.whole'() { if (!M().model) return app.refuse(WAIT); if (app.S.doc.layout.name === 'wall') { app.space.fit(); return true; } app.history.commit(wall(), 'showing the whole model', app.S.sel); app.space.fit(false); const at = app.indexes(app.S.sel.nodes); if (at.length) app.space.centre(at); return true; },
   async 'model.layout'({ name }) { if (!M().model) return app.refuse(WAIT); const doc = app.S.doc, root = [...app.S.sel.nodes][0] ?? doc.layout.root ?? null, token = app.history.commit({ ...doc, layout: { ...doc.layout, name, root } }, 'changing the layout', app.S.sel); await place(null, token); return true; },
   'model.remove'({ ids }) { const doc = app.S.doc, gone = new Set(ids), left = new Set([...doc.nodes.keys()].filter(id => !gone.has(id))); if (doc.layout.name === 'wall') return app.refuse('The wall always shows the whole model'); if (!left.size) return commands['model.whole'](); app.history.commit(docOf(M().model, left, doc.pos, doc.layout), `putting ${ids.length === 1 ? nameOf(ids[0]) : plural(ids.length, 'category', 'categories')} away`, app.S.sel); return true; },
 };

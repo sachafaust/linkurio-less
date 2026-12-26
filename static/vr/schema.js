@@ -45,6 +45,16 @@ export const sizeOf = n => 0.8 + Math.min(0.9, Math.log10(1 + (n.count || 0)) * 
 /** A place on the wall. az to the right and el up, in degrees, as seen from its middle. */
 export const onWall = (az, el, r = WALL.radius) => [Math.sin(az * DEG) * Math.cos(el * DEG) * r, Math.sin(el * DEG) * r, -Math.cos(az * DEG) * Math.cos(el * DEG) * r];
 
+/**
+ * The wall further away: out times as far, and as wide as it was, so it takes less of the view and bends less. Works on p from i on;
+ * back takes it to where it was. Its middle, straight ahead of an unturned wall, stays where it is.
+ */
+export function bend(p, i, out, back = false) {
+  const x = p[i], y = p[i + 1], z = p[i + 2], r = Math.hypot(x, y, z); if (out === 1 || r < 1e-6) return p;
+  const k = back ? out : 1 / out, az = Math.atan2(x, -z) * k, el = Math.asin(Math.max(-1, Math.min(1, y / r))) * k, d = back ? r / out : r * out, c = Math.cos(el) * d;
+  p[i] = Math.sin(az) * c; p[i + 1] = Math.sin(el) * d; p[i + 2] = -Math.cos(az) * c; return p;
+}
+
 /** Boxes of the districts, side by side in columns, the largest in front. list: [{ id, n }]. Gives Map id -> { x, y, w, h }, in degrees. */
 export function districts(list, { wide = WALL.wide, low = WALL.low, high = WALL.high } = {}) {
   const tall = high - low, sum = list.reduce((a, d) => a + d.n, 0), out = new Map(); if (!sum) return out;
