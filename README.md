@@ -199,7 +199,7 @@ A connected database shows only the types it holds. `data/schemas/` has the whol
 | File | From |
 |---|---|
 | `data/schemas/cartography.json` | the data model in the code of [Cartography](https://github.com/cartography-cncf/cartography) 0.145.0: 1,087 types and 2,879 relationships. Cartography is Apache-2.0, and so is this file: see `data/schemas/cartography.LICENSE` |
-| `data/schemas/wiz.json` | the 272 entity types of the Wiz Security Graph, and the 698 relationships and 238 property names that Wiz's own built-in rules and queries use. No name in it comes from the contents of a tenant. 116 types have no relationship, because no built-in rule names one |
+| `data/schemas/wiz.json` | the 272 entity types of the Wiz Security Graph, with 1,650 relationships and 1,255 property names. They come from the Wiz API, from Wiz's own built-in rules and queries, and from a tenant. It has names only: no entity, value, id, host or tag. 70 types have no relationship, because neither source has one |
 
 Any Neo4j works. One that is not a Cartography graph shows the model of its own data, as before, without the list of products.
 
