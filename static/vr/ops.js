@@ -240,8 +240,8 @@ export function createOps(env) {
     let d = setGone(doc, ids, false); if (d.rule) for (const g of derive(d).groups) if (!g.open && ids.some(id => g.members.includes(id))) d = toggleGroup(d, g.id);
     return d;
   }
-  function goTo(edge, ids) {
-    env.setSel(edge === null ? only({ nodes: ids }, { kind: 'node', id: ids[0] }) : only({ edges: [edge] }, { kind: 'edge', id: edge }), 'search'); env.frame({ do: 'centre', ids });
+  function goTo(edge, ids, still = false) {
+    env.setSel(edge === null ? only({ nodes: ids }, { kind: 'node', id: ids[0] }) : only({ edges: [edge] }, { kind: 'edge', id: edge }), 'search'); if (!still) env.frame({ do: 'centre', ids });
     if (env.prefs().hideFiltered && ids.some(id => nodeGrey(history.doc, history.doc.nodes.get(id)))) say('Your filters hide this item');
   }
   /** The relationship on the canvas for a search row: itself, or on GraphQL the one that stands for its pair. */
@@ -389,17 +389,18 @@ export function createOps(env) {
     },
 
     // ---- search ----
-    async searchPick(what, item) {
+    /** at: put it there, and leave the view as it is. */
+    async searchPick(what, item, { at = null } = {}) {
       const node = what === 'node', held = node ? null : edgeFor(history.doc, item);
       if (node ? isRealId(history.doc, item.id) : held) {
         const ids = node ? [item.id] : [held.source, held.target], c = commit(reveal(history.doc, ids), `showing ${node ? nameOf(item.id) : held.type}`);
-        goTo(held?.id ?? null, ids); return { ...yes(), changed: !!c };
+        goTo(held?.id ?? null, ids, at); return { ...yes(), changed: !!c };
       }
       return run('Adding…', [], '', async me => {
-        const m = take(node ? { nodes: [item], edges: [] } : endsOf([item]), { at: env.viewCentre() }), e = node ? null : edgeFor(m.doc, item); if (m.refused) return full(me, m.fullText);
+        const m = take(node ? { nodes: [item], edges: [] } : endsOf([item]), { at: at || env.viewCentre() }), e = node ? null : edgeFor(m.doc, item); if (m.refused) return full(me, m.fullText);
         if (!node && !e) return m.trimmed ? full(me, m.fullText) : nothing('The ends of this edge are not known'); // both ends and the link, or nothing
         const ids = node ? [item.id] : [e.source, e.target], c = commit(reveal(m.doc, ids), `adding ${node ? env.style.nodeCaption(m.doc.nodes.get(item.id)) : e.type}`);
-        askDegrees(m.needDegree); goTo(e?.id ?? null, ids);
+        askDegrees(m.needDegree); goTo(e?.id ?? null, ids, at);
         const late = node ? await linkUp(me, c) : { note: null, error: false }, text = join(m.note, late.note, droppedText(m.dropped)) || null;
         if (text) say(text, { ms: 4500, ...(late.error ? { error: true, cue: 'refused' } : {}) });
         return yes(text, c.added, c.removed);

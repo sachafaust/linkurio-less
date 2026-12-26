@@ -14,7 +14,7 @@ const BASE_PREFS = {
   pinOnDrag: false, incremental: false, selPanel: 'auto',
   follow: false, hideFiltered: false, reduceMotion: false, sound: true, haptics: true,
   mainHand: 'right', askedHand: false, mirror: false, single: false, low: null, minimap: false, coached: false,
-  wrist: true, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, quick wheel, flick to fetch, turning in steps
+  toldFetch: false, wrist: true, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, quick wheel, flick to fetch, turning in steps
 };
 /** Settings with a range: [as it was made, least, most]. */
 export const PREF_RANGES = { turnSpeed: [1, 0.3, 2.5], moveSpeed: [1, 0.3, 2.5], holdMs: [600, 300, 1200], panelHeight: [0, -10, 10], panelSize: [1, 0.8, 1.25], panelDist: [1, 0.8, 1.3], panelSee: [0, 0, 0.7], labelSize: [1, 0.7, 1.6], volume: [1, 0, 2] };
@@ -93,8 +93,9 @@ export function exportQueries(list) {
 }
 
 // ---------- the store ------------------------------------------------------------------
+const tabBackend = () => ({ get: k => globalThis.sessionStorage?.getItem(k) ?? null, set: (k, v) => globalThis.sessionStorage?.setItem(k, v) });
 export function createStore({
-  backend = browserBackend(), now = () => new Date(),
+  backend = browserBackend(), tab = tabBackend(), now = () => new Date(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = t => clearTimeout(t),
 } = {}) {
   // ---- raw access. Nothing below this block may throw on storage ----
@@ -270,6 +271,8 @@ export function createStore({
       const nodes = c.nodes.filter(isReal), ids = new Set(nodes.map(n => n.id));
       return write('clip', { nodes, edges: c.edges.filter(e => ids.has(e.source) && ids.has(e.target)) });
     },
+    /** What the pockets on the wrist hold. It lives as long as this tab, not longer. */
+    pockets() { try { return parse(tab.get(PREFIX + 'pockets')); } catch { return null; } }, setPockets(list) { try { tab.set(PREFIX + 'pockets', JSON.stringify(list)); return OK; } catch (e) { return fail(why(e)); } },
     text: () => text, setText(s) { text = String(s ?? ''); },
     links,
     addLink(url, label) {
