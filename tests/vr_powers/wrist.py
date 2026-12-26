@@ -414,3 +414,98 @@ def check_model(b, url):
         return "a category comes, and goes back to its place on the wall"
     check("fetch: from the wall of the data model", wall, pg)
     pg.context.close()
+
+
+def check_corners(b, url):
+    """The display and the pockets beside a power, the Add tool, one controller, and nodes that are not drawn."""
+    pg = start(b, url)
+    pick = "(() => { const G = __vr.S.G, c = [...__vr.S.doc.nodes.values()], a = c.find(n => n.category === 'AWSSNSTopic'); return [a.id, c.find(n => n.category !== a.category && n.category !== 'AWSAccount' && G.adj[G.index.get(n.id)].length > 2).id]; })()"
+    drawn = "id => { const G = __vr.S.G, k = G.index.get(id); return k !== undefined && !G.hidden[k]; }"
+
+    def in_power():
+        for name in ("shockwave", "web"):
+            run(pg, "power", name=name)
+            pg.wait_for_function("n => __vr.S.power === n", arg=name)
+            look(pg)
+            key(pg, "key/3")
+            pg.wait_for_function("__vr.ui.dialog() === 'settings'", timeout=5000)
+            run(pg, "close")
+            down(pg)
+            run(pg, "power")
+        return "the display stays for the press, and the key works"
+    check("wrist: its keys work while a power runs", in_power, pg)
+
+    def mends():
+        run(pg, "power", name="time")
+        pg.wait_for_function("__vr.S.power === 'time'")
+        look(pg)
+        n = js(pg, "__vr.ran.length")
+        key(pg, "key/0")
+        pg.wait_for_timeout(300)
+        ran = js(pg, "n => __vr.ran.slice(n)", n)
+        down(pg)
+        run(pg, "power")
+        expect(ran == ["undo"], ran)
+        return "Undo is there for a power that has steps of its own"
+    check("wrist: Undo while a power runs", mends, pg)
+
+    def adds():
+        down_ready(pg)
+        run(pg, "select.only", nodes=js(pg, pick))
+        run(pg, "tool", name="add")
+        D.settle(pg)
+        i = target(pg)
+        fetch(pg, i)
+        nid = js(pg, HOLD)["id"]
+        js(pg, "trigger('right', 0)")
+        D.settle(pg)
+        got = js(pg, "[...__vr.S.sel.nodes]")
+        run(pg, "tool", name="point")
+        run(pg, "select.clear")
+        expect(len(got) == 3 and nid in got, f"{len(got)} selected")
+        return "what was gathered stays, and the fetched node joins it"
+    check("fetch: with the Add tool", adds, pg)
+
+    def hidden():
+        a, c = js(pg, pick)
+        run(pg, "pocket.put", id=a)
+        run(pg, "pocket.put", id=c)
+        run(pg, "hide", ids=[a])
+        D.settle(pg)
+        n = js(pg, "__vr.history.list().at")
+        js(pg, "() => __vr.run({ cmd: 'pocket.take', args: { i: 0, to: [0.5, 0.5, 0.5] } })")
+        D.settle(pg)
+        at = js(pg, "id => __vr.S.doc.pos.get(id)", a)
+        expect(js(pg, drawn, a) and all(abs(x - 0.5) < 0.01 for x in at), f"it came back at {at}")
+        expect(js(pg, "__vr.history.list().at") == n + 1, "not one step")
+        run(pg, "undo")
+        D.settle(pg)
+        expect(not js(pg, drawn, a), "it is still drawn")
+        run(pg, "pocket.path")
+        pg.wait_for_function("!__vr.S.busy && !!__vr.S.path?.route", timeout=60000)
+        expect(js(pg, drawn, a), "a path to a node that is not drawn")
+        run(pg, "path.end")
+        run(pg, "pref", key="hideFiltered", value=True)
+        run(pg, "filter.category", name=js(pg, "id => __vr.S.doc.nodes.get(id).category", a), on=False)
+        D.settle(pg)
+        run(pg, "pocket.path")
+        pg.wait_for_timeout(600)
+        said, shown = D.said(pg), js(pg, "__vr.ui.panel('path').visible")
+        run(pg, "path.end")
+        run(pg, "undo")
+        run(pg, "pref", key="hideFiltered", value=False)
+        D.settle(pg)
+        expect("filters hide" in said and not shown, said)
+        return "pulled out it stands where it was let go; a path brings it back, or says that a filter hides it"
+    check("pockets: a node that is hidden", hidden, pg)
+
+    def one():
+        js(pg, "(() => { dev.controllers.left.connected = false; })()")
+        pg.wait_for_timeout(700)
+        run(pg, "pocket.put", id=js(pg, "__vr.S.G.nodes.find(n => n.kind === 'node').id"))
+        said = D.said(pg)
+        js(pg, "(() => { dev.controllers.left.connected = true; })()")
+        expect("both" in said, said)
+        return said
+    check("pockets: with one controller it says how to see them", one, pg)
+    pg.context.close()

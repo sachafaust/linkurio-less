@@ -13,6 +13,7 @@ export function createCarry(env) {
   const dashes = Array.from({ length: DASHES }, () => ({ from: [0, 0, 0], to: [0, 0, 0], on: true })); let trail = null, slot = -1, pulling = false, over = -1;
   const reason = () => (env.flat() ? 'The pockets are on your wrist, in VR' : !env.prefs().wrist ? 'The display on the wrist is off in Settings' : null);
   const set = (key, value) => { if (shown[key] !== value) { shown[key] = value; env.touch(); return true; } return false; }, fetched = () => { for (const g of env.gestures.values()) if (g.fetched) return g; return null; };
+  const lone = () => !env.sources().some(s => s.kind !== 'mouse' && s.hand !== env.prefs().mainHand); // nobody wears the display: there is one controller
   const down = s => { const [a, b] = s.buttons || []; return s.kind === 'hand' ? !!a?.pressed : (a?.value || 0) > 0.3 || (b?.value || 0) > 0.5; };
   const keeps = g => S.room === 'graph' && S.doc.nodes.get(g.id)?.kind === 'node' && !reason();
 
@@ -22,7 +23,7 @@ export function createCarry(env) {
     const mine = env.flat() || !prefs.wrist || alone ? null : bare.find(s => (ask ? s.id !== g.src : s.hand !== prefs.mainHand)) || null, other = bare.find(s => s !== mine) || null, seen = !!mine?.tracked && hands.wrist(mine.id, pose);
     head.pos.toArray(eye); way.set(0, 0, -1).applyQuaternion(head.q).toArray(look); const st = watch.state, p = ui.panel('wrist'), hit = other?.tracked ? hands.slot(other.id)?.hit : null, onIt = hit?.on === 'panel' && hit.panel === 'wrist'; let close = onIt, used = onIt || pulling;
     if (st.on && other?.tracked) { if (hands.palm(other.id, v)) { const d = v.distanceTo(w.fromArray(st.at)); close ||= d < 0.26; used ||= d < 0.15; } v.fromArray(st.at).sub(w.fromArray(other.ray.o)); close ||= v.angleTo(w.fromArray(other.ray.d)) < 13 * RAD; }
-    let block = !mine || env.modal() || env.coaching() || !!S.power && bare.some(down), busy = !!mine && down(mine); for (const x of env.gestures.values()) { if (x.verb === 'both' || x.verb === 'stroke' || x.verb === 'badge') block = true; if (x.src === mine?.id) busy = true; }
+    let block = !mine || env.modal() || env.coaching() || !!S.power && bare.some(s => down(s) && !(onIt && s === other)), busy = !!mine && down(mine); for (const x of env.gestures.values()) { if (x.verb === 'both' || x.verb === 'stroke' || x.verb === 'badge') block = true; if (x.src === mine?.id) busy = true; }
     Object.assign(o, pose, { t: now, dt, seen, eye, look, half: (p?.ph || 720) / 72 * RAD * (p?.where?.dist || 0.5), block, busy, ask, close, used }); watch.update(o);
     if (set('on', st.on)) { if (st.on) env.cue('peek', { src: mine.id }); else p.state.choose = null; } set('holding', st.on && ask); slot = st.on ? mine.id : -1; if (st.on) ui.hang('wrist', st.at, st.eye); aim(g, ask && st.on, hit, seen);
   }
@@ -75,5 +76,5 @@ export function createCarry(env) {
     const at = (i.via === 'ray' || !i.reach ? v.fromArray(i.ray.o).addScaledVector(w.fromArray(i.ray.d), FRONT + 0.1) : v.fromArray(i.reach)).toArray(); head.pos.toArray(eye); hangCard(at, 0, i.hand); if (i.phase !== 'end' && i.phase !== 'cancel') return;
     pulling = false; shown.card = null; env.touch(); const hit = hands.slot(i.src)?.hit; if (i.phase === 'end' && !(hit?.on === 'panel' && hit.panel === 'wrist')) void env.run({ cmd: 'pocket.take', args: { i: k, to: env.spot(at) } }, { src: i.src }); // back onto the display: it stays in its pocket
   }
-  return { pockets, reason, frame, grabbed, moved, dropped, pulled, watch, fetched, pose, /** For tests: where the finger of a hand is. */ touchAt: i => (hands.joint(i, 'index-finger-tip', v) ? v.toArray() : null), /** The hand whose wrist it is, while it shows: its own ray does not press it. */ get slot() { return slot; }, get hand() { return slot >= 0 ? pose.hand : null; } };
+  return { pockets, reason, lone, frame, grabbed, moved, dropped, pulled, watch, fetched, pose, /** For tests: where the finger of a hand is. */ touchAt: i => (hands.joint(i, 'index-finger-tip', v) ? v.toArray() : null), /** The hand whose wrist it is, while it shows: its own ray does not press it. */ get slot() { return slot; }, get hand() { return slot >= 0 ? pose.hand : null; } };
 }

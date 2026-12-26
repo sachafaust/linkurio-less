@@ -78,7 +78,7 @@ display.commands = {
   /** Keeps a node. i: the pocket it was let go over. Nothing changes on the canvas. */
   'pocket.put'({ id, i = -1 }, app) {
     const no = app.carry.reason(); if (no) return app.refuse(no); const n = app.S.room === 'model' ? null : app.S.doc.nodes.get(id); if (!n || n.kind !== 'node') return app.refuse('A pocket keeps a single node of your graph');
-    const r = app.carry.pockets.put(n, app.S.source, i); app.say(r.out ? `In pocket ${r.i + 1}, in place of ${app.style.nodeCaption(r.out.node)}` : `In pocket ${r.i + 1}, on your wrist`); app.touch(); return true;
+    const r = app.carry.pockets.put(n, app.S.source, i); app.say(r.out ? `In pocket ${r.i + 1}, in place of ${app.style.nodeCaption(r.out.node)}` : `In pocket ${r.i + 1}, on your wrist${app.carry.lone() ? '. It shows once both hands are there' : ''}`); app.touch(); return true;
   },
   /** Goes to a kept node, or puts it back on the canvas. to: the place in the graph it was pulled out to. */
   async 'pocket.take'({ i, to = null }, app) {
@@ -86,10 +86,11 @@ display.commands = {
     if (!onCanvas(app, id)) return app.ops.searchPick('node', p.node, { at: to }); if (!to) return app.run(cmd('goto', { id })); app.setSel({ nodes: new Set([id]), edges: new Set(), last: { kind: 'node', id } }); return app.ops.move([id], new Map([[id, to]]));
   },
   'pocket.empty'({ i }, app) { const p = app.carry.pockets.empty(i); if (!p) return app.refuse('That pocket is empty'); app.say(`Pocket ${i + 1} is empty`); app.touch(); return true; },
-  /** The path between two kept nodes, by default the first two. What is not on the canvas is added first, in one step. */
+  /** The path between two kept nodes, by default the first two. What is not on the canvas is added first, and what is hidden is shown. */
   async 'pocket.path'({ a, b } = {}, app) {
     const { pockets } = app.carry, { S } = app, of = pockets.of(S.source?.id), two = [a ?? of[0], b ?? of.find(k => k !== (a ?? of[0]))].map(k => pockets.list[k]); if (!two[0] || !two[1] || two[0] === two[1]) return app.refuse(NEEDS_TWO); const other = two.find(p => p.source.id !== S.source?.id); if (other) return app.refuse(elsewhere(other));
     if (S.room === 'model' && !await app.run(cmd('model.close'))) return false; const gone = two.filter(p => !S.doc.nodes.has(p.node.id)); if (gone.length) { const r = await app.ops.searchAdd('node', gone.map(p => p.node)); if (!r?.ok) return false; }
+    const ids = two.map(p => p.node.id); if (!ids.every(id => onCanvas(app, id))) await app.ops.reveal(ids); if (!ids.every(id => onCanvas(app, id))) return app.refuse('Your filters hide one of them');
     return app.run(cmd('path.find', { from: two[0].node.id, to: two[1].node.id }));
   },
 };

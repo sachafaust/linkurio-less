@@ -393,7 +393,7 @@ export function createOps(env) {
     async searchPick(what, item, { at = null } = {}) {
       const node = what === 'node', held = node ? null : edgeFor(history.doc, item);
       if (node ? isRealId(history.doc, item.id) : held) {
-        const ids = node ? [item.id] : [held.source, held.target], c = commit(reveal(history.doc, ids), `showing ${node ? nameOf(item.id) : held.type}`);
+        const ids = node ? [item.id] : [held.source, held.target], c = commit(setPositions(reveal(history.doc, ids), new Map(node && at ? [[item.id, at]] : [])), `showing ${node ? nameOf(item.id) : held.type}`);
         goTo(held?.id ?? null, ids, at); return { ...yes(), changed: !!c };
       }
       return run('Adding…', [], '', async me => {
@@ -406,6 +406,8 @@ export function createOps(env) {
         return yes(text, c.added, c.removed);
       });
     },
+    /** Out of Hide and out of closed groups, so that they are drawn. */
+    async reveal(ids) { return edit(d => reveal(d, ids), `showing ${who(ids)}`); },
     async searchAdd(what, items) {
       if (!items?.length) return nothing('Nothing selected');
       return run('Adding…', [], '', async me => {

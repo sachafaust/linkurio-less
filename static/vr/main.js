@@ -428,7 +428,7 @@ const hands = createHands({ scene, xr: renderer.xr, input, labels, hit, near: ne
 /** The display on the wrist, the flick that fetches a node, and the pockets. */
 const carry = createCarry({
   ui, hands, view, head, S, store, data, sim, gestures: { values: () => gestures.values() }, sources: () => frameIn.sources, prefs: () => prefs, flat: () => flat(), modal: () => modal(), coaching: () => coach.active, style: () => style, worldOf: i => worldOf(i), local: (p, out) => local(p, out), radius: i => view.radius(i) * pose.scale,
-  cue: (name, i) => cue(name, i), touch: () => touchUi(), say: n => say(n), run: (c, x) => run(c, x), setPref: (k, x) => setPref(k, x), nameOf: (id, n) => (S.G.index.has(id) ? nameOf(id) : style.nodeCaption(n)), select: id => setSel(Sel.only({ nodes: [id] }, { kind: 'node', id })),
+  cue: (name, i) => cue(name, i), touch: () => touchUi(), say: n => say(n), run: (c, x) => run(c, x), setPref: (k, x) => setPref(k, x), nameOf: (id, n) => (S.G.index.has(id) ? nameOf(id) : style.nodeCaption(n)), select: id => setSel(S.mode.tool === 'add' ? Sel.add(S.sel, { nodes: [id] }, { kind: 'node', id }) : Sel.only({ nodes: [id] }, { kind: 'node', id })),
   /** Where in the graph a place in the world is, no further out than a drag may go. */ spot: p => { local(v1.fromArray(p), v2); let most = 2.2; for (let k = 0; k < S.rest.length; k += 3) most = Math.max(most, Math.hypot(S.rest[k], S.rest[k + 1], S.rest[k + 2]) * 1.1); if (v2.length() > most) v2.setLength(most); return v2.toArray(); },
 });
 const mouse = createFlat({ canvas, input, on: {

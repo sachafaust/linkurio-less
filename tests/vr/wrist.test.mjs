@@ -101,6 +101,11 @@ test('three pockets: the empty ones first, then the one it is dropped on, then t
   const r = p.put(N('d'), NEO, 1); assert.equal(r.i, 1); assert.equal(r.out.node.id, 'c'); const old = p.put(N('e'), NEO); assert.equal(old.i, 2); assert.equal(old.out.node.id, 'a');
   assert.deepEqual(p.put(N('e', { degree: 9 }), NEO, 0), { i: 2, out: null }, 'the same node stays in its pocket'); assert.equal(p.list[2].node.degree, 9); assert.equal(p.empty(0).node.id, 'b'); assert.equal(p.empty(0), null); assert.equal(p.count, 2);
 });
+test('what is broken in the storage of the tab is left out', () => {
+  const good = { node: { id: 'a', labels: ['Host'], category: 'Host', props: { name: 'a' } }, source: { id: 'neo4j', label: 'Cartography' }, n: 3 }, load = x => createPockets({ load: () => [x] }); assert.equal(load(good).count, 1);
+  for (const node of [{ props: null }, { props: undefined }, { props: 'x' }, { category: undefined }, { category: 7 }, { labels: [null, 3] }, { id: {} }]) assert.equal(load({ ...good, node: { ...good.node, ...node } }).count, 0, JSON.stringify(node));
+  assert.equal(load({ ...good, source: { id: 'neo4j' } }).count, 0); const odd = load({ ...good, n: 'x' }); odd.put(N('b'), NEO); assert.ok(odd.list.filter(Boolean).every(p => Number.isFinite(p.n)));
+});
 test('a pocket knows its data source', () => { const p = createPockets(); p.put(N('a'), NEO); p.put(N('a'), WIZ); p.put(N('b'), NEO); assert.deepEqual(p.of('neo4j'), [0, 2]); assert.deepEqual(p.of('wiz'), [1]); assert.deepEqual(p.of('other'), []); });
 test('pockets live with the tab, not in the lasting storage', () => {
   const disk = new Map(), tab = new Map(), mem = m => ({ get: k => m.get(k) ?? null, set: (k, v) => m.set(k, v), remove: k => m.delete(k), keys: () => [...m.keys()] }), make = () => createStore({ backend: mem(disk), tab: mem(tab), setTimer: () => 0, clearTimer: () => {} });

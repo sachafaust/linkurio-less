@@ -47,6 +47,7 @@ test('labels: bare hands get four lines at most', () => {
 });
 test('labels: long ones break at a comma, short ones do not', () => {
   const fits = n => s => s.length <= n; assert.deepEqual(H.twoLines('Undo, hold for history', fits(40)), ['Undo, hold for history']); assert.deepEqual(H.twoLines('Undo, hold for history', fits(18)), ['Undo,', 'hold for history']); assert.deepEqual(H.twoLines('Carry the graph', fits(4)), ['Carry the graph']);
+  assert.deepEqual(H.twoLines('Clear, drag to turn, hold for shortcuts', fits(18)), ['Clear, drag to turn,', 'hold for shortcuts']); assert.deepEqual(H.twoLines('Clear, drag to turn, push or pull, hold for shortcuts', fits(18)), ['Clear, drag to turn,', 'push or pull,', 'hold for shortcuts']);
 });
 test('the controller model is one mesh, mirrored, and small', () => {
   const r = H.controllerModel('right'), l = H.controllerModel('left'), tri = r.geometry.attributes.position.count / 3; assert.ok(tri < 2500, tri); r.geometry.computeBoundingBox(); l.geometry.computeBoundingBox();
@@ -93,3 +94,4 @@ test('P-113: the panel has the text of 2D, both pictures, the main hand and the 
   assert.equal(c.hand.options.find(o => o.on).id, 'left'); assert.deepEqual(c.switches.map(s => [s.id, s.on]), [['mirror', false], ['single', false], ['sound', false], ['haptics', true], ['reduceMotion', false]]); assert.equal(c.actions[0].label, 'Repeat the lesson');
   const known = text('static/vr/store.js'); for (const s of c.switches) assert.match(known, new RegExp(`\\b${s.id}: `)); assert.equal(H.helpContent({ kind: 'mouse' }).open, 'controller');
 });
+test('the Hands page names no move that is off in Settings', () => { const names = prefs => H.helpContent({ prefs }).moves.map(q => q[0]); assert.ok(names({}).includes('Fetch') && names({}).includes('Your left wrist')); assert.ok(!names({ fetch: false }).includes('Fetch')); assert.ok(!names({ wrist: false }).some(n => /wrist/.test(n))); assert.ok(!names({ wheel: false }).includes('Quick wheel')); });
