@@ -176,9 +176,11 @@ function rebuild() {
   view.setPositions(S.pos); standIn(); space.measure(); if (!kept) powers.changed(G, same); /* before it paints: its masks are for the graph that was */ masksOld = true; paintState(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); touchUi();
 }
 /** The wearer stands in the middle of the data model, however it is laid out. The graph stands in front of them. */
+/** The patches and names behind the categories: the products on the wall, or the tiers of Layers. */
+const behind = () => (room !== plan ? null : history.doc.layout.name === 'wall' ? data.datamodel?.districts || null : history.doc.layout.bands || null);
 let onWall = false, wallAt = null; // where the wall stood when another picture of the model took its place
 function standIn() {
-  const on = room === plan, wall = on && history.doc.layout.name === 'wall', was = space.inside > 0, from = onWall; if (was && from && !wall) wallAt = space.goal(); onWall = wall; signs.show(wall ? data.datamodel?.districts || null : null, theme === 'dark'); if (on) space.wide = (wall ? data.datamodel?.wide : history.doc.layout.wide) || WALL.wide; if (on && was) { if (wall && !from && wallAt) space.restore(wallAt, false); return; } if (on === was) return;
+  const on = room === plan, wall = on && history.doc.layout.name === 'wall', was = space.inside > 0, from = onWall; if (was && from && !wall) wallAt = space.goal(); onWall = wall; signs.show(behind(), theme === 'dark'); if (on) space.wide = (wall ? data.datamodel?.wide : history.doc.layout.wide) || WALL.wide; if (on && was) { if (wall && !from && wallAt) space.restore(wallAt, false); return; } if (on === was) return;
   const left = room !== plan ? null : was ? space.goal() : stood; space.inside = on ? WALL.radius : 0; stood = on ? null : left; stand(); view.labelBudget(captions()); pose.spin = 0; space.fit(false); if (on && left) space.restore(left, false); seenRoom = '';
 }
 /** Changes the room. Each keeps its selection, its place and its way back; nothing of the data model is ever saved as the user's graph. */
@@ -227,7 +229,7 @@ let floorsShown = null; function showFloors() { if (floors !== floorsShown) view
 function floorsOf(G, to) {
   const c = Math.cos(TILT), s = Math.sin(TILT), rows = [], fams = new Map(style.families(G).map(f => [f.id, f])); let rx = 0, rz = 0;
   G.nodes.map((_, i) => [to[i * 3 + 1] * c + to[i * 3 + 2] * s, i]).filter(([, i]) => !G.hidden[i]).sort((a, b) => b[0] - a[0]).forEach(([y, i]) => { if (!rows.length || rows.at(-1).y - y > 0.02) rows.push({ y, of: [] }); rows.at(-1).of.push(i); rx = Math.max(rx, Math.abs(to[i * 3])); rz = Math.max(rz, Math.abs(to[i * 3 + 2] * c - to[i * 3 + 1] * s)); });
-  return rows.map(({ y, of }) => { const top = f => { const m = new Map(); for (const i of of) { const k = f(G.nodes[i]); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]; }, f = top(n => style.familyOf(n.category)), g = top(n => n.category), named = fams.get(f[0]), label = named && f[1] >= of.length * 0.5 ? named.label : g[1] >= of.length * 0.7 ? g[0] : 'Other'; return { y, rx: rx + 0.09, rz: rz + 0.07, label: `${label}  ${of.length}`, color: label === 'Other' ? '#8a8f98' : label === g[0] ? style.cat(label).color : named.color }; });
+  return rows.map(({ y, of }) => { const top = f => { const m = new Map(); for (const i of of) { const k = f(G.nodes[i]); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]; }, f = top(n => style.familyOf(n.category)), g = top(n => n.category), named = fams.get(f[0]), label = named && f[1] >= of.length * 0.5 ? named.label : g[1] >= of.length * 0.7 ? g[0] : 'Other'; return { y, of, name: label, rx: rx + 0.09, rz: rz + 0.07, label: `${label}  ${of.length}`, color: label === 'Other' ? '#8a8f98' : label === g[0] ? style.cat(label).color : named.color }; });
 }
 function fits(l) { const c = Math.cos(TILT), s = Math.sin(TILT); let on = 0, all = 0; for (let i = 0; i < S.G.nodes.length; i++) if (!S.G.hidden[i]) { all++; const y = S.rest[i * 3 + 1] * c + S.rest[i * 3 + 2] * s; if (l.floors.some(f => Math.abs(f.y - y) < 0.021)) on++; } return all > 0 && on >= all * 0.8; }
 
@@ -240,7 +242,7 @@ async function arrange(req) {
   else {
     const at = req.root == null ? -1 : G.index.get(req.root) ?? -1, tell = req.live && !growIn ? (p => { if (mine === layouts && S.G.nodes.length === n && finite(p)) { stream = { G: S.G, pos: p, done: false }; S.moving = true; } }) : null; loadSim(); laying = true; touchUi();
     try { to = await sim.layout(req.name, { root: at, orientation: req.orientation, onStep: tell }); } finally { if (mine === layouts) laying = false; touchUi(); }
-    if (to && req.shape) to = req.shape(to); if (!to || mine !== layouts) { if (mine === layouts) { stream = null; S.moving = true; } return { ok: false }; } if (req.root != null) root = req.root; if (req.name === 'layers') laid = { floors: floorsOf(G, to) };
+    const plates = to && req.name === 'layers' ? floorsOf(G, to) : null; if (to && req.shape) to = req.shape(to, plates); if (!to || mine !== layouts) { if (mine === layouts) { stream = null; S.moving = true; } return { ok: false }; } if (req.root != null) root = req.root; if (plates && !req.shape) laid = { floors: plates }; // what is bent round the wearer has bands instead
   }
   if (!finite(to)) { stream = null; S.moving = true; say({ text: 'The layout found no place for every node. The graph stays as it was.', ms: 5000, error: true, cue: 'refused' }); return { ok: false }; }
   if (gestures.size) handleAll(input.cancel('replaced')); if (S.G.nodes.length === n) { stream = { G: S.G, pos: to, done: true }; S.moving = true; }
@@ -365,7 +367,7 @@ async function run(c, ctx = {}) {
 VR.ran = [];
 function learn(x) { if (room === own && coach.active && coach.saw(x)) { cue('arrive'); touchUi(); } }
 function saveView({ title, asNew = false }) { const r = store.save({ doc: history.doc, camera: space.camera(), source: S.source }, { title, asNew }); say(r.ok ? { text: `Saved as ${store.view.title}`, cue: 'arrive' } : { text: r.message, error: true, ms: 5000 }); return r.ok; }
-function setTheme(t) { theme = t; if (signs.group.visible) signs.show(data.datamodel?.districts, t === 'dark'); try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); wheel.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); if (powers.on?.again) powers.start(powers.name, powers.on.again()); }
+function setTheme(t) { theme = t; if (signs.group.visible) signs.show(behind(), t === 'dark'); try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); wheel.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); if (powers.on?.again) powers.start(powers.name, powers.on.again()); }
 function setPref(key, value) { const r = store.setPref(key, value); if (!r.ok) say({ text: r.message, error: true }); usePrefs(key); }
 function usePrefs(key) { prefs = store.prefs(); input.setMain(prefs.mainHand); input.setSingle(prefs.single); input.setHold(prefs.holdMs); feedback.set({ sound: prefs.sound, haptics: prefs.haptics, volume: prefs.volume }); if (key === 'volume') cue('notch'); view.labelSize(prefs.labelSize); place(); if (key === 'hideFiltered' || key === 'made') rebuild(); touchUi(); }
 function place() { const bare = hands.bare && !flat(); data.kind = flat() ? 'mouse' : bare ? 'hand' : 'controller'; ui.arrange({ stage, low: flat() ? false : prefs.low ?? true, mirror: prefs.mirror, hands: bare, still: prefs.reduceMotion, tune: { up: prefs.panelHeight, size: prefs.panelSize, dist: prefs.panelDist, see: prefs.panelSee } }); }

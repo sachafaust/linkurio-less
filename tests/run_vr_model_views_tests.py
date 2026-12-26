@@ -13,7 +13,7 @@ import run_vr_desk_tests as D
 from run_vr2_tests import check, enter, expect, new_page, ready, run, settle
 from run_vr_desk_tests import js, press, push
 
-VIEWS = ("force", "radial", "hierarchical")
+VIEWS = ("layers", "families", "force", "radial", "hierarchical")
 ROUND = """() => { const p = __vr.S.rest, n = p.length / 3, r = [], az = []; for (let i = 0; i < n; i++) { r.push(Math.hypot(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])); az.push(Math.atan2(p[i * 3], -p[i * 3 + 2]) * 57.3); }
   let least = 99; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) least = Math.min(least, Math.hypot(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]));
   return { n, near: Math.min(...r), far: Math.max(...r), wide: Math.max(...az) - Math.min(...az), least, inside: __vr.space.inside, layout: __vr.S.doc.layout.name }; }"""
@@ -44,7 +44,7 @@ def views(b, url, hand=False):
         for name in VIEWS:
             def one():
                 n = js(pg, "__vr.S.nodes.length")
-                press(pg, "model-dock", name)
+                D.view(pg, name)
                 settle(pg)
                 pg.wait_for_timeout(700)
                 s = js(pg, ROUND)

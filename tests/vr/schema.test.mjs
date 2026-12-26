@@ -54,3 +54,12 @@ test('what stands in front of the wall keeps its direction while the wall goes a
   const { bend, WALL } = await import('../../static/vr/schema.js'); const az = p => Math.atan2(p[0], -p[2]) * 180 / Math.PI;
   for (const out of [1.5, 2.8, 3.92]) for (const r of [0.6, 0.9, 1.4, 1.9, WALL.radius]) for (const a of [-40, 10, 40]) { const p = [Math.sin(a * Math.PI / 180) * r, 0.1, -Math.cos(a * Math.PI / 180) * r], q = bend([...p], 0, out), b = bend([...q], 0, out, true); assert.ok(Math.hypot(b[0] - p[0], b[1] - p[1], b[2] - p[2]) < 1e-3, `${out} ${r} ${a}: ${b} for ${p}`); if (r < 1) assert.ok(Math.abs(az(q) - az(p)) < 7, `${az(p)} to ${az(q)}`); }
 });
+
+test('the tiers of Layers stand one above the other, each round the wearer and with room for its nodes', async () => {
+  const { tiersOf, WALL: W } = await import('../../static/vr/schema.js');
+  for (const sizes of [[22, 30, 33, 144, 4, 24, 15], [143, 705, 54, 33, 30, 22, 74, 28, 17], [1, 1]]) {
+    let i = 0; const floors = sizes.map((m, k) => ({ name: 'F' + k, color: '#888888', of: Array.from({ length: m }, () => i++) })), at = Float32Array.from({ length: i * 3 }, (_, q) => Math.sin(q * 7.3)), r = tiersOf(at, floors); let last = 91;
+    assert.equal(r.bands.length, sizes.length); r.bands.forEach((b, k) => { assert.ok(b.y + b.h < last, 'they overlap'); last = b.y; assert.equal(b.count, sizes[k]); for (const j of floors[k].of) { const [x, y, z] = r.at.subarray(j * 3, j * 3 + 3), d = Math.hypot(x, y, z), el = Math.asin(y / d) * 180 / Math.PI; assert.ok(d >= W.radius - 1e-4 && el > b.y && el < b.y + b.h - b.head + 0.01, `${k}: ${el} in ${b.y} + ${b.h}`); } });
+    assert.ok(last > -32 && r.bands[0].y + r.bands[0].h < 50, 'too high or too low');
+  }
+});

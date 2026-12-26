@@ -117,6 +117,7 @@ What the 3D and VR page does differently from the 2D page:
 - It opens the last graph you had there, or the AWS starter scene. `?scene=aws` (also `homer`, `okta`, `github`, `keycloak`, `containers`, `none`) picks one, and `?viz=<id>` opens a saved view.
 - **Graph** and **Data model** are the two modes. Choose one on the start screen, and switch between them at the left of the bar. Your graph waits unchanged.
 - **The data model** stands on a wall around you: the whole schema of Cartography, and grey for what your data does not hold. Press a category for its links and properties, and press twice to open what it links to. Grab the wall anywhere, with one hand or both. Push, and it goes away until all of it is in view. Pull, and it comes close.
+- **Layout**, in the lower bar, chooses the picture. **Around you** is the one it opens with. **Layers** gives each family a tier of its own, one above the other. **Web**, **Star**, **Tree** and **Families** are the others. All of them stand around you: grab anywhere and push or pull, or drag a selected category out.
 - **Pull one category out.** Select it, then drag it: it comes alone and stays where you let go. **Put it back** returns it, and **Around you** returns all of them.
 - **The card** of a category opens small, under the view. **Details** opens it in full. Drag it by any part that is no button; the next card opens where you put it.
 - **Show** chooses the whole schema, one module, or only what your data holds. **By module** gives every intel module a field of its own. See [Schemas](#schemas).

@@ -87,7 +87,8 @@ const DEEP = 0.22; // how much further than the wall the back of a web stands
  * A picture that sim.js laid out in front of the wearer, bent round them, so that it can be turned, pushed away and pulled closer like
  * the wall. at: x, y, z of each node. name: 'force' | 'radial' | 'hierarchical'. Gives { at, wide }: places on or behind the wall, and how wide it is in degrees.
  */
-export function roundOf(at, name) {
+export function roundOf(at, name, floors = null) {
+  if (name === 'layers' && floors?.length) return tiersOf(at, floors);
   const n = at.length / 3, out = new Float32Array(at.length); if (!n) return { at: out, wide: WALL.wide }; const size = wallFor(n), room = n * NEAR[0] * NEAR[1] * 1.4, most = size.high - size.low, tall = Math.min(most, Math.max(26, Math.sqrt(room / 2))), wide = Math.min(size.wide, Math.max(44, room / tall)), mid = tall < most ? 5 : (size.high + size.low) / 2;
   const x = new Float32Array(n), y = new Float32Array(n), of = k => Float32Array.from({ length: n }, (_, i) => at[i * 3 + k]), X = of(0), Y = of(1), Z = of(2), even = a => { const lo = Math.min(...a), span = Math.max(...a) - lo, rank = new Float32Array(n); [...a.keys()].sort((i, j) => a[i] - a[j] || i - j).forEach((i, k) => { rank[i] = n > 1 ? k / (n - 1) : 0.5; }); return i => (span < 1e-6 ? 0.5 : ((a[i] - lo) / span + rank[i]) / 2) - 0.5; }; // half by its place, half by its turn: no crowd in the middle and no empty edge
   let row = null; if (name === 'radial') { // rings stay rings round the one in the middle, each as far from the next
@@ -97,6 +98,20 @@ export function roundOf(at, name) {
   } else { const a = even(X), b = even(Y); for (let i = 0; i < n; i++) { x[i] = a(i) * wide; y[i] = b(i) * tall; } }
   const k = Math.min(1.5, Math.sqrt(wide * tall / n / (NEAR[0] * NEAR[1]))) * 0.95; spread(x, y, NEAR[0] * k, NEAR[1] * k, { row, box: [-wide / 2, -tall / 2, wide / 2, tall / 2] });
   const front = Math.max(...Z), deep = front - Math.min(...Z); for (let i = 0; i < n; i++) out.set(onWall(x[i], y[i] + mid, WALL.radius * (1 + (name === 'force' && deep > 1e-3 ? DEEP * (front - Z[i]) / deep : 0))), i * 3); return { at: out, wide };
+}
+/**
+ * The floors of the Layers picture as tiers round the wearer: each is a band of its own, one above the other, that leans back like a row of
+ * a theatre. floors: [{ name, color, of: [node] }] from the top. bands: what signs.js draws behind them.
+ */
+const TIER = { lean: 0.55, head: 2.7, gap: 0.6, edge: 0.9, most: 78, mid: 9 }; // metres from the front of a tier to its back; degrees: the strip for its name, between two, above and below its nodes, all of them together, and where their middle is
+export function tiersOf(at, floors) {
+  const n = at.length / 3, out = new Float32Array(at.length), size = wallFor(n), K = floors.length, room = n * NEAR[0] * NEAR[1] * 1.15, own = TIER.head + 2 * TIER.edge + TIER.gap, wide = Math.min(size.wide, Math.max(80, room / 30)), free = Math.min(TIER.most - own * K, Math.max(NEAR[1] * 1.2 * K, room / wide)), least = Math.min(NEAR[1] * 0.75, free / K), spare = Math.max(0, free - least * K), sum = floors.reduce((a, f) => a + Math.max(0, f.of.length - 25), 0) || 1, bands = []; let top = TIER.mid + (free + own * K) / 2;
+  for (const f of floors) {
+    const m = f.of.length, h = least + spare * Math.max(0, m - 25) / sum, y1 = top - TIER.head - TIER.edge, y0 = y1 - h, box = own - TIER.gap + h, rank = q => { const r = new Float32Array(m); [...f.of.keys()].sort((a, b) => at[f.of[a] * 3 + q] - at[f.of[b] * 3 + q] || a - b).forEach((i, k) => { r[i] = m > 1 ? k / (m - 1) - 0.5 : 0; }); return r; }, across = Math.min(wide - 4, Math.max(m * NEAR[0] * NEAR[1] * 1.7 / h, 12)), x = rank(0).map(v => v * across), y = rank(2).map(v => y0 + h / 2 - v * h), k = Math.min(1.3, Math.sqrt(across * h / m / (NEAR[0] * NEAR[1])) * 0.92);
+    spread(x, y, NEAR[0] * k, NEAR[1] * k, { box: [-across / 2, y0, across / 2, y1], rounds: 160 }); const bottom = top - box; f.of.forEach((i, j) => out.set(onWall(x[j], y[j], WALL.radius + TIER.lean * (y[j] - bottom) / box), i * 3));
+    bands.push({ id: f.name, label: f.name, count: m, color: f.color, head: TIER.head, x: -wide / 2, y: bottom, w: wide, h: box, lean: TIER.lean }); top = bottom - TIER.gap;
+  }
+  return { at: out, wide, bands };
 }
 /** Places beside what they link to, for categories that come into a picture that is already there. pos: Map id -> place, near: Map id -> Set. Nothing that is there moves. */
 export function besideOf(pos, fresh, near) {

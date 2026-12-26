@@ -27,6 +27,13 @@ import run_vr2_tests as T  # noqa: E402
 from run_vr2_tests import aim, check, enter, expect, free_node, nid, nodes, press, pull, ready, run, settle  # noqa: E402
 
 
+def view(pg, name):
+    """Another picture of the data model, from the Layout menu in its bar."""
+    press(pg, "model-dock", "layout")
+    pg.wait_for_timeout(250)
+    press(pg, "model-layouts", f"layout/{name}")
+
+
 def js(pg, code, arg=None):
     return pg.evaluate(code, arg) if arg is not None else pg.evaluate(code)
 
@@ -465,19 +472,19 @@ def model(b, url, hand=False):
         expect(more > n and gap > 0.06, (n, more, gap))
         shot(pg, f"model-more-{who}")
         for name in ("force", "hierarchical", "radial"):
-            press(pg, "model-dock", name)
+            view(pg, name)
             settle(pg)
             expect(js(pg, layout) == name and nodes(pg) == more, (name, js(pg, layout)))
         for _ in range(4):
             press(pg, "model-top", "undo")
             settle(pg)
         expect(nodes(pg) == n, ("undo", nodes(pg), n))
-        press(pg, "model-dock", "wall")
+        view(pg, "wall")
         settle(pg)
         press(pg, "model-top", "undo")
         settle(pg)
         expect(js(pg, layout) == "radial" and nodes(pg) == n and js(pg, "__vr.linksOff.reduce((a, b) => a + b, 0)") == 0, "links missing after undo")
-        press(pg, "model-dock", "wall")
+        view(pg, "wall")
         settle(pg)
         expect(js(pg, layout) == "wall" and nodes(pg) > 100, js(pg, layout))
         return f"{first}: {n}, then {more} categories"
