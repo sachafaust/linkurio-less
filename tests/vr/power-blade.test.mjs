@@ -22,3 +22,6 @@ test('lost are those that had a way and have none any more', () => {
 test('1,500 links and a fast swing take well under a frame', () => {
   const T = sweep(at(-6), at(6)); let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647 * 2 - 1, L = Array.from({ length: 1500 }, () => [r(), r(), r() - 1.8, r(), r(), r() - 1.8]); let n = 0; for (let i = 0; i < 50; i++) for (const l of L) for (const t of T) if (through(t, ...l) >= 0) n++; const t0 = performance.now(); for (let i = 0; i < 50; i++) for (const l of L) for (const t of T) if (through(t, l[0], l[1], l[2], l[3], l[4], l[5]) >= 0) n++; const ms = (performance.now() - t0) / 50; assert.ok(n > 0); assert.ok(ms < 3, `${ms.toFixed(2)} ms`);
 });
+test('a cut can be left out while counting, without a new list of neighbors', () => {
+  const G = graph(6, [[0, 1], [1, 2], [2, 3], [0, 2]]), near = nearOf(G), cut = new Set([1, 3]); assert.deepEqual([...hops(near, [0], cut)], [...hops(nearOf(G, cut), [0])]); assert.deepEqual(lostOf(G, 0, cut, near), lostOf(G, 0, cut));
+});

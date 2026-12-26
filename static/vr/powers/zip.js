@@ -34,7 +34,7 @@ export default {
   name: 'zip', label: 'Zip line', icon: 'ArrowExpandAll', line: 'Float inside the graph and glide along its links.', loose: true,
   how: { controller: 'Point at a sign and pull the trigger: you glide along the link to that node.', hand: 'Point at a sign and pinch: you glide along the link to that node.', mouse: 'Click a sign to glide along the link to that node.' },
   needs: kit => (kit.S.G.curves.some((c, k) => c.a !== c.b && !kit.S.G.curveHidden[k]) ? null : 'There is no link to ride yet. Expand a node first'),
-  start(kit) {
+  start(kit, args) {
     const { THREE, S, rig, pose, head, view, camera } = kit, G = S.G, n = G.nodes.length, V = (x, y, z) => new THREE.Vector3(x, y, z), v = V(), w = V(), u = V(), UP = V(0, 1, 0), C = lookOf(kit), accent = rgb(C.accent), pale = rgb(C.link);
     const links = G.curves.map((c, k) => ({ ...c, k })).filter(c => c.a !== c.b && !G.curveHidden[c.k]), field = spaceOf(S.rest, links, G.hidden), near = G.nodes.map(() => new Map()); for (const c of links) for (const [a, b, out] of [[c.a, c.b, true], [c.b, c.a, false]]) { const e = near[a].get(b); if (e) e.ks.push(c.k); else near[a].set(b, { type: c.type, out, ks: [c.k] }); }
     const eye = clamp(head.pos.y, 1.05, 1.85), disc = Math.max(0.62, eye - 0.38), places = new Float32Array(n * 3), top = i => field.y[i]; for (let i = 0; i < n; i++) places.set([field.x[i] / GROWN, top(i) / GROWN, field.z[i] / GROWN], i * 3); // the node stands a little under the eyes
@@ -51,7 +51,7 @@ export default {
     const inField = a => a + yaw, wayTo = (i, from) => Math.atan2(field.x[i] - from.x, -(field.z[i] - from.z)); // turning the field by yaw takes what is at the angle a in it to a - yaw
     /** Puts this place under the feet, on which nothing stands. */
     function put(p) { pose.scale = GROWN; pose.yaw = yaw; pose.pitch = pose.roll = pose.spin = 0; pose.to = null; const h = headIn(); pose.pos.set(h.x, -rig.position.y, h.z).sub(v.set(p.x, p.y, p.z).applyAxisAngle(UP, yaw)); sync(); }
-    const sync = () => { const g = kit.graph; g.position.copy(pose.pos); g.rotation.set(pose.pitch, pose.yaw, 0, 'ZXY'); g.scale.setScalar(pose.scale); g.updateMatrixWorld(true); }; // signs are placed in the same frame
+    const stood = V(), sync = () => { const g = kit.graph; stood.copy(pose.pos); g.position.copy(pose.pos); g.rotation.set(pose.pitch, pose.yaw, 0, 'ZXY'); g.scale.setScalar(pose.scale); g.updateMatrixWorld(true); }; // signs are placed in the same frame
     const spot = (i, heading) => { const a = besideAt([...near[i].keys()].map(j => wayTo(j, { x: field.x[i], z: field.z[i] })), heading), d = BESIDE; return V(field.x[i] - Math.sin(a) * d, field.y[i] - disc, field.z[i] + Math.cos(a) * d); };
     /** Seen from outside, like the graph that one came from. */
     function table() { const k = 0.6 / field.reach; pose.scale = GROWN * k; pose.yaw = -looks(); pose.pitch = 0.15; pose.roll = pose.spin = 0; pose.to = null; const h = headIn(), a = looks(); pose.pos.set(h.x + Math.sin(a) * 1.05, h.y, h.z - Math.cos(a) * 1.05); sync(); }
@@ -70,20 +70,21 @@ export default {
         const e = a.up * DEG, z = a.az * DEG, r = clamp(a.d, 2.4, 7); a.x.at.set(Math.sin(z) * Math.cos(e), Math.sin(e), -Math.cos(z) * Math.cos(e)).multiplyScalar(r).add(h); rig.localToWorld(a.x.at); const on = a.j === aimAt, B = v.set(field.x[a.j], top(a.j), field.z[a.j]); wires.add(...wire(here, a.j), on ? accent : pale, on ? 1 : 0.55, on ? 0.008 : 0.005);
         if (a.up - a.el > 4) { world.worldToLocal(w.copy(a.x.at)); wires.add(w.x, w.y, w.z, B.x, B.y, B.z, pale, 0.3, 0.004); } } wires.done();
     }
-    const words = x => { const e = near[here].get(x.to), d = G.nodes[x.to], more = e.ks.length > 1 ? ` +${e.ks.length - 1}` : ''; x.s.set({ title: kit.nameOf(d.id), sub: `${e.out ? '→' : '←'} ${e.type}${more}`, more: `${e.out ? '→' : '←'} ${e.type}${more}`, color: kit.style.node(d).color }); };
+    const nameAt = i => kit.nameOf(G.nodes[i].id) || 'this node', words = x => { const e = near[here].get(x.to), d = G.nodes[x.to], more = e.ks.length > 1 ? ` +${e.ks.length - 1}` : ''; x.s.set({ title: nameAt(x.to), sub: `${e.out ? '→' : '←'} ${e.type}${more}`, more: `${e.out ? '→' : '←'} ${e.type}${more}`, color: kit.style.node(d).color }); };
 
     function arrive(i, heading) { here = i; aims.clear(); aimAt = -1; hang(i); paint(); shown = ''; choose(true); kit.touch(); if (heading !== undefined) gaze = heading; }
     /** Behind a dark moment: a new place without a way there. */
     function jump(f) { if (fade && !fade.done) fade.f(); fade = { t: 0, f, done: false }; }
     function go(to, back = false) {
-      if (ride || fade || to < 0 || to === here) return false; if (!back) trail.push(here); if (trail.length > 60) trail.shift(); const from = stand.clone(), dir = wayTo(to, from), end = spot(to, dir); if (above || kit.prefs.reduceMotion) { jump(() => { above = false; stand = end; put(stand); arrive(to); }); kit.cue('whoosh'); return true; }
+      if (ride || fade || to < 0 || to === here) return false; if (!back) trail.push(here); if (trail.length > 60) trail.shift(); const from = stand.clone(), dir = wayTo(to, from), end = spot(to, dir); if (above || kit.prefs.reduceMotion) { jump(() => { above = false; stand = end; here = to; yaw += behind(); put(stand); arrive(to); }); kit.cue('whoosh'); return true; }
       const way = V().subVectors(end, from), d = way.length(), off = []; for (let j = 0; j < n; j++) { // what would go through the face on the way is not drawn for the ride
         if (G.hidden[j] || j === to) continue; v.set(field.x[j], top(j) - eye, field.z[j]).sub(from); const s = clamp(v.dot(way) / (d * d || 1), 0, 1); if (v.addScaledVector(way, -s).length() < 0.75) off.push(j); }
       ride = { from, end, to, t: 0, T: rideTime(d), off }; aimAt = -1; choose(); paint(); wires.add(...wire(here, to), accent, 1, 0.008); wires.done(); kit.cue('whoosh'); kit.touch(); return true;
     }
     function land() { const { to, end } = ride; stand = end; ride = null; put(stand); arrive(to); kit.cue('hop'); face(); }
     /** At the edge of the graph every link can be behind the wearer. Then it is turned round in a dark moment, never in sight. */
-    function face() { const off = [...near[here].keys()].map(j => wrap(wayTo(j, stand) - yaw - looks())).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; if (off === undefined || Math.abs(off) < 70 * DEG) return; jump(() => { yaw += off; put(stand); arrive(here); }); }
+    const behind = () => { const off = [...near[here].keys()].map(j => wrap(wayTo(j, stand) - yaw - looks())).sort((a, b) => Math.abs(a) - Math.abs(b))[0] || 0; return Math.abs(off) < 70 * DEG ? 0 : off; };
+    function face() { const off = behind(); if (!off) return; jump(() => { yaw += off; put(stand); arrive(here); }); }
 
     /** Which neighbor each ray means: its sign, or the node itself, in a wide cone. The one that is meant already keeps a little longer. */
     function point(now) {
@@ -99,17 +100,18 @@ export default {
     /** The trigger is held and the hand leans somewhere: the link that goes that way. */
     function lean(i) { const p = w.fromArray(i.kind === 'hand' ? i.reach : kit.source(i.src)?.grip?.p || i.ray.o); if (!grip.from) { grip.from = p.clone(); return; } const d = p.sub(grip.from); if (Math.hypot(d.x, d.z) < 0.09) return; const a = Math.atan2(d.x, -d.z) + rig.rotation.y + yaw; let best = -1, most = 40 * DEG; for (const [j] of near[here]) { const o = Math.abs(wrap(wayTo(j, stand) - a)); if (o < most) { most = o; best = j; } } if (best >= 0) { grip.lean = best; const g = grip; grip = null; if (!go(best)) grip = g; } }
 
-    const busiest = () => { let b = -1; for (let i = 0; i < n; i++) if (!G.hidden[i] && (b < 0 || field.deg[i] > field.deg[b])) b = i; return b; }, chosen = [...S.sel.nodes].map(id => G.index.get(id)).find(i => i !== undefined && field.deg[i] > 0);
+    const busiest = () => { let b = -1; for (let i = 0; i < n; i++) if (!G.hidden[i] && (b < 0 || field.deg[i] > field.deg[b])) b = i; return b; }, chosen = [args?.at, ...S.sel.nodes].map(id => G.index.get(id)).find(i => i !== undefined && field.deg[i] > 0);
     jump(() => { // it begins in the dark too, or the graph would fly through the wearer
       const i = chosen ?? busiest(), ways = [...near[i].keys()].map(j => wayTo(j, { x: field.x[i], z: field.z[i] })), front = ways.reduce((b, a) => { const c = ways.filter(x => Math.abs(wrap(x - a)) < 0.7).length; return c > b.c ? { a, c } : b; }, { a: 0, c: 0 }).a; // most of its links go this way: that is ahead
       yaw = front - looks(); stand = spot(i, front); S.pos.set(places); S.moving = false; view.setPositions(S.pos); world.visible = true; put(stand); arrive(i);
     }); world.visible = false; fade.t = kit.prefs.reduceMotion ? 1 : 0;
 
     return {
-      clear: true, hide: [edge], get here() { return here; }, get riding() { return !!ride; }, get above() { return above; }, get aim() { return aimAt; }, get signs() { return signs.filter(x => x.to >= 0 && x.s.mesh.visible).map(x => ({ to: x.to, at: x.at.toArray() })); }, field, get stand() { return stand; }, near: i => [...near[i].keys()],
+      clear: true, captions: 0, again: () => ({ at: G.nodes[ride?.to ?? here]?.id }), hide: [edge], get here() { return here; }, get riding() { return !!ride; }, get above() { return above; }, get aim() { return aimAt; }, get signs() { return signs.filter(x => x.to >= 0 && x.s.mesh.visible).map(x => ({ to: x.to, at: x.at.toArray() })); }, field, get stand() { return stand; }, near: i => [...near[i].keys()],
       positions: () => (world.visible ? places : null),
       paint(o) { if (!masks) return; Object.assign(o, { selNodes: null, dim: null, halo: masks.halo, haloCurves: masks.haloCurves, dimCurves: masks.dimCurves, selCurves: masks.selCurves, badge: null, pinned: null }); if (masks.curveHidden) o.curveHidden = masks.curveHidden; if (masks.hidden) o.hidden = masks.hidden; if (above) { if (o.hover.node < 0) o.hover.node = here; } else if (ride) o.hover.node = -1; else if (aimAt >= 0) o.hover.node = signs.some(x => x.to === aimAt) ? -1 : aimAt; /* a neighbor without a sign says its name under itself */ o.hover.curve = -1; },
       frame(dt, now) {
+        if (!ride && here >= 0 && (pose.to || kit.flat() && !pose.pos.equals(stood))) { if (above) table(); else put(stand); } // Fit, Locate and the arrow keys place a graph that stands in front, not one that is all round
         const U = edge.material.uniforms; edge.position.copy(head.pos); edge.quaternion.copy(head.q);
         if (fade) { fade.t += dt; if (!fade.done && fade.t > 0.17 + dt) { fade.done = true; fade.f(); } const t = fade.t; U.all.value = fade.done ? 1 - smooth((t - 0.22) / 0.33) : smooth(t / 0.15); if (t > 0.6) { fade = null; U.all.value = 0; kit.touch(); } }
         if (ride) { ride.t += dt; const s = rideAt(ride.t, ride.T), a = ride.from, b = ride.end; if (ride.t >= ride.T) land(); else put({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: a.z + (b.z - a.z) * s }); }
@@ -126,7 +128,7 @@ export default {
       },
       wheel: () => true,
       bar() {
-        const i = ride?.to ?? here, d = field.deg[i] || 0; return { text: i < 0 ? 'Growing the graph' : ride ? `To ${kit.nameOf(G.nodes[i].id)}` : kit.nameOf(G.nodes[i].id), sub: i < 0 ? '' : above ? 'Point at a node to go there' : `${d} link${d === 1 ? '' : 's'} on your canvas${!ride && where ? `, ${where}` : ''}`,
+        const i = ride?.to ?? here, d = field.deg[i] || 0; return { text: i < 0 ? 'Growing the graph' : ride ? `To ${nameAt(i)}` : nameAt(i), sub: i < 0 ? '' : above ? 'Point at a node to go there' : `${d} link${d === 1 ? '' : 's'} on your canvas${!ride && where ? `, ${where}` : ''}`,
           keys: [{ id: 'back', label: 'Back', icon: 'ArrowLeft', tip: 'Ride back to the stop before', off: trail.length ? null : 'This is the first stop', do: () => { if (!ride && !fade && trail.length) { const to = trail.at(-1); if (go(to, true)) trail.pop(); } } }, above ? { id: 'down', label: 'Back in', icon: 'ArrowExpandAll', tip: 'Back to the node you were at', do: () => { jump(() => { above = false; put(stand); arrive(here); }); } } : { id: 'above', label: 'From outside', icon: 'MapOutline', tip: 'See the whole graph from outside', do: () => { if (!ride && here >= 0) jump(() => { above = true; table(); paint(); choose(); kit.touch(); }); } }] };
       },
       changed: () => false,

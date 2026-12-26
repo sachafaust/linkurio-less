@@ -39,7 +39,7 @@ const SHELL_F = `uniform vec3 tint, deep; uniform float power; varying vec2 q; v
 export default {
   name: 'globe', label: 'Snow globe', icon: 'Earth', line: 'Hold the whole graph in your hands, or step inside it.', loose: true,
   how: { controller: 'Squeeze both grips to hold the globe between your hands. Open your arms to stand inside it.', hand: 'Hold up both hands with the palms facing each other. Open your arms to stand inside.', mouse: 'Drag to turn it, scroll to change its size. Inside is in the bar.' },
-  needs: kit => (kit.S.G.nodes.length ? null : 'There is no graph to hold yet'),
+  needs: kit => (kit.S.G.nodes.some((_, i) => !kit.S.G.hidden?.[i]) ? null : 'There is no graph to hold yet'),
   start(kit, { from = null } = {}) {
     const { THREE, S, rig, pose, head, view } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), back = new THREE.Quaternion();
     let ball = ballOf(S.rest, S.G.hidden), inside = false, places = null, loose = 0, arcs = null, arcOf = null, lit = -1, hold = null, turn = null, near = '', nearMask = null, noLinks = null, since = 0, shell = 1, step = 0.014;

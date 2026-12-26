@@ -3,6 +3,7 @@
 // round busy nodes when it can. Only the picture moves; Keep as path opens the panel that has the rest.
 import { nearOf, route as shortest } from '../powers.js';
 import { apart, findRoutes, links } from '../path.js';
+import { short } from './_fx.js';
 
 export const FLY = 0.2, JOIN = 0.32, LINK = 0.17; // seconds: a thread in the air, two threads becoming one, the line onto one link
 const NEAR = 0.5, FAR = 0.9, STEP = 0.17, WIDE = 1.35, SAG = 0.055, KNOTS = 28, CURVE = 8, MOST = 1400, OWNS = 'RESOURCE'; // metres to the rope; what two of its nodes keep between them, unless that makes it wider than WIDE; how deep it hangs
@@ -159,7 +160,7 @@ export default {
         if (phase === 'none') return { text: 'No way on your canvas', sub: 'Your data may have one', keys: [{ id: 'ask', label: 'Ask your data', icon: 'DatabaseOutline', tip: 'Search the database for a path between the two', off: far || (S.source?.kind === 'neo4j' ? null : 'That needs a Neo4j source'), do: () => handOver() }, fresh] };
         if (phase !== 'route') return { text: 'Finding the way', sub: `To ${name(shots[1].i)}` };
         const how = { controller: 'Hold both grips and pull', hand: 'Pinch with both hands and pull', mouse: 'Every link is on your canvas' }[kit.kind()];
-        return { text: `Route: ${plural(way.curves.length, 'link')}`, sub: way.only.length ? `Only through ${kit.nameOf(way.only[0])}` : rope ? `${name(way.nodes[0])} to ${name(way.nodes.at(-1))}` : how, keys: [rope ? { id: 'here', label: 'Let it go', icon: 'ArrowExpandAll', on: true, tip: 'The route goes back to its place in the graph', do: letGo } : { id: 'here', label: 'Pull it here', icon: 'ArrowCollapseAll', tip: 'Hang the route in front of you', do: here }, { id: 'keep', label: 'Keep as path', icon: 'VectorPolyline', off: far, tip: 'Open it in the Path panel', do: () => handOver() }, fresh] };
+        return { text: `Route: ${plural(way.curves.length, 'link')}`, sub: way.only.length ? `Only through ${kit.nameOf(way.only[0])}` : rope ? `${short(name(way.nodes[0]))} to ${short(name(way.nodes.at(-1)))}` : how, keys: [rope ? { id: 'here', label: 'Let it go', icon: 'ArrowExpandAll', on: true, tip: 'The route goes back to its place in the graph', do: letGo } : { id: 'here', label: 'Pull it here', icon: 'ArrowCollapseAll', tip: 'Hang the route in front of you', do: here }, { id: 'keep', label: 'Keep as path', icon: 'VectorPolyline', off: far, tip: 'Open it in the Path panel', do: () => handOver() }, fresh] };
       },
       get web() { return { phase, shots: shots.map(s => s.i), way, rope: rope && { k: rope.k, at: rope.at }, reel: !!reel }; }, // for the tests
       stop() { threads.dispose(); line.dispose(); masks = null; },
