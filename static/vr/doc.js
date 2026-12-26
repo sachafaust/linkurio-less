@@ -543,6 +543,8 @@ export function createHistory({ doc = emptyDoc(), depth = DEPTH, onChange } = {}
       return { doc: kept[at], sel: by < 0 ? s.sel : null, label: s.label, steps: Math.abs(by) };
     },
     list: () => ({ labels: steps.map(s => s.label), at }),
+    /** The document that many steps away, as jump(n) would give it, without going there. null: there is none. */
+    peek: n => kept[at + Math.trunc(n || 0)] || null,
     reset(next) { need(next, 'doc'); kept = [next]; steps = []; at = 0; tell('reset'); },
   };
   return h;
