@@ -116,11 +116,11 @@ export class List {
   draw(x, y, w, h, version, draw) { const o = ['c', px(y), px(y + h), px(x), px(y), px(w), px(h), String(version)]; Object.defineProperty(o, 'draw', { value: draw }); this.ops.push(o); }
   /**
    * A spot that can be pressed. The first zone that holds the point wins, so add the small ones first.
-   * o = { do, off, tip, repeat, menu, pull, danger, slide, shape: corner radius }. See widgets below for how they are used.
+   * o = { do, off, tip, repeat, menu, pull, out: it comes out whichever way it is pulled, danger, slide, shape: corner radius }. See widgets below for how they are used.
    */
   zone(id, x, y, w, h, o = {}) {
     const n = (this.ids.get(id) || 0) + 1; this.ids.set(id, n);
-    const z = { id: n > 1 ? `${id}#${n}` : id, x: px(x), y: px(y), w: px(w), h: px(h), r: px(o.shape ?? 0.4), do: o.do ?? null, off: o.off || null, tip: o.tip || null, repeat: !!o.repeat, live: !!o.live, menu: o.menu || null, pull: o.pull || null, danger: !!o.danger, slide: o.slide || null, move: !!o.move, inside: this.inside, target: null };
+    const z = { id: n > 1 ? `${id}#${n}` : id, x: px(x), y: px(y), w: px(w), h: px(h), r: px(o.shape ?? 0.4), do: o.do ?? null, off: o.off || null, tip: o.tip || null, repeat: !!o.repeat, live: !!o.live, menu: o.menu || null, pull: o.pull || null, danger: !!o.danger, slide: o.slide || null, move: !!o.move, out: !!o.out, inside: this.inside, target: null };
     this.zones.push(z); return z;
   }
 

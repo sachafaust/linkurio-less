@@ -155,16 +155,16 @@ export function createLabels({ scene, input, theme = 'dark', tune = {} }) {
     flash(id, ms = T.swapMs, now = performance.now()) { for (const s of slots) if (s && (id === undefined || s.id === id)) s.until = now + ms; },
     saw(it) { if (it.type === 'modifier' || it.type === 'press' || it.type === 'tap' || it.type === 'drag' && it.phase !== 'move' || it.type === 'source') dirty = true; if (it.type === 'source' && it.event === 'swap') this.flash(it.src, T.swapMs, it.t); },
     setTheme(t) { look = t; dirty = true; },
-    update(dt, { now = performance.now(), ctx = {}, head, open = false, on = null, call = null, firstSession = true }) {
+    update(dt, { now = performance.now(), ctx = {}, head, open = false, on = null, call = null, firstSession = true, skip = null }) { // skip: the hand whose wrist display is open
       since ??= now; const first = firstSession && now - since < T.firstMs, fresh = dirty; dirty = false;
       for (const s of slots) {
         if (!s) continue; const mine = call && (!call.hand || call.hand === s.hand) ? call.control : null; const { set } = s; s.at.getWorldPosition(v); a.copy(v).sub(head.pos); const far = a.length(), angle = f.set(0, 0, -1).applyQuaternion(head.quat).angleTo(a);
         s.near = s.near ? angle < T.leaveDeg * RAD && far < T.leaveM : angle < T.lookDeg * RAD && far < T.lookM;
-        const there = seen(s.at) && (!s.body || s.body.visible); s.wanted = there && on !== false && (on === true || open || first || s.near || now < s.until || mine !== null || s.mods === true);
+        const there = seen(s.at) && (!s.body || s.body.visible); s.wanted = there && on !== false && s.hand !== skip && (on === true || open || first || s.near || now < s.until || mine !== null || s.mods === true);
         if (there && (fresh || now - s.words >= T.wordsMs)) { // describe() makes objects, so not on every frame
           s.words = now; const tags = input.describe(ctx, s.id); s.mods = tags.some(t => t.held && (t.control === 'primary' || t.control === 'secondary')); if (tags.length && (s.wanted || s.mods || set.alpha > 0)) set.set(s.kind, s.hand, tags, look, mine);
         }
-        const goal = s.wanted || there && s.mods && on !== false ? 1 : 0; set.alpha = there ? goal > set.alpha ? Math.min(goal, set.alpha + dt / T.fadeS) : Math.max(goal, set.alpha - dt / T.fadeS) : 0;
+        const goal = s.wanted || there && s.mods && on !== false && s.hand !== skip ? 1 : 0; set.alpha = there ? goal > set.alpha ? Math.min(goal, set.alpha + dt / T.fadeS) : Math.max(goal, set.alpha - dt / T.fadeS) : 0;
         const m = set.mesh; m.visible = set.alpha > 0.01 && set.tags.length > 0; if (!m.visible) continue;
         m.material.opacity = set.alpha; const scale = Math.min(1.7, Math.max(0.7, far / 0.42)); m.position.copy(v); m.quaternion.copy(head.quat); m.scale.setScalar(scale); back.copy(head.quat).invert(); place(s, set, scale);
       }
@@ -337,7 +337,9 @@ export const HAND_MOVES = main => [
   ['Quick wheel', 'Pinch empty space and hold still until the ring is full. Move towards a slice and let go. Let go in the middle to cancel. Settings has the eight slices.'],
   ['Carry', 'Pinch the bar below the graph and move it.'],
   ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
-  ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand toward you. It stays where you let go.'],
+  ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand slowly toward you. It stays where you let go.'],
+  ['Fetch', 'Pinch a node that is far away and pull it a little toward you, quickly. It comes to your hand. Let go: it flies home. Let go at your other wrist: it stays in a pocket.'],
+  [`Your ${other(main)} wrist`, `Look at its back, as at a watch: where you are, four keys and three pockets. Press them with the ${main} hand.`],
   ['Move a panel', 'Pinch the bar at its upper edge, or any part of the card of a category that is no button, and move it.'],
   ['Select several', `Hold a pinch on empty space with the ${other(main)} hand and pinch nodes with the ${main} one. Or press Add below the graph.`],
   ['Draw a loop', 'Press Lasso or Edge lasso below the graph, then pinch and draw.'],

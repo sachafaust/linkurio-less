@@ -78,7 +78,13 @@ export function createHands({ scene, xr, input, labels, hit, near, poke, coming 
     const s = slots[i]; if (!s?.source || !s.seen) return null; if (!s.source.hand) return (s.source.gamepad?.buttons?.[1]?.value || 0) > 0.6 ? 'fist' : 'open';
     const js = s.hand.joints || {}, wrist = js.wrist; if (!wrist?.visible) return null; at(wrist, a1); let far = 0, n = 0; for (const f of TIPS) { const t = js[`${f}-finger-tip`]; if (t?.visible) { far += at(t, a2).distanceTo(a1); n++; } } if (n < 3) return null; far /= n; return far < 0.105 ? 'fist' : far > 0.145 ? 'open' : null; // metres from the wrist to the fingertips
   }
+  /** How a wrist is held: at, back (out of the back of the hand), along (where the fingers or the ray point), face (out of the buttons, null for a bare hand). False: not seen. */
+  function wrist(i, out) {
+    const s = slots[i]; if (!s?.source || !s.seen) return false; const way = (o, x, y, z) => a2.set(x, y, z).transformDirection(o.matrixWorld).toArray(); out.hand = s.source.handedness;
+    if (s.source.hand) { const j = s.hand.joints?.wrist; if (!j?.visible) return false; out.at = at(j, a1).toArray(); out.back = way(j, 0, 1, 0); out.along = way(j, 0, 0, -1); out.face = null; return true; }
+    out.at = at(s.grip, a1).addScaledVector(a2.fromArray(s.ray.d), -0.07).toArray(); out.back = way(s.grip, out.hand === 'left' ? -1 : 1, 0, 0); out.along = s.ray.d; out.face = way(s.o, 0, 1, 0); return true; // the grip space of WebXR: x out of the back of the right hand. The arm comes from behind the ray
+  }
   /** Where a joint of a bare hand is, or false. */
   function joint(i, name, out) { const j = slots[i]?.hand.joints?.[name]; if (!slots[i]?.source?.hand || !j?.visible) return false; at(j, out); return true; }
-  return { palm, shape, joint, slots, draw, samples: out => { for (const s of slots) if (s.source) out.push(sample(s)); }, slot: i => slots[i] || null, get bare() { return slots.some(s => s.source?.hand); }, hide: () => slots.forEach(hide), /** All that is drawn of them. */ parts: () => slots.flatMap(s => [s.o, s.grip, s.hand, s.beam, s.dot, s.ring, s.joints, s.bones]) };
+  return { palm, shape, wrist, joint, slots, draw, samples: out => { for (const s of slots) if (s.source) out.push(sample(s)); }, slot: i => slots[i] || null, get bare() { return slots.some(s => s.source?.hand); }, hide: () => slots.forEach(hide), /** All that is drawn of them. */ parts: () => slots.flatMap(s => [s.o, s.grip, s.hand, s.beam, s.dot, s.ring, s.joints, s.bones]) };
 }

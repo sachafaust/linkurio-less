@@ -319,7 +319,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
       const deg = r.act === 'slide' ? T.dragSlideDeg : p.hit.on === 'panel' ? T.dragPanelDeg : r.act === 'stroke' ? T.dragLoopDeg : p.hit.on === 'empty' || p.hit.on === 'link' ? T.dragEmptyDeg : T.dragNodeDeg, limit = T.dragM[k];
       if (r.act === 'row') { // toward the wearer pulls the row out, along the panel scrolls
         const to = sub(head.p, p.at0), pull = dot(move, to) / (len(to) || 1), along = Math.sqrt(Math.max(0, dist * dist - pull * pull));
-        if (pull >= T.rowPullM) return startDrag(s, r); if (turn > deg[k] || along > limit) return startDrag(s, { act: 'scroll' });
+        if (pull >= T.rowPullM || p.hit.out && (turn > deg[k] || dist > limit)) return startDrag(s, r); if (turn > deg[k] || along > limit) return startDrag(s, { act: 'scroll' });
       } else if (turn > deg[k] || dist > limit) return startDrag(s, r);
     }
     if (p.hit.on === 'panel' && age >= T.repeatMs && now - p.last >= T.repeatEveryMs && !p.hit.off && (k === 'hand' || s.hit.key === p.hit.key)) { p.last = now; emit(s, 'repeat', { hit: p.hit, n: ++p.n }, p.mods); }

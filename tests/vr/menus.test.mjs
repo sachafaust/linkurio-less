@@ -305,7 +305,7 @@ test('every command is in the table of interfaces.md 10.3', () => {
     + 'rule.add rule.delete edgegroup remove remove.filtered pin hide show.hidden copy paste filter.category filter.type filter.family filter.value filter.range filter.reset layout.set layout.root layout.run '
     + 'layout.refresh focus.toggle focus.neighbors path.from path.find path.end search.advanced search.pick search.addMany query.run cypher.add cypher.preview cypher.open query.edit query.duplicate query.delete query.import query.restore '
     + 'query.export view.new view.save view.saveAs view.open view.delete view.autosave export.data export.image link.save link.open clip.text style.reset panel dialog tool peel close fit locate minimap theme help shot.take '
-    + 'commands search exit zoom centre walk bring pref panels.back source.switch cache.refresh cache.clear model.open').split(' '));
+    + 'commands search exit zoom centre walk bring pref panels.back source.switch cache.refresh cache.clear model.open pocket.put').split(' '));
   const env = world({ sources: [NEO, WIZ], sel: only({ nodes: ['a'], edges: [] }), history: { labels: ['a', 'b', 'c'], at: 2 } });
   for (const r of everything(env)) if (r.run) assert.ok(known.has(r.run.cmd), r.run.cmd);
 });
@@ -318,7 +318,7 @@ test('every icon exists in icons.js', () => {
 test('In VR: extras come last under their header, in the order of spec 3.2', () => {
   const env = world({ doc: setGone(baseDoc(), ['f'], true), sel: only({ nodes: ['a'], edges: [] }), canPaste: true });
   const extras = rows => { const at = rows.findIndex(r => r.vr); assert.ok(rows.slice(at).every(r => r.vr)); return rows.slice(at).map(r => r.label); };
-  assert.deepEqual(extras(menu('node', env, target('a'))), ['', 'In VR', 'Find path from here', 'Focus on neighbors', 'Hide', 'Bring closer', 'Collapse this hub', 'Set as root']);
+  assert.deepEqual(extras(menu('node', env, target('a'))), ['', 'In VR', 'Find path from here', 'Focus on neighbors', 'Hide', 'Bring closer', 'Keep in a pocket', 'Collapse this hub', 'Set as root']);
   assert.deepEqual(extras(menu('background', env)), ['', 'In VR', 'Copy', 'Paste', 'Show hidden']);
   assert.ok(menu('background', env).filter(r => r.vr).every(r => !r.disabled));
   assert.deepEqual(extras(menu('main', env)), ['', 'In VR', 'Settings…', 'Handedness', 'Low layout', 'Powers…', 'Take a screenshot', 'Put panels back', 'Sound', 'Haptics', 'Reduce motion']);
