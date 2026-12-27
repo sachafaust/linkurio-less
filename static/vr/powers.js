@@ -57,7 +57,7 @@ export function createPowers(kit) {
   const api = {
     get name() { return def?.name || null; }, get def() { return def; }, get on() { return on; },
     start(name, args = {}) {
-      const room = kit.S.room, schema = room === 'model', d = powerOf(name, room); if (!d) return kit.refuse('There is no such power'); if (!canUse(d, kit.S.room)) return kit.refuse(kit.S.room === 'model' ? 'That works on your graph' : 'That works on the data model');
+      const room = kit.S.room, schema = room === 'model', d = powerOf(name, room); if (!d) return kit.refuse('There is no such power'); if (!canUse(d, kit.S.room)) return kit.refuse(kit.S.room === 'model' ? 'That works on your graph' : 'That works on the data schema');
       if (schema && (kit.S.busy || kit.S.looking)) return kit.refuse('Still loading. Try again in a moment.'); const no = d.needs?.(kit); if (no) return kit.refuse(no); api.stop('other'); kit.before(); stood = { ...kit.space.goal(), framed: kit.space.framed, inside: kit.space.inside, sel: kit.S.sel, schema }; stood.pos = stood.pos.clone(); if (d.loose) { kit.space.loose = true; if (schema) kit.space.inside = 0; } where = room;
       const off = () => { on = null; if (schema) { def = d; putBack('room'); def = null; } else if (d.loose) kit.space.loose = false; }; try { on = d.start(kit, { ...args, stood }); } catch (e) { off(); throw e; } if (!on) { off(); return false; }
       if (schema) kit.app.setSel(null, 'restore'); // a selection puts the rest of the wall in the dark, and its card stands in front. Both come back at the end

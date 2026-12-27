@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The data model as a web, a star and a tree: each stands round the wearer, goes away, comes closer, and lets single categories out, for both sources.
+"""The data schema as a web, a star and a tree: each stands round the wearer, goes away, comes closer, and lets single categories out, for both sources.
 
     .venv/bin/python tests/run_vr_model_views_tests.py [part of a group name]
 
@@ -172,8 +172,19 @@ def distance(b, url):
                 settle(pg)
                 pg.wait_for_timeout(1500)
                 s = js(pg, SEEN)
-                expect(s["wide"] < 82 and s["high"] < 52 and s["near"] > 2.5 and s["low"] > -17, (source, name, s))
-                out.append(f"{source} {name or 'at first'} {s['wide']:.0f} x {s['high']:.0f} from {s['near']:.1f} m")
+                expect(2.9 < s["near"] < 3.6 and s["high"] < 72, (source, name, s))
+                D.shot(pg, f"start-{source}-{name or 'first'}")
+                run(pg, "fit")
+                settle(pg)
+                f = js(pg, SEEN)
+                expect(f["wide"] < 82 and f["high"] < 52 and f["near"] > 2.5 and f["low"] > -17, (source, name, f))
+                out.append(f"{source} {name or 'at first'} {s['wide']:.0f} x {s['high']:.0f} from {s['near']:.1f} m, Fit {f['wide']:.0f} x {f['high']:.0f} from {f['near']:.1f} m")
+        run(pg, "pref", key="start", value="far")
+        settle(pg)
+        far = js(pg, SEEN)
+        expect(far["wide"] < 66, far)
+        run(pg, "pref", key="start", value="normal")
+        settle(pg)
         T.aim_node(pg, js(pg, "__vr.S.nodes.findIndex((_, i) => { const w = __vr.world(i); return Math.abs(w.x / w.z) < 0.1; })"), "right")
         pg.wait_for_timeout(200)
         push(pg, "squeeze", 0.35)
@@ -182,7 +193,7 @@ def distance(b, url):
         pg.wait_for_timeout(500)
         expect(abs(js(pg, SEEN)["near"] - inside) < 0.02, "it went back by itself")
         return ", ".join(out) + f"; one pull comes to {inside:.1f} m"
-    check("all of the schema is in one view at first, and one pull goes inside", schema, pg)
+    check("the schema stands about 3 m away at first, Fit shows all of it, and one pull goes inside", schema, pg)
     pg.context.close()
 
 
@@ -221,6 +232,9 @@ def shelves(b, url):
             at = js(pg, "() => __vr.boardPoints()")
             expect(len(at) > 3, at)
             js(pg, "__vr.ui.closeMenu()")
+            T.aim(pg, [0.25, 0, -0.6])      # it may rest on that very shelf from before
+            pg.wait_for_timeout(700)
+            expect(js(pg, "__vr.onBoard()") == -1, "a shelf is lit that nobody points at")
             k, before = len(at) // 2, js(pg, LIT)
             T.aim(pg, at[k])
             pg.wait_for_timeout(900)

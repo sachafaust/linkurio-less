@@ -1,4 +1,4 @@
-// The wall of the data model: how it goes away, comes closer and turns. No headset.
+// The wall of the data schema: how it goes away, comes closer and turns. No headset.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bend, onWall, WALL } from '../../static/vr/schema.js';

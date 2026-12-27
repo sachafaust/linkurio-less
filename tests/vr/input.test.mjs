@@ -236,7 +236,7 @@ test('the wheel is not there while a hand moves, on a thing, with a tool, a powe
   assert.equal(of(none(w => { w.ctx.wheel = false; }), 'tap').length, 1, 'a long press is a tap, as before');
   const w = world(); assert.deepEqual(wheels([...w.press(w.r), ...w.turnBy(w.r, 10, 700), ...w.run(900), ...w.release(w.r)]), []);
 });
-kinds('the wheel on the wall of the data model opens between categories', (kind, main) => {
+kinds('the wheel on the wall of the data schema opens between categories', (kind, main) => {
   const w = world({ kind, main, ctx: { wall: true, room: 'model' } }); assert.deepEqual(wheels([...w.press(w.tool), ...w.run(700), ...w.turnBy(w.tool, 8), ...w.release(w.tool)]), ['open', 'end']);
   assert.equal(of([...w.press(w.tool), ...w.run(700)], 'wheel')[0].phase, 'open'); const got = [...w.press(w.off), ...w.turnBy(w.off, 9)]; assert.deepEqual(wheels(got), ['cancel']); assert.equal(drags(got, 'start', 'both').length, 1);
 });

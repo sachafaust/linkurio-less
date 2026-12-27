@@ -334,7 +334,7 @@ test('spec 6 slice 3: a panel that is not built keeps its place, disabled', () =
   assert.deepEqual([row.disabled, row.reason], [true, NOT_YET]);
   assert.equal(byId(menu('main', env), 'data-model').reason, NOT_YET);
   assert.equal(byId(byId(menu('main', env), 'export').sub, 'image').reason, NOT_YET);
-  assert.equal(commandList(env).find(r => r.label === 'Data model').reason, NOT_YET);
+  assert.equal(commandList(env).find(r => r.label === 'Data schema').reason, NOT_YET);
 });
 
 test('P-115 the 2D toolbar titles that the menus share are still in index.html', () => {

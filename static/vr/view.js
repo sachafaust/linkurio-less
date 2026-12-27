@@ -110,7 +110,7 @@ void facing(vec3 p, out vec3 r, out vec3 u, out vec3 f) {
 // Parallel relationships fan out in the plane that faces the head, so none hides behind another. curve() in the page below
 // computes the same line for the pointer.
 const FAN = 0.045, FAN_MOST = 0.8, LOOP_IN = 0.55, LOOP_R = 0.72, LOOP_STEP = 0.34; // metres; share of the length; the rest in radii of the node
-// In the data model, which stands all the way round the wearer, a long link goes along the wall and a little behind it. A straight one
+// In the data schema, which stands all the way round the wearer, a long link goes along the wall and a little behind it. A straight one
 // would run across the room, and through the face when its ends lie opposite each other.
 const ARC = Math.cos(14 * DEG), ARC_DEEP = 0.045, ARC_BOW = 0.17, ARC_MOST = 0.42, ARC_MID = 0.12; // from which angle on; how far behind, in shares of the radius; how far it bows out, in shares of its length and at most, in radians. Above ARC_MID it bows up and below it down, so the long ones leave the middle of the wall to the types and their names
 const BUNDLE = 0.86, LIE = 0.018; // how much of the way to its cable a link goes; radians that one along a shelf rises
@@ -813,7 +813,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     glyphs = tg.instanceCount = g_; for (const a of texts) { a.clearUpdateRanges(); a.addUpdateRange(0, g_ * 4); a.needsUpdate = true; }
   }
 
-  let farther = 1; // how much further away the wall of the data model stands than it was laid out
+  let farther = 1; // how much further away the wall of the data schema stands than it was laid out
   let walls = [-9, 9]; // tangents at which the panels at the sides begin: no caption runs in behind them
   function update(dt, { headPos, headQuat, graphMoving = false, edges, inside = false } = {}) {
     if (edges && (Math.abs(edges[0] - walls[0]) > 0.02 || Math.abs(edges[1] - walls[1]) > 0.02)) { walls = [...edges]; dirty = true; }

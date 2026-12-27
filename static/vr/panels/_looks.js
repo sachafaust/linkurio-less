@@ -1,4 +1,4 @@
-// The six pictures a graph can be laid out as: one list for the wrist, the Layout panel and the Layout list of the data model, so each
+// The six pictures a graph can be laid out as: one list for the wrist, the Layout panel and the Layout list of the data schema, so each
 // has the same name, the same sign and the same place everywhere. The signs show what kind of picture it is, never the data.
 import { T } from './_kit.js';
 

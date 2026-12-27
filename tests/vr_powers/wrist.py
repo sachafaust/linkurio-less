@@ -435,7 +435,7 @@ def check_pockets(b, url):
         down_right(pg)
         D.quiet(pg)
         return "three to choose from, kept in the data schema, another source is pale"
-    check("pockets: three of them, the data model and another source", three, pg)
+    check("pockets: three of them, the data schema and another source", three, pg)
 
     def stays():
         n = js(pg, "C().pockets.count")
@@ -469,7 +469,7 @@ def check_model(b, url):
         expect(back < 0.08, f"{back:.2f} m from its place")
         D.quiet(pg)
         return "a category comes, and goes back to its place on the wall"
-    check("fetch: from the wall of the data model", wall, pg)
+    check("fetch: from the wall of the data schema", wall, pg)
     pg.context.close()
 
 

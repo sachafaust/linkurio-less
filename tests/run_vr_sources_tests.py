@@ -109,7 +109,7 @@ def switching(b, url):
         got = js(pg, "[__vr.S.room, __vr.S.source.id, __vr.S.nodes.every(n => !n.id.startsWith('model:'))]")
         expect(got == ["graph", "neo4j", True] and state(pg)["n"] > 5 and not pg.wrong, (got, pg.wrong))
         return f"{wiz['n']} and {neo['n']} categories around the wearer, without leaving the room"
-    check("the switch in the data model stays in the data model", model)
+    check("the switch in the data schema stays in the data schema", model)
 
     def reads():
         choose(pg, "top", "wiz")
@@ -342,14 +342,14 @@ def rooms(b, url):
         expect(not pg.wrong, pg.wrong)
         pg.context.close()
         return "no error, and it goes straight to a category"
-    check("the data model opens and changes with something selected", picked)
+    check("the data schema opens and changes with something selected", picked)
 
     def back():
         pg = opened(b, url)
         run(pg, "model.open")
         settle(pg)
         js(pg, "() => { const f = window.fetch; window.fetch = async (u, o) => { if (String(u).includes('full=1')) await new Promise(r => setTimeout(r, 4000)); return f(u, o); }; window.going = __vr.run({ cmd: 'source.switch', args: { id: 'wiz' } }); }")
-        pg.wait_for_function("__vr.S.source.id === 'wiz' && /data model/.test(__vr.S.busy?.label || '')")
+        pg.wait_for_function("__vr.S.source.id === 'wiz' && /data schema/.test(__vr.S.busy?.label || '')")
         expect(js(pg, "__vr.S.nodes.length") == 0, "the old wall stands under the new name")
         for cmd, args in (("model.whole", {}), ("model.expand", {"ids": ["model:BUCKET"]}), ("model.go", {"name": "BUCKET"}), ("model.layout", {"name": "radial"})):
             run(pg, cmd, **args)
@@ -375,8 +375,8 @@ def rooms(b, url):
         js(pg, "Promise.all([window.one, window.two])")
         got = at(pg, "neo4j", "model", 300)
         pg.context.close()
-        return f"still in the data model, {got['n']} categories"
-    check("two quick switches in the data model stay there", quick)
+        return f"still in the data schema, {got['n']} categories"
+    check("two quick switches in the data schema stay there", quick)
 
     def start():
         pg = opened(b, url, "", xr=True)
@@ -387,7 +387,7 @@ def rooms(b, url):
         got = at(pg, "wiz", "model", 50)
         pg.context.close()
         return f"{got['n']} categories once the source is there"
-    check("Explore the data model waits for a source that still loads", start)
+    check("Explore the data schema waits for a source that still loads", start)
 
 
 def products(b, url):
@@ -435,7 +435,7 @@ def products(b, url):
         expect(js(pg, "Object.keys(__vr.S.schema.categories).length") < 600 and not pg.wrong, pg.wrong)
         pg.context.close()
         return f"{aws[0]} of AWS, {aws[1]} of them grey, and back to {mine}"
-    check("the data model by product", choose)
+    check("the data schema by product", choose)
 
     def wiz():
         styles = json.loads((T.ROOT / "data" / "cartography_styles.json").read_text())["categories"]

@@ -8,8 +8,8 @@ import { bend } from './schema.js';
 export const DEG = Math.PI / 180, EYE = 1.5, NEAREST = 0.4;
 const DIST = 1.8, DIST_SCREEN = 2.05, HEIGHT = 0.02, SCALE = [0.3, 3];
 const KEEP = { one: 0.85, two: 0.3, screen: 0.8 }; // how much of its size the graph keeps at least when panels open at one side, at both, or on a flat screen
-/** How far away a picture stands when it first shows, after Fit, another layout, another source: the choice in Settings. far: times DIST. clear: no node is nearer than this, in metres. view: how many degrees of the view all of the data schema takes, 0 for a start inside it. */
-export const START = { near: { far: 1, clear: NEAREST + 0.1, view: 0 }, normal: { far: 1.3, clear: 1.25, view: 78 }, far: { far: 1.7, clear: 1.6, view: 62 } };
+/** How far away a picture stands when it first shows, after Fit, another layout, another source: the choice in Settings. far: times DIST. clear: no node is nearer than this, in metres. view: how many degrees of the view all of the data schema takes, 0 for a start inside it. wall: it stands no further away at first, in metres, so that its names can be read and its edges may run out at the sides; Fit shows all of it. */
+export const START = { near: { far: 1, clear: NEAREST + 0.1, view: 0 }, normal: { far: 1.3, clear: 1.25, view: 78, wall: 3.25 }, far: { far: 1.7, clear: 1.6, view: 62 } };
 const CLOSE = 1.15, FAR = 3.3, FACE = 0.45, OUT = 0.97; // the wall: metres to the part that is nearest, a little behind the panels, and how many times its first distance it goes away; all of it is in view there. What was pulled out of the wall comes no nearer to the face than FACE; it is out when it stands nearer than OUT of the radius
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -93,8 +93,8 @@ export function createSpace(env) {
   const turned = (i, t, q, g, out) => tilt(out.fromArray(env.rest(), i * 3).multiplyScalar(t.scale).applyQuaternion(q).add(t.pos), g);
   /** All of the picture at once has air round it: this part of the free view, about its middle. */
   const airy = R => { const k = 1 / start().far, x = (R.l + R.r) / 2, y = (R.t + R.b) / 2; return { ...R, l: x + (R.l - x) * k, r: x + (R.r - x) * k, b: y + (R.b - y) * k, t: y + (R.t - y) * k }; };
-  /** How far the data schema goes away so that all of it is in one view. */
-  const first = () => { const { view } = start(); return view ? clamp(Math.max(wide / view, (tall / 50) ** 2, START.normal.far), 1, far) : 1; };
+  /** How far the data schema goes away at first, or, whole, so that all of it is in one view. */
+  const first = (whole = false) => { const { view, wall = Infinity } = start(), all = view ? clamp(Math.max(wide / view, (tall / 50) ** 2, START.normal.far), 1, far) : 1; return whole ? all : Math.min(all, wall / inside); };
   /** The size and place at which these nodes, or all that are shown, fill the free part of the view. */
   function fitPose(yaw, pitch, ids = null, most = 2, R = room(), least = 0) {
     if (!ids) R = airy(R); const far = place().length(), clear = ids ? NEAREST + 0.1 : start().clear, q = spin({ yaw, pitch }), pts = [], off = env.hidden(), rest = env.rest();
@@ -151,9 +151,9 @@ export function createSpace(env) {
     if (face && ids.length) { v.set(0, 0, 0); for (const i of ids) v.add(w.fromArray(env.rest(), i * 3)); v.divideScalar(ids.length); const a = wrap(Math.atan2(v.x, v.z) + t.yaw), most = 55 * DEG; if (Math.hypot(v.x, v.z) > 0.12 && Math.abs(a) > most) t.yaw -= a - Math.sign(a) * most; }
     if (refit && framed && env.count()) Object.assign(t, beside(t.yaw, t.pitch)); if (ids.length) clearOf(ids, t); keepClear(t); go(t);
   }
-  /** Fit: everything, seen from the front. */
-  function fit(animate = true) {
-    framed = true; pose.spin = 0; measure(); if (inside) { const t = { yaw: animate ? pose.yaw - wrap(pose.yaw) : 0, pitch: 0, scale: 1, out: first(), pos: new THREE.Vector3() }; if (animate) go(t); else Object.assign(pose, t, { to: null }); return; } const n = env.count() ? fitPose(animate ? pose.yaw - wrap(pose.yaw) : 0, 0) : { yaw: 0, pitch: 0, scale: 1, pos: place() }; keepClear(n); if (animate) go(n); else Object.assign(pose, n, { to: null });
+  /** Everything, seen from the front. whole: all of the data schema in one view, for Fit. */
+  function fit(animate = true, whole = false) {
+    framed = true; pose.spin = 0; measure(); if (inside) { const t = { yaw: animate ? pose.yaw - wrap(pose.yaw) : 0, pitch: 0, scale: 1, out: first(whole), pos: new THREE.Vector3() }; if (animate) go(t); else Object.assign(pose, t, { to: null }); return; } const n = env.count() ? fitPose(animate ? pose.yaw - wrap(pose.yaw) : 0, 0) : { yaw: 0, pitch: 0, scale: 1, pos: place() }; keepClear(n); if (animate) go(n); else Object.assign(pose, n, { to: null });
   }
   /** Locate: these nodes fill the view, as far as nothing comes too close. most: how much larger than the whole graph in view they may get. */
   function locate(ids, most = 0) {

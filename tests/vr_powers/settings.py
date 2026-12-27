@@ -250,6 +250,6 @@ def check_stick(b, url):
         leave(pg)
         D.run(pg, "theme")
         D.quiet(pg)
-        return "from the wheel in the data model; steps on the wall too"
+        return "from the wheel in the data schema; steps on the wall too"
     check("settings: in both rooms", rooms, pg)
     pg.context.close()

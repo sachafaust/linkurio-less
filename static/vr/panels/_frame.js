@@ -7,9 +7,9 @@ const cmd = (name, args) => (args ? { cmd: name, args } : { cmd: name });
 const neo4j = m => m.S.source?.kind === 'neo4j', graphql = m => m.S.source?.kind === 'graphql';
 const BUSY = 'Still loading. Try again in a moment.';
 
-/** What one looks at: the graph, or the data model. The first thing in the bar of both rooms, at the same place. Gives where it ends. */
+/** What one looks at: the graph, or the data schema. The first thing in the bar of both rooms, at the same place. Gives where it ends. */
 export function modeKeys(l, m, x) {
-  const model = m.S.room === 'model', all = [['back', 'Graph', 6.4, !model, model ? cmd('model.close') : null, model ? 'Back to your graph' : 'Your graph is on show'], ['model', 'Data model', 9.4, model, model ? null : cmd('model.open'), model ? 'The data model is on show' : 'Every category and how they link, around you']]; l.box(x, 0.75, 15.8, 3.3, { r: 0.35, line: '#6d747d' });
+  const model = m.S.room === 'model', all = [['back', 'Graph', 6.4, !model, model ? cmd('model.close') : null, model ? 'Back to your graph' : 'Your graph is on show'], ['model', 'Data schema', 9.4, model, model ? null : cmd('model.open'), model ? 'The data schema is on show' : 'Every category and how they link, around you']]; l.box(x, 0.75, 15.8, 3.3, { r: 0.35, line: '#6d747d' });
   for (const [id, text, w, on, does, tip] of all) { if (on) l.box(x + 0.15, 0.9, w - 0.3, 3, { r: 0.35, fill: l.C.tealFill }); l.put(text, x + w / 2, 2.4, { size: T.label, weight: 500, align: 'center', color: on ? '#ffffff' : BAR.text, w: w - 0.6 }); l.zone(id, x, 0.4, w, 4, { do: does, tip }); x += w; } return x;
 }
 /** Where the data comes from: one button that names it and opens the list. Gives where it ends. */
@@ -88,7 +88,7 @@ export function statusChips(m) {
   if (S.busy) out.push({ id: 'busy', text: S.busy.label || 'Laying out…', color: 'teal' });
   if (S.online === false) out.push({ id: 'conn', text: 'Cannot reach the data source', color: 'err', do: cmd('dialog', { name: 'connection' }) });
   else out.push({ id: 'conn', text: `${S.source?.label || 'No data source'} · read-only`, do: cmd('dialog', { name: 'connection' }), tip: 'Connection' });
-  const age = m.cacheText; if (age) out.push({ id: 'cache', text: age, tip: 'Saved data model. ' + (gate(m, 'cacheRefresh') || 'Press to refresh it.'), off: gate(m, 'cacheRefresh'), do: cmd('cache.refresh') });
+  const age = m.cacheText; if (age) out.push({ id: 'cache', text: age, tip: 'Saved data schema. ' + (gate(m, 'cacheRefresh') || 'Press to refresh it.'), off: gate(m, 'cacheRefresh'), do: cmd('cache.refresh') });
   return out;
 }
 /** The status chips of a model, folded into one short line until they are pointed at. What went wrong or is running shows at once. */

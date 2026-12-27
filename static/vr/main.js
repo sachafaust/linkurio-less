@@ -29,7 +29,7 @@ import { createWheel } from './wheel.js';
 import { shortcut } from './shortcuts.js';
 import { createCarry } from './carry.js';
 import { createPair } from './pair.js';
-import { bend, SHELF, shelfAt, sizeOf, unfolded, unfolding, WALL } from './schema.js';
+import { bend, SHELF, SHELF_COLOR, shelfAt, sizeOf, unfolded, unfolding, WALL } from './schema.js';
 import { redact } from './text.js';
 
 const $ = s => document.querySelector(s), params = new URLSearchParams(location.search), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -53,11 +53,11 @@ const WIZ_SCENES = [
 const scenesOf = () => (S.source?.kind === 'neo4j' ? SCENES : S.source?.adapter === 'wiz' ? WIZ_SCENES : []);
 
 // ---------- state ----------------------------------------------------------------------
-// Two rooms: the graph, and the data model. Each has a history of its own, and `history` is the one of the room the wearer is in.
+// Two rooms: the graph, and the data schema. Each has a history of its own, and `history` is the one of the room the wearer is in.
 // What arrives late for the graph (degrees, relationships, a layout) finds its own history, also while the other room is open.
 // Each data source has a graph of its own too: takeSource() changes `own`.
 const graphs = new Set(), graphHistory = () => { const h = D.createHistory({ onChange: (_, why) => { if (room === h) changed(why); } }); graphs.add(h); return h; }; let own = graphHistory(); const plan = D.createHistory({ onChange: (h, why) => { if (room === plan) changed(why); } }); let room = own;
-const history = { // what belongs to the graph and comes while the data model is open takes the wearer back to the graph
+const history = { // what belongs to the graph and comes while the data schema is open takes the wearer back to the graph
   get doc() { return room.doc; }, get canUndo() { return room.canUndo; }, get canRedo() { return room.canRedo; }, commit(d, ...a) { if (room === plan) for (const id of d.nodes.keys()) { if (!id.startsWith('model:')) enter('graph'); break; } return room.commit(d, ...a); }, amend: (t, f) => [...graphs, plan].some(h => h.amend(t, f)), drop: t => [...graphs, plan].some(h => h.drop(t)),
   facts: f => own.facts(f), undo: () => room.undo(), redo: () => room.redo(), jump: n => room.jump(n), list: () => room.list(), peek: n => room.peek(n), reset: d => room.reset(d),
 };
@@ -71,7 +71,8 @@ const S = {
   get view() { return store.view; }, get prefs() { return prefs; }, get panel() { return panelOpen; }, get nodes() { return S.G.nodes; }, get links() { return S.G.pairs; },
 };
 let prefs = store.prefs(), panelOpen = null, theme = 'dark'; try { if (localStorage.getItem('gx:vr:theme') === 'light') theme = 'light'; } catch { /* storage is off */ }
-const data = { /** What the picture shows now, counted from it: { nodes, links, loops, merged }. */ drawn: () => view.tally, names: () => view.labels().filter(x => x.node >= 0).length, get scenes() { return scenesOf(); }, search: null, coach: null, kind: 'controller', help: { helpContent, drawInputMap }, get views() { return store.views(); }, get searches() { return store.searches(); }, get finding() { return ui.isOpen('search') || ui.isOpen('commands') || ui.isOpen('model-find'); } };
+const counted = { G: null, version: -1, nodes: 0, links: 0 };
+const data = { /** What the picture shows, counted from it when it last stood still: a link between two nodes that pass each other is not left out. { nodes, links }. */ drawn: () => (counted.G === S.G ? counted : { nodes: S.G.nodes.length - S.G.hidden.reduce((a, x) => a + (x ? 1 : 0), 0), links: S.G.counts.shownCurves }), names: () => view.labels().filter(x => x.node >= 0).length, get scenes() { return scenesOf(); }, search: null, coach: null, kind: 'controller', help: { helpContent, drawInputMap }, get views() { return store.views(); }, get searches() { return store.searches(); }, get finding() { return ui.isOpen('search') || ui.isOpen('commands') || ui.isOpen('model-find'); } };
 const stats = { frames: 0, missed: 0, interval: 0, rate: null, jsMs: 0, draws: 0, tris: 0, step: 0 }, VR = window.__vr = { ready: false, presenting: false, error: null, stats, S };
 
 // ---------- API ------------------------------------------------------------------------
@@ -99,7 +100,7 @@ let screen = true, stage = 'screen', xrOk = false, exploring = false, needPlace 
 const flat = () => !renderer.xr.isPresenting, live = () => !flat() || !xrOk || exploring, twoEyes = () => !!window.__emulate?.state.stereo, onePicture = () => !!window.__emulate && !twoEyes();
 let farNow = 1; /** Draws the wall as far away as it stands. */
 function stand() { if (farNow === pose.out) return false; farNow = pose.out; view.setFar(farNow); view.setPositions(S.pos); signs.place(farNow); if (space.inside) view.labelBudget(captions()); return true; }
-/** How many captions the view may have. In the data model every name that has room; when frames were missed fewer, and never fewer categories or links. */
+/** How many captions the view may have. In the data schema every name that has room; when frames were missed fewer, and never fewer categories or links. */
 const captions = () => (!space.inside ? stats.step > 2 ? 12 : 28 : stats.step > 3 ? 20 : stats.step > 2 ? 46 : 260);
 const bent = (v, back) => { if (space.inside && pose.out !== 1) v.fromArray(bend(v.toArray(bentAt), 0, pose.out, back)); return v; }, bentAt = [0, 0, 0]; // the wall can stand further away than its nodes were laid out
 const worldOf = (i, out = new THREE.Vector3()) => bent(out.fromArray(S.pos, i * 3)).applyMatrix4(graph.matrixWorld), where = i => worldOf(i, v4).toArray(), local = (p, out) => bent(out.copy(p).applyMatrix4(inverse.copy(graph.matrixWorld).invert()), true);
@@ -121,7 +122,7 @@ const powers = createPowers({ // what a power may use
   kind: () => data.kind, flat: () => flat(), /** Without the hands that are busy with the display on the wrist. */ sources: () => carry.free(frameIn.sources), source: id => frameIn.sources.find(s => s.id === id) || null, palm: (s, out) => hands.palm(s.id, out), shape: s => (s.kind === 'mouse' ? null : hands.shape(s.id)), speed: id => powers.speed(id),
   worldOf: (i, out) => worldOf(i, out), local: (p, out) => local(p, out), /** The place of a node as it is drawn, and a place of the world, in the space of the graph. On a wall that stands further away than it was laid out that is not what S.pos says. */ drawn: (i, out) => bent(out.fromArray(S.pos, i * 3)), inGraph: (p, out) => out.copy(p).applyMatrix4(inverse.copy(graph.matrixWorld).invert()), nameOf: id => nameOf(id), run: (c, x) => run(c, x), say: n => say(n), refuse: (t, i) => refuse(t, i), cue: (name, i, more) => cue(name, i, more), touch: () => touchUi(), repaint: () => { masksOld = true; }, tint: a => view.tint(a), history: () => history, stop: why => powers.stop(why), captions: () => captions(), /** The node that is pointed at, or -1. */ pointed: () => (hover?.on === 'node' ? S.G.index.get(hover.id) ?? -1 : -1),
   letGo: () => handleAll(input.release('close')),
-  before() { handleAll(input.cancel('replaced')); setTool('point'); endPath(); setPeel(null); ui.closeMenu(); if (panelOpen) { ui.close(panelOpen); panelOpen = null; } if (S.moving && !stream) { S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); } },
+  before() { handleAll(input.cancel('replaced')); setTool('point'); endPath(); setPeel(null); ui.closeMenu(); if (panelOpen) { ui.close(panelOpen); panelOpen = null; } if (fold) endFold(); if (S.moving && !stream) { S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); } },
   after() { view.tint(null); view.setStrands(null); view.setStroke(null); masksOld = true; S.moving = true; if (room !== plan) seenRoom = ''; /* the wall is back where it stood, and stays there */ if (S.chip?.kind === 'power') S.chip = null; },
 });
 const exit = createExit({ ui, head, prefs: () => prefs, sources: () => frameIn.sources, fist: src => powers.fist(src) });
@@ -133,7 +134,7 @@ const menuEnv = () => ({ G: S.G, sel: S.sel, S: { source: S.source, sources: S.s
 const words = () => ({ doubleTap: input.shortcut('expand.default', data.kind) || 'Double tap' });
 function model() {
   const env = menuEnv(); data.coach = coach.view({ kind: data.kind, main: prefs.mainHand, wheel: prefs.wheel && data.kind !== 'mouse' }); const age = S.status?.cache?.age_s;
-  return { S, G: S.G, sel: S.sel, style, env, history: { canUndo: history.canUndo, canRedo: history.canRedo, ...env.history }, panel: panelOpen, cacheText: age == null ? null : `Neo4j data model · ${Math.max(1, Math.round(age / 60))} min`, strip: strip(env), commands: commandList(env), data, icons: window.ICONS, theme, exit: !!powers.name && !flat(), alone: !!powers.on?.alone };
+  return { S, G: S.G, sel: S.sel, style, env, history: { canUndo: history.canUndo, canRedo: history.canRedo, ...env.history }, panel: panelOpen, cacheText: age == null ? null : `Neo4j data schema · ${Math.max(1, Math.round(age / 60))} min`, strip: strip(env), commands: commandList(env), data, icons: window.ICONS, theme, exit: !!powers.name && !flat(), alone: !!powers.on?.alone };
 }
 let uiOld = true; const touchUi = () => { uiOld = true; };
 function refreshUi() {
@@ -155,7 +156,7 @@ function say(note) { // { text, ms, error, action, cue, at }
   if (note.cue) { const i = note.at == null ? undefined : S.G.index.get(note.at); feedback.play(note.cue, { source: sourceOf(note.src ?? lastSrc), at: i === undefined ? undefined : where(i) }); }
   if (!live()) { $('#status').textContent = note.text; clearTimeout(say.t); say.t = setTimeout(paintStatus, note.ms || 4000); }
 }
-function paintStatus() { const bad = !S.online && S.down, c = S.G.counts; $('#status').textContent = bad || S.busy?.label || (room === plan ? 'Your data model' : '') || (!S.ready ? 'Initializing…' : c.nodes ? `${plural(c.nodes, 'node')}, ${plural(c.edges, 'relationship')}` : 'Ready. Search, or open a starter scene.'); $('#status').classList.toggle('bad', !!bad); $('#about').textContent = c.nodes && !bad ? `${plural(c.nodes, 'node')} and ${plural(c.edges, 'relationship')} around you` : $('#status').textContent; }
+function paintStatus() { const bad = !S.online && S.down, c = S.G.counts; $('#status').textContent = bad || S.busy?.label || (room === plan ? 'Your data schema' : '') || (!S.ready ? 'Initializing…' : c.nodes ? `${plural(c.nodes, 'node')}, ${plural(c.edges, 'relationship')}` : 'Ready. Search, or open a starter scene.'); $('#status').classList.toggle('bad', !!bad); $('#about').textContent = c.nodes && !bad ? `${plural(c.nodes, 'node')} and ${plural(c.edges, 'relationship')} around you` : $('#status').textContent; }
 function setOnline(ok, why = '') { if (ok === S.online && why === S.down) return; const was = S.online; S.online = ok; S.down = why; if (ok ? !was : true) ui.toast(ok ? '' : { text: why, ms: 0, error: true }); touchUi(); paintStatus(); }
 function setBusy(label, ids = []) { S.busy = label ? { label, ids, since: performance.now() } : null; touchUi(); paintStatus(); if (!label) setTimeout(beginLesson); }
 
@@ -179,7 +180,7 @@ function rebuild() {
   if (gestures.size && same) { simOld = true; for (let i = 0; i < n; i++) if (sim.pinned[i] !== G.pinned[i]) sim.pin(i, G.pinned[i]); } else { loadSim(); if (prefs.reduceMotion) S.pos.set(goalPos()); } S.moving = far(S.pos, goalPos());
   view.setPositions(S.pos); standIn(); space.measure(); if (!kept) powers.changed(G, same); /* before it paints: its masks are for the graph that was */ masksOld = true; paintState(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); onShelves(); if (S.mode.peel) peelNow(true); touchUi();
 }
-/** The wearer stands in the middle of the data model, however it is laid out. The graph stands in front of them. */
+/** The wearer stands in the middle of the data schema, however it is laid out. The graph stands in front of them. */
 /** The patches and names behind the categories: the products on the wall, or the tiers of Layers. */
 const behind = () => (room !== plan ? null : history.doc.layout.name === 'wall' ? data.datamodel?.districts || null : history.doc.layout.bands || null);
 let onWall = false, wallAt = null; // where the wall stood when another picture of the model took its place
@@ -187,7 +188,7 @@ function standIn() {
   const on = room === plan, wall = on && history.doc.layout.name === 'wall', was = space.inside > 0, from = onWall; if (was && from && !wall) wallAt = space.goal(); onWall = wall; signs.show(behind(), theme === 'dark'); view.setSigns(signs.names()); if (on) { space.wide = (wall ? data.datamodel?.wide : history.doc.layout.wide) || WALL.wide; const b = history.doc.layout.bands; space.tall = b?.length ? b[0].y + b[0].h - b.at(-1).y : 46; } if (on && was) { if (wall && !from && wallAt) space.restore(wallAt, false); return; } if (on === was) return;
   const left = room !== plan ? null : was ? space.goal() : stood; space.inside = on ? WALL.radius : 0; stood = on ? null : left; stand(); view.labelBudget(captions()); pose.spin = 0; space.fit(false); if (on && left) space.restore(left, false); seenRoom = '';
 }
-/** Changes the room. Each keeps its selection, its place and its way back; nothing of the data model is ever saved as the user's graph. */
+/** Changes the room. Each keeps its selection, its place and its way back; nothing of the data schema is ever saved as the user's graph. */
 let stood = null; // where the wall stood when a part of the model came in front of it
 const aside = {}, leaving = () => ({ sel: S.sel, cam: { ...space.goal(), framed: space.framed }, list: walks.list, at: walks.at, lost, laid });
 function enter(name, doc) {
@@ -205,7 +206,7 @@ const begun = new WeakSet(); async function firstScene() {
   const to = own; if (room !== to || begun.has(to)) return; while (S.busy || ops.running) { await sleep(120); if (room !== to || own !== to) return; }
   if (begun.has(to)) return; begun.add(to); const s = scenesOf()[0]; if (s && !to.doc.nodes.size && !to.doc.hubs.size) await openScene(s.id, false);
 }
-/** Goes to another data source: st = its /api/status. Each source keeps its graph, its undo steps, its data model and where the wearer stood. */
+/** Goes to another data source: st = its /api/status. Each source keeps its graph, its undo steps, its data schema and where the wearer stood. */
 const kept = new Map();
 function takeSource(st) {
   powers.stop('room');
@@ -247,14 +248,14 @@ function roundTo(a, b, to, i, e) { const ra = Math.hypot(a[i], a[i + 1], a[i + 2
 function endFold() { fold = null; view.foldFloors(null); signs.unfold(null); }
 /** The shelf whose name is pointed at, or -1: it is lit, and so are the links to the others. */
 let onBoard = -1; const boardAtRay = ray => (!shelves || fold ? -1 : floors ? view.pickFloor(R.set(v1.fromArray(ray.o), v2.fromArray(ray.d))) : signs.pick(ray));
-function watchBoards() { let k = -1; if (shelves && !gestures.size && !modal()) for (const [src, h] of hovers) if (h.on === 'empty') { const ray = src === MOUSE ? mouseRay : hands.slot(src)?.ray, at = ray ? boardAtRay(ray) : -1; if (at >= 0) k = at; } if (k === onBoard) return; onBoard = k; view.lightFloor(floors ? k : -1); signs.light(floors ? -1 : k); masksOld = true; }
+function watchBoards() { let k = -1; if (shelves && !gestures.size && !powers.name && !modal()) for (const [src, h] of hovers) if (h.on === 'empty') { const ray = src === MOUSE ? mouseRay : hands.slot(src)?.ray, at = ray ? boardAtRay(ray) : -1; if (at >= 0) k = at; } if (k === onBoard) return; onBoard = k; view.lightFloor(floors ? k : -1); signs.light(floors ? -1 : k); masksOld = true; }
 /** Lights the links of the shelf that is pointed at, when nothing is selected. */
 function lightShelf(m) { if (onBoard < 0 || !shelves || !Sel.isEmpty(S.sel) || S.path) return; const { of } = shelves, lit = Uint8Array.from(S.G.curves, c => (of[c.a] === onBoard || of[c.b] === onBoard) && c.a !== c.b ? 1 : 0); m.haloCurves = lit; m.dimCurves = lit.map(x => 1 - x); m.halo = null; m.dim = null; }
 // The plates of the Layers layout. They are shown only while the nodes still stand on them, also after an undo.
 function floorsOf(G, to) {
   const c = Math.cos(TILT), s = Math.sin(TILT), lean = Math.tan(TILT), rows = [], fams = new Map(style.families(G).map(f => [f.id, f])); let rx = 0, rz = 0;
   G.nodes.map((_, i) => [to[i * 3 + 1] * c + to[i * 3 + 2] * s, i]).filter(([, i]) => !G.hidden[i]).sort((a, b) => b[0] - a[0]).forEach(([y, i]) => { if (!rows.length || rows.at(-1).y - y > 0.02) rows.push({ y, of: [] }); rows.at(-1).of.push(i); rx = Math.max(rx, Math.abs(to[i * 3])); rz = Math.max(rz, Math.abs(to[i * 3 + 2] * c - to[i * 3 + 1] * s + y * lean)); });
-  return rows.map(({ y, of }) => { const top = f => { const m = new Map(); for (const i of of) { const k = f(G.nodes[i]); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]; }, f = top(n => style.familyOf(n.category)), g = top(n => n.category), named = fams.get(f[0]), label = named && f[1] >= of.length * 0.5 ? named.label : g[1] >= of.length * 0.7 ? g[0] : 'Other'; return { y, of, name: label, rx: rx + 0.1, rz: rz + 0.09, label: `${label}  ${of.length}`, color: label === 'Other' ? '#8a8f98' : label === g[0] ? style.cat(label).color : named.color }; });
+  return rows.map(({ y, of }) => { const top = f => { const m = new Map(); for (const i of of) { const k = f(G.nodes[i]); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]; }, f = top(n => style.familyOf(n.category)), g = top(n => n.category), named = fams.get(f[0]), label = named && f[1] >= of.length * 0.5 ? named.label : g[1] >= of.length * 0.7 ? g[0] : 'Other'; return { y, of, name: label, rx: rx + 0.1, rz: rz + 0.09, label: `${label}  ${of.length}`, color: label === 'Other' ? '#8a8f98' : label === g[0] ? style.cat(label).color : SHELF_COLOR[f[0]] || named.color }; });
 }
 function fits(l) { const c = Math.cos(TILT), s = Math.sin(TILT); let on = 0, all = 0; for (let i = 0; i < S.G.nodes.length; i++) if (!S.G.hidden[i]) { all++; const y = S.rest[i * 3 + 1] * c + S.rest[i * 3 + 2] * s; if (l.floors.some(f => Math.abs(f.y - y) < 0.021)) on++; } return all > 0 && on >= all * 0.8; }
 
@@ -298,7 +299,7 @@ const shown = { hover: { node: -1, curve: -1, frame: -1 } };
 // ---------- operations ---------------------------------------------------------------------
 const ops = createOps({
   history, api, G: () => S.G, sel: () => S.sel, setSel, budget: () => S.budget, source: () => S.source, prefs: () => prefs, get style() { return style; }, store, arrange, busy: setBusy, looking: id => { S.looking = id; touchUi(); }, say, words,
-  frame({ do: what, ids }) { space.measure(); if (what === 'fit') space.fit(); else if (what === 'locate') space.locate(ids ? indexes(ids) : selIndexes()); else if (what === 'centre') space.centre(indexes(ids || [])); },
+  frame({ do: what, ids }) { space.measure(); if (what === 'fit') space.fit(true, true); else if (what === 'locate') space.locate(ids ? indexes(ids) : selIndexes()); else if (what === 'centre') space.centre(indexes(ids || [])); },
   ask(name, args) { if (!ui.panel(name)) { refuse(NOT_YET); return Promise.resolve(null); } handleAll(input.cancel('replaced')); const p = ui.ask(name, args); touchUi(); return p.finally(touchUi); },
   viewCentre() { const r = space.room(); v1.set((r.l + r.r) / 2, (r.t + r.b) / 2, -1).normalize().multiplyScalar(Math.max(0.8, pose.pos.length())); v1.applyAxisAngle(v2.set(1, 0, 0), -r.g); return local(rig.localToWorld(v1), v2).toArray(); },
 });
@@ -361,7 +362,7 @@ const table = {
   tool: a => setTool(S.mode.tool === a.name && a.name !== 'point' ? 'point' : a.name), peel: a => setPeel(a.depth), 'loop.other': () => loop('other'), 'loop.add': () => loop('add'), 'brush.size': a => sizeBrush(a.by), 'pull.amount': a => { for (const g of gestures.values()) if (g.pull) { g.amount = g.pull.amount(a.by); chipPull(g); } },
   /** Settings as they came. Which hand is the main one stays: that is the wearer, not a taste. */
   async 'prefs.made'() { if (!await ui.ask('confirm', { title: 'Put everything back?', text: 'All settings go back to how they came: comfort, panels, look, sound and shortcuts. Your main hand stays.', ok: 'Put back', cancel: 'Keep' })) return false; for (const [k, v] of Object.entries(store.madePrefs())) store.setPref(k, v); if (theme !== 'dark') setTheme('dark'); ui.panelsBack(); usePrefs('made'); say({ text: 'All settings are as they came', cue: 'arrive' }); },
-  close: (a, ctx) => closeOne(ctx), fit: () => { space.fit(); }, locate: () => locate(false), zoom: a => powers.on?.wheel ? powers.on.wheel(a.by) : space.zoom(a.by, null, true), centre: a => space.centre(indexes(a.ids)), bring: a => space.centre(indexes([a.id]), 0.62), walk: a => walk(a.by), minimap: () => setPref('minimap', !prefs.minimap),
+  close: (a, ctx) => closeOne(ctx), fit: () => { space.fit(true, true); }, locate: () => locate(false), zoom: a => powers.on?.wheel ? powers.on.wheel(a.by) : space.zoom(a.by, null, true), centre: a => space.centre(indexes(a.ids)), bring: a => space.centre(indexes([a.id]), 0.62), walk: a => walk(a.by), minimap: () => setPref('minimap', !prefs.minimap),
   theme: () => setTheme(theme === 'dark' ? 'light' : 'dark'), help: () => { void ui.ask('help', {}).then(touchUi); }, async 'help.coach'(a) { if (a.do === 'start') { ui.close('landing'); if (!S.G.nodes.length && !await openScene(scenesOf()[0]?.id)) return false; } coach.run(a.do); } , commands: () => openFinder('commands'), search: () => openFinder('search'), pref: a => setPref(a.key, a.value === undefined ? !prefs[a.key] : a.value), 'panels.back': () => { ui.panelsBack(); },
   'budget.set': a => { S.session = a; S.budget = applyBudget(S.status?.budget, VR_LIMIT, a); say('Used until this page closes'); }, exit: () => { const s = renderer.xr.getSession(); if (s) s.end(); else if (xrOk) enterVR(); else location.href = '/'; },
 };
@@ -373,7 +374,7 @@ function endPath() { if (S.path || capture) table['path.end']({}); S.path = null
 for (const d of PANELS) for (const [name, f] of Object.entries(d.commands || {})) table[name] = (a, ctx) => f(a, app, ctx); for (const d of PANELS) d.start?.(app);
 const REFUSED = { 'query.edit': 'saveQuery', 'query.duplicate': 'saveQuery', 'query.delete': 'saveQuery', 'query.import': 'importQuery', 'query.restore': 'saveQuery', 'source.switch': 'source', 'cache.refresh': 'cacheRefresh', 'cache.clear': 'cacheRefresh' }, WITH_ID = new Set(['view.open', 'view.saveAs']);
 const GROWS = new Set(['expand.default', 'expand.selection', 'expand.branch', 'expand.more', 'hub.load', 'group.toggle']), ENDS_ADD = new Set(['model.expand', 'model.remove', ...GROWS, 'remove', 'pin', 'hide', 'copy', 'paste', 'path.find', 'path.from', 'focus.neighbors', 'nodes.group']); // what one does with a set of nodes: the Add tool has served then
-/** The room of the data model: what a command of the graph means there, and which ones mean the same. Everything else is refused, so nothing of the graph can change unseen. */
+/** The room of the data schema: what a command of the graph means there, and which ones mean the same. Everything else is refused, so nothing of the graph can change unseen. */
 const IN_MODEL = { 'expand.default': a => ({ cmd: 'model.expand', args: { ids: [a.id] } }), 'expand.selection': () => ({ cmd: 'model.expand' }), search: () => ({ cmd: 'model.find' }), commands: () => ({ cmd: 'model.find' }), remove: a => ({ cmd: 'model.remove', args: { ids: a.items?.nodes || [...S.sel.nodes] } }) };
 const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'prefs.made', 'panels.back', 'panel.close', 'cache.refresh', 'source.switch', 'loop.other', 'loop.add', 'shot.take', 'shot.save', 'power', 'power.key', 'pocket.take', 'pocket.path', 'pocket.empty']);
 /** Runs a command. Gives true when it was known and allowed, after it is done. */
@@ -394,7 +395,7 @@ function setPref(key, value) { const r = store.setPref(key, value); if (!r.ok) s
 function usePrefs(key) { prefs = store.prefs(); input.setMain(prefs.mainHand); input.setSingle(prefs.single); input.setHold(prefs.holdMs); feedback.set({ sound: prefs.sound, haptics: prefs.haptics, volume: prefs.volume }); if (key === 'volume') cue('notch'); view.labelSize(prefs.labelSize); place(); if (key === 'hideFiltered' || key === 'made') rebuild(); if (key === 'start' || key === 'made') { space.framed = true; space.fit(); } touchUi(); }
 function place() { const bare = hands.bare && !flat(); data.kind = flat() ? 'mouse' : bare ? 'hand' : 'controller'; ui.arrange({ stage, low: flat() ? false : prefs.low ?? true, mirror: prefs.mirror, hands: bare, still: prefs.reduceMotion, tune: { up: prefs.panelHeight, size: prefs.panelSize, dist: prefs.panelDist, see: prefs.panelSee } }); }
 function openFinder(name) { handleAll(input.cancel('replaced')); ui.closeMenu(); ui.open(name); if (name === 'search' || flat()) ui.focus(name, 'q'); touchUi(); }
-let before = null; function locate(back) { if (back && before) { space.restore(before); before = null; return; } before = space.goal(); before.framed = space.framed; const at = selIndexes(); if (at.length) space.locate(at); else space.fit(); }
+let before = null; function locate(back) { if (back && before) { space.restore(before); before = null; return; } before = space.goal(); before.framed = space.framed; const at = selIndexes(); if (at.length) space.locate(at); else space.fit(true, true); }
 
 // ---------- menus --------------------------------------------------------------------------
 /** With a tap: the rows of the 2D menu and the way to Path. The rest of "In VR" is on the menu button, so this one stays narrow. */
@@ -423,7 +424,7 @@ function targetOf(on, id, kind = null, ids = EMPTY.ids) { const key = `${on}/${i
 const hitAt = (t, dist, ray) => ({ on: t.on, key: t.key, id: t.id, ids: t.ids, kind: t.kind, panel: t.panel, control: t.control, drag: t.drag, off: t.off, out: t.out, loose: t.on === 'node' && space.inside > 0 && canPull(t.id), dist, point: [ray.o[0] + ray.d[0] * dist, ray.o[1] + ray.d[1] * dist, ray.o[2] + ray.d[2] * dist] });
 /** On the wall a press takes hold of all of it. A category that is selected, or that stands in front of it already, comes alone. */
 const canPull = id => S.sel.nodes.has(id) || space.isOut(S.G.index.get(id) ?? 0);
-const modal = () => !!ui.dialog() || !!ui.typing() || data.finding;
+const modal = () => !!ui.dialog() || !!ui.typing() || data.finding, /** Something waits for an answer. A window that only offers something leaves the wrists alone, as it does the bars. */ asks = () => !!ui.dialog() && !ui.offers() || !!ui.typing() || data.finding;
 function hit(ray, aim, slot = 3) {
   const h = ui.group.visible ? ui.hit(ray, rays[slot], slot === carry.slot ? ui.panel('wrist') : slot === wear.slot ? ui.panel('kit') : null) : null, panel = () => { const t = ui.target(h); return hitAt(t, h.dist, ray); }; if (h && (h.panel.base.over || h.panel.name === 'power' || modal())) return panel(); /* the keys of a power can always be reached, also through what it holds in front of them */ if (!graph.visible || modal() || !live()) return h ? panel() : EMPTY;
   R.origin.fromArray(ray.o); R.direction.fromArray(ray.d); const thing = app.things.length ? thingAt(ray, h ? h.dist : Infinity, aim.node) : null; if (thing) return thing; const G = S.G, near = again && performance.now() < again.until && v1.copy(R.direction).angleTo(v2.fromArray(again.d)) < 2.5 * DEG ? again.hit : null;
@@ -453,12 +454,12 @@ function nearest(p) { // the node next to a pinch
 const hands = createHands({ scene, xr: renderer.xr, input, labels, hit, near: nearest, poke: (slot, tip) => (slot === carry.slot || slot === wear.slot ? null : ui.poke(slot, tip)), coming: () => setTimeout(() => { place(); touchUi(); }) });
 /** The display on the wrist, the flick that fetches a node, and the pockets. */
 const carry = createCarry({
-  ui, hands, view, head, S, store, data, sim, gestures: { values: () => gestures.values() }, sources: () => frameIn.sources, prefs: () => prefs, flat: () => flat(), modal: () => modal(), coaching: () => coach.active, uses: id => powers.uses(id), style: () => style, worldOf: i => worldOf(i), local: (p, out) => local(p, out), radius: i => view.radius(i) * pose.scale,
+  ui, hands, view, head, S, store, data, sim, gestures: { values: () => gestures.values() }, sources: () => frameIn.sources, prefs: () => prefs, flat: () => flat(), modal: () => asks(), coaching: () => coach.active, uses: id => powers.uses(id), style: () => style, worldOf: i => worldOf(i), local: (p, out) => local(p, out), radius: i => view.radius(i) * pose.scale,
   cue: (name, i) => cue(name, i), touch: () => touchUi(), say: n => say(n), run: (c, x) => run(c, x), setPref: (k, x) => setPref(k, x), nameOf: (id, n) => (S.G.index.has(id) ? nameOf(id) : style.nodeCaption(n)), select: id => setSel(S.mode.tool === 'add' ? Sel.add(S.sel, { nodes: [id] }, { kind: 'node', id }) : Sel.only({ nodes: [id] }, { kind: 'node', id })),
   /** Where in the graph a place in the world is, no further out than a drag may go. */ spot: p => { local(v1.fromArray(p), v2); let most = 2.2; for (let k = 0; k < S.rest.length; k += 3) most = Math.max(most, Math.hypot(S.rest[k], S.rest[k + 1], S.rest[k + 2]) * 1.1); if (v2.length() > most) v2.setLength(most); return v2.toArray(); },
 });
 /** The two gloves, the menus that rise out of them, and the display on the hand that points. Without the gloves both displays are plain panels. */
-const wear = createPair({ modal: () => modal(), flat: () => flat(), cue: (n, i) => cue(n, i), data, S, scene, renderer, ui, hands, carry, head, powers, icons: window.ICONS, theme: () => theme, prefs: () => prefs, coaching: () => coach.active, setPref: (k, x) => setPref(k, x), touch: () => touchUi() });
+const wear = createPair({ modal: () => asks(), flat: () => flat(), cue: (n, i) => cue(n, i), data, S, scene, renderer, ui, hands, carry, head, powers, icons: window.ICONS, theme: () => theme, prefs: () => prefs, coaching: () => coach.active, setPref: (k, x) => setPref(k, x), touch: () => touchUi() });
 const mouse = createFlat({ canvas, input, on: {
   now: () => readInput(performance.now(), 0.001), active: () => flat() && live() && VR.ready !== undefined, press() { if (!flat() || live()) return false; if (VR.ready && xrOk) enterVR(); return true; }, pinch: () => handleAll(input.cancel('second')), zoom: f => { if (!modal()) powers.on?.wheel ? powers.on.wheel(f) : space.zoom(f); }, pan(dx, dy) { if (modal()) return; const k = 2 * Math.tan(camera.fov / 2 * DEG) * (space.inside || pose.pos.length()) / innerHeight; space.move(v1.set(dx * k, -dy * k, 0)); },
   menu() { const h = mouseHit; if (ui.menuOpen()) ui.closeMenu(); if (h.on === 'panel') { if (h.panel !== 'menu') ui.handle({ type: 'menu', hit: h, src: MOUSE, kind: 'mouse' }); return; } if (S.ready && !modal()) menuAt(h, { src: MOUSE, by: 'button' }); }, key: onKey,
@@ -688,7 +689,7 @@ const inTheWay = s => { if (!window.__emulate) return false; v1.setFromMatrixPos
 const voidHit = { on: 'void', control: null, dist: TUNE.wheelM, point: [0, 0, 0] }, heldHit = { on: 'node', control: null, dist: 0, point: [0, 0, 0] };
 const shownHit = s => { for (const g of gestures.values()) if (g.src === s.i) { if (g.verb === 'node') { worldOf(g.lead, v1); heldHit.dist = v1.distanceTo(v2.fromArray(s.ray.o)); v1.toArray(heldHit.point); return heldHit; } if (g.verb === 'carry' || g.verb === 'turn' || g.verb === 'both') return EMPTY; } return wheelAt.has(s.i) ? voidHit : s.hit; };
 const drawing = { head, dark: true, scale: 1, shown: shownHit, hidden: inTheWay, near: s => !!s.source?.hand && hovers.get(s.i)?.on === 'node' && input.aimFor(s.i).stickyKey && s.hit?.key !== hovers.get(s.i)?.key }, labelOf = { now: 0, ctx, head: { pos: head.pos, quat: head.q }, call: null, firstSession: false, open: false }, headOf = { headPos: head.pos, headQuat: head.q, graphMoving: false, inside: false };
-let drawnAt = 0, lastT = 0, frameDt = 0.014, veil = 0, pulseAt = 0, firstSession = !prefs.askedHand;
+let lastT = 0, frameDt = 0.014, veil = 0, pulseAt = 0, firstSession = !prefs.askedHand;
 renderer.setAnimationLoop((t, frame) => {
   const now = performance.now(), vr = !flat(), dt = frameDt = clamp((t - lastT) / 1000 || 0.014, 0.001, 0.1); if (vr) watchFrames((t - lastT) / 1000); lastT = t; renderer.info.reset(); readHead(frame);
   const s0 = stage; screen = !vr || onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; if (s0 !== stage) place(); let moving = S.moving;
@@ -696,7 +697,7 @@ renderer.setAnimationLoop((t, frame) => {
   const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; if (!live() && !pose.to && !prefs.reduceMotion && S.G.nodes.length) { pose.yaw += dt * 0.07; moving = true; } if (stand()) moving = true; graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, space.inside ? 0 : pose.roll, 'ZXY'); graph.updateWorldMatrix(true, true); watchRoom(now);
   if (S.chip?.until && now > S.chip.until) { S.chip = S.mode.peel ? peelChip() : null; touchUi(); } if (S.mode.peel && (moving || held)) peelNow(); if (S.busy?.ids.length && now - pulseAt > 1300) { pulseAt = now; view.pulse(indexes(S.busy.ids)); }
   watchBoards(); if (uiOld) refreshUi(); wear.frame(dt); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() === 'settings' ? 0.25 : ui.dialog() || data.finding ? 0.65 : 0; /* a setting shows on the graph as it is changed */ if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
-  if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; headOf.inside = space.inside > 0 || !!powers.on?.clear; view.update(dt, headOf); if (room === plan && drawnAt !== view.tally.version) { drawnAt = view.tally.version; touchUi(); } ui.update(dt); wheel.update(dt, prefs.reduceMotion);
+  if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; headOf.inside = space.inside > 0 || !!powers.on?.clear; view.update(dt, headOf); if (room === plan && !S.moving && !fold && !stream && (counted.G !== S.G || counted.version !== view.tally.version)) { counted.G = S.G; counted.version = view.tally.version; counted.nodes = view.tally.nodes; counted.links = view.tally.links; touchUi(); } ui.update(dt); wheel.update(dt, prefs.reduceMotion);
   if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.firstSession = firstSession; labelOf.open = ui.dialog() === 'help'; labelOf.on = S.power && !labelOf.open ? false : null; /* a power gives the buttons other work, and hands that are held up would cover it */ labelOf.call = data.coach?.call || null; labelOf.skip = carry.hand || wear.hand; labelOf.clear = wear.clear; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
   else canvas.style.cursor = !live() ? 'pointer' : held ? 'grabbing' : LOOP.has(S.mode.tool) || S.mode.tool === 'brush' ? 'crosshair' : mouseHit.on === 'panel' ? mouseHit.control && !mouseHit.off ? 'pointer' : 'default' : mouseHit.on === 'empty' ? 'grab' : 'pointer';
   renderer.render(scene, camera); if (snapped) photograph(); stats.jsMs = stats.jsMs * 0.95 + (performance.now() - now) * 0.05; stats.draws = renderer.info.render.calls; stats.tris = renderer.info.render.triangles;
@@ -733,7 +734,7 @@ function resize() { if (!flat()) return; const aspect = innerWidth / innerHeight
 addEventListener('resize', resize); addEventListener('pagehide', () => store.flush()); document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') store.flush(); });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); store.flush(); setTimeout(() => { if (renderer.getContext().isContextLost()) location.reload(); }, 3000); });
 $('#enter').onclick = () => enterVR(); $('#import').onclick = () => run({ cmd: 'query.import' }); $('#explore').onclick = () => { exploring = true; resize(); seenRoom = ''; space.fit(false); touchUi(); };
-/** The other way in: straight to the data model. The session is asked for first, because the press that allows it expires. */
+/** The other way in: straight to the data schema. The session is asked for first, because the press that allows it expires. */
 $('#enter-model').onclick = async () => { toModel = true; try { if (await enterVR()) { for (const t = performance.now(); (S.busy || ops.running) && performance.now() - t < 90000;) await sleep(120); if (!flat()) await run({ cmd: 'model.open' }); } } finally { toModel = false; beginLesson(); } };
 
 // ---------- start --------------------------------------------------------------------------------------

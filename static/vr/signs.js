@@ -55,7 +55,7 @@ export function createSigns(parent) {
     }
     if (!letters) return; const to = letters.geometry.attributes.position, up = !list_[0].head && out > 1.5; letters.renderOrder = up ? 4 : -3; letters.material.depthTest = !up;
     plates.forEach((m, j) => {
-      const u = m.userData, { r, w, h, most } = u; let az, el, k; if (u.shelf !== undefined) { const d = list_[u.shelf], e = openOf(u.shelf); k = Math.min(flatter, most) * e; az = u.az * e / out; el = (d.y + (u.el - d.y) * e) / flatter; m.visible = e > 0.05 && (!u.az || out < 1.35); }
+      const u = m.userData, { r, w, h, most } = u; let az, el, k; if (u.shelf !== undefined) { const d = list_[u.shelf], e = openOf(u.shelf); k = Math.min(flatter, most) * e; az = u.az && Math.sign(u.az) * Math.min(SIDES / flatter, (d.w / 2 - w * k / r / DEG / 2 - 2) / out) * e; /* further to the side than the shelf itself came in, or the bars would cover the lowest one */ el = (d.y + (u.el - d.y) * e) / flatter; m.visible = e > 0.05 && (!u.az || out < 1.8); }
       else { k = Math.min(out, most); az = (u.left + w * k / r / DEG / 2) / out; el = u.top / flatter - h * k / r / out / DEG / 2; } // further away a name grows, as far as its district has room, or nobody could read it
       m.scale.setScalar(Math.max(1e-3, k)); m.position.fromArray(onWall(az, el, r * out)); m.rotation.set(el * DEG, -az * DEG, 0, 'YXZ'); m.updateMatrix(); for (let c = 0; c < 4; c++) { at.set(m.visible ? (c % 2 - 0.5) * w : 0, m.visible ? ((c >> 1) - 0.5) * h : 0, 0).applyMatrix4(m.matrix); to.setXYZ(j * 4 + c, at.x, at.y, at.z); }
     }); to.needsUpdate = true;

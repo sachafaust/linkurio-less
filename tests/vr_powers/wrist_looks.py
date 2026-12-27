@@ -51,7 +51,7 @@ def looks(b, url, hand):
         return go
     check(f"wrist: all six layouts of the graph, by {who}", all_six(GRAPH, "graph"), pg)
     model(pg)
-    check(f"wrist: all six layouts of the data model, by {who}", all_six(MODEL, "model"), pg)
+    check(f"wrist: all six layouts of the data schema, by {who}", all_six(MODEL, "model"), pg)
     model(pg, False)
 
     def early():

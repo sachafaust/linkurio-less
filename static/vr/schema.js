@@ -1,4 +1,4 @@
-// The data model as a place: every category is a node, every kind of relationship between two categories a link.
+// The data schema as a place: every category is a node, every kind of relationship between two categories a link.
 // The whole model stands on a wall around the wearer, one district for each family. A web, a star and a tree of it, or of a part, are bent round the wearer too.
 // Pure: no three, no network. main.js keeps this document in a history of its own, so the graph on the canvas is not touched.
 import { emptyDoc } from './doc.js';
@@ -116,6 +116,8 @@ export function roundOf(at, name, floors = null) {
  * to the front edge, and from there to the back edge }, which signs.js draws.
  */
 export const SHELF = { front: WALL.radius, lean: 0.6, head: 3.7, gap: 2.3, foot: 1.7, over: 0.3, most: 87, mid: 13 }; // metres, and degrees: the board, between two shelves, from the front edge to the middle of the first row, behind the last one, all shelves together, and where their middle is
+/** Families whose own color is nearly that of another one: Findings and Compute are both orange, GCP and Storage both green. As large areas one above the other they need colors of their own. */
+export const SHELF_COLOR = { findings: '#d9c414', gcp: '#0a9bb0' };
 export function tiersOf(at, floors) {
   const n = at.length / 3, out = new Float32Array(at.length), size = wallFor(n), { head, gap, foot, over, front, lean } = SHELF, list = [...floors.filter(f => f.name !== 'Other'), ...floors.filter(f => f.name === 'Other')], K = list.length, own = head + gap + foot + over, bands = [];
   const wide = Math.min(size.wide - 40, Math.max(80, n * 0.7)), free = Math.min(SHELF.most - own * K, Math.max(NEAR[1] * 0.4 * K, n * NEAR[0] * NEAR[1] * 0.62 / wide)), part = f => Math.max(0, f.of.length - wide / NEAR[0] * 0.6) ** 0.6, sum = list.reduce((a, f) => a + part(f), 0); let top = SHELF.mid + (free + own * K - gap) / 2;

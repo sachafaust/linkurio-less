@@ -1,4 +1,4 @@
-"""The bars stay alive while a window is open that only offers something, in the graph and in the data model."""
+"""The bars stay alive while a window is open that only offers something, in the graph and in the data schema."""
 import run_vr_desk_tests as D
 from run_vr2_tests import check, expect
 

@@ -42,7 +42,7 @@ export const PLACE = {
 const EDGE = 40, BOTH = 0.84; // no panel reaches further to the side than EDGE; with a panel at each side both are this much smaller
 const HIGH = 35.6, MENU_EL = [-19, 21.2], ROW_GAP = 0.7, FLANK_GAP = 0.6, POINTED = 120, STAYS = 650, SETTLES = 260; // folds: ms a ray rests before one opens, how long it stays, and how long presses wait
 const NEAR = { dist: 0.45, pitch: 34 / 450 / DEG, el: -33 };   // the keyboard for fingers: 34 mm from key to key
-const EVERYWHERE = new Set(['keyboard', 'echo', 'menu', 'toast', 'dialog', 'zoom', 'wrist']); // what the room of the data model shares with the graph. A panel with `room` stands only there
+const EVERYWHERE = new Set(['keyboard', 'echo', 'menu', 'toast', 'dialog', 'zoom', 'wrist']); // what the room of the data schema shares with the graph. A panel with `room` stands only there
 const MOST = [70, 44]; // degrees: a dialog made larger in Settings still fits the view
 const ONE_AT_A_TIME = new Set(['tool', 'search', 'center', 'left']);
 
@@ -428,8 +428,8 @@ export function createUi(opts) {
   const toGroup = ray => { inverse.copy(group.matrixWorld).invert(); o1.fromArray(ray.o).applyMatrix4(inverse); d1.fromArray(ray.d).transformDirection(inverse); };
   function sphere(world) { v3.fromArray(world).applyMatrix4(inverse.copy(group.matrixWorld).invert()); const r = v3.length() || 1; return { az: Math.atan2(v3.x, -v3.z) / DEG, el: Math.asin(v3.y / r) / DEG, dist: r }; }
   const MODAL = new Set(['dialog', 'menu', 'keyboard', 'echo', 'toast', 'strip']);
-  /** The bars stay alive beside a dialog that only offers something (`beside` in its definition). One that asks something waits for its answer. */
-  const BARS = new Set(['top', 'toolbar', 'zoom', 'status', 'legend']), STAYS = new Set(['undo', 'redo', 'shot', 'fit']);
+  /** The bars and the displays on the wrists stay alive beside a dialog that only offers something (`beside` in its definition). One that asks something waits for its answer. */
+  const BARS = new Set(['top', 'toolbar', 'zoom', 'status', 'legend', 'wrist']), STAYS = new Set(['undo', 'redo', 'shot', 'fit']);
   const beside = p => BARS.has(p.slot) && !!dialog()?.panel.def.beside, blocked = p => !!dialog() && !MODAL.has(p.slot) && !beside(p);
   /**
    * What a ray { o, d } (world) meets: { panel, zone, x, y, dist, point } or null. Pass `into` to reuse one object for each hand.
@@ -542,7 +542,7 @@ export function createUi(opts) {
   const fresh = () => { all.get('keyboard').state = {}; repaint(); }; if (typeof document !== 'undefined' && document.fonts && !document.fonts.check('500 20px GXRoboto')) Promise.all([400, 500, 600].map(w => document.fonts.load(`${w} 20px GXRoboto`))).then(fresh, () => {}); // text drawn before the web font arrives would keep the wrong face
 
   return {
-    unfold, folded: name => { const f = all.get(name)?.def.fold; return !!f && !ui.unfolded(f); }, group, register, refresh, update, setTheme, arrange, open, close, toggle, isOpen: name => !!all.get(name)?.open || dialogs.some(d => d.name === name), ask, answer, dialog: () => dialog()?.name || null, leave, openMenu, setMenu, setSub, closeMenu, menuLoose: () => !!menus[0]?.loose, menuOpen: () => menus.length ? { kind: menus[0].kind, path: menus[menus.length - 1].path } : null,
+    unfold, folded: name => { const f = all.get(name)?.def.fold; return !!f && !ui.unfolded(f); }, group, register, refresh, update, setTheme, arrange, open, close, toggle, /** The dialog that is open only offers something: nothing waits for its answer. */ offers: () => !!dialog()?.panel.def.beside, isOpen: name => !!all.get(name)?.open || dialogs.some(d => d.name === name), ask, answer, dialog: () => dialog()?.name || null, leave, openMenu, setMenu, setSub, closeMenu, menuLoose: () => !!menus[0]?.loose, menuOpen: () => menus.length ? { kind: menus[0].kind, path: menus[menus.length - 1].path } : null,
     toast, tip: () => (tip.mesh?.visible ? tip.text : null), hit, target, poke, handle, closeOne, key, fromKeyboard, focus: (name, id) => focus(all.get(name), id), blur, typing: () => ui.typing && { field: `${ui.typing.panel.name}/${ui.typing.id}` }, field: (name, id) => all.get(name)?.fields.get(id)?.value ?? null, setField: (name, id, v) => setField(all.get(name), id, v), panelsBack, hang, free: () => free(), edge, buttonWorld, reveal,
     get panels() { return list; }, panel: name => all.get(name) || null, get moved() { return ui.moved; }, stats: () => ({ panels: list.filter(p => p.mesh.visible).length, uploads: list.reduce((a, p) => a + p.uploads, 0), draws: list.reduce((a, p) => a + (p.mesh.visible && !p.covered ? 1 + (p.window?.mesh?.visible ? 1 : 0) + (p.window?.thumb?.visible ? 1 : 0) : 0), 0) + glows.filter(g => g.visible).length + (tip.mesh?.visible ? 1 : 0), pixels: list.reduce((a, p) => a + (p.surface && !p.covered ? p.pw * p.ph : 0) + (p.window?.surface ? p.window.w * p.window.H : 0), 0) }),
   };

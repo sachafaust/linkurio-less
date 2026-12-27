@@ -1,4 +1,4 @@
-// The data model as a place: which categories come in, where they stand on the wall, and what a part of it holds.
+// The data schema as a place: which categories come in, where they stand on the wall, and what a part of it holds.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -64,6 +64,10 @@ test('the shelves of Layers stand one above the other with a gap, each with room
     assert.ok(last > -32 && r.bands[0].y + r.bands[0].h < 58, 'too high or too low');
   }
   const r = tiersOf(new Float32Array(600 * 3).map((_, q) => Math.sin(q * 7.3)), [{ name: 'Other', color: '#888888', of: Array.from({ length: 500 }, (_, i) => i) }, { name: 'A', color: '#888888', of: Array.from({ length: 100 }, (_, i) => 500 + i) }]); assert.equal(r.bands.at(-1).id, 'Other', 'what has no family comes last'); assert.ok(r.bands[1].h < r.bands[0].h * 3, 'and does not swamp the rest'); assert.equal(shelfAt(r.bands, [0, 0, -0.8]), -1, 'what was pulled out stands on none');
+});
+test('no two shelves have nearly the same color', async () => {
+  const { SHELF_COLOR } = await import('../../static/vr/schema.js'), { readFileSync } = await import('node:fs'), { families } = JSON.parse(readFileSync(new URL('../../data/cartography_styles.json', import.meta.url))), rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const all = [...families.map(f => [f.id, rgb(SHELF_COLOR[f.id] || f.color)]), ['other', rgb('#8a8f98')]]; all.forEach(([a, x], i) => all.slice(i + 1).forEach(([b, y]) => assert.ok(Math.hypot(...x.map((v, q) => v - y[q])) > 60, `${a} and ${b}`)));
 });
 test('the shelves unfold one after the other, from the bottom up, and all of them soon', async () => {
   const { unfolded, unfolding } = await import('../../static/vr/schema.js');

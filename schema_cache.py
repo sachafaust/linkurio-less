@@ -1,4 +1,4 @@
-"""A disk cache for data models, so a restart on a known connection starts fast.
+"""A disk cache for data schemas, so a restart on a known connection starts fast.
 
 Each entry is one JSON file in GX_CACHE_DIR (default: .cache in the repository,
 gitignored). The file name is a hash of the key. The key names the connection
@@ -12,7 +12,7 @@ than GX_CACHE_MAX_AGE, one background thread rebuilds it and swaps it in.
 A failed rebuild keeps the old value. Only one build per key runs at a time
 in this process. A file that is corrupt, unreadable, or from another version
 is ignored and rebuilt. A folder that cannot be written turns the disk cache
-off with one log line, and the data model is then kept in memory only.
+off with one log line, and the data schema is then kept in memory only.
 """
 from __future__ import annotations
 
@@ -91,7 +91,7 @@ def holds_secret(payload, secrets=()):
     """True when a string value in payload looks like a credential.
 
     Only string values are checked. Keys are property, field, and type names,
-    and a data model needs them, so a key named password or token is not a
+    and a data schema needs them, so a key named password or token is not a
     leak. A value that a structured pattern (Bearer, token=, a URI password)
     would redact is a leak. A known secret is a leak as a whole value, and a
     secret of 12 or more characters is a leak anywhere inside a value.
@@ -155,7 +155,7 @@ class DiskCache:
         reason = getattr(exc, "strerror", None) or str(exc) or type(exc).__name__
         self.reason = reason
         line = (f"Schema cache is off for this run: could not write {self.folder} ({reason}). "
-                "The explorer still works and keeps the data model in memory.")
+                "The explorer still works and keeps the data schema in memory.")
         print(line, flush=True)
         diagnostics.record("explorer", line)
 
@@ -218,10 +218,10 @@ class DiskCache:
         try:
             body = json.dumps(payload, separators=(",", ":"))
         except (TypeError, ValueError) as exc:
-            return False, f"not saved: the data model is not JSON ({type(exc).__name__})", 0
+            return False, f"not saved: the data schema is not JSON ({type(exc).__name__})", 0
         size = len(body)
         if holds_secret(payload, secrets):
-            return False, "not saved: the data model looks like it holds a credential", size
+            return False, "not saved: the data schema looks like it holds a credential", size
         if not self.enabled:
             return False, None if self.memory else f"not saved: the cache is off ({self.reason})", size
         head = json.dumps({"version": CACHE_VERSION, "key": key_digest(key), "kind": kind,
@@ -286,7 +286,7 @@ class _Run:
 
     def wait(self, timeout=900):
         if not self.event.wait(timeout):
-            raise TimeoutError("The data model rebuild did not finish.")
+            raise TimeoutError("The data schema rebuild did not finish.")
         if self.error is not None:
             raise self.error
         return self.entry

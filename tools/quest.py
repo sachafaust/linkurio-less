@@ -291,7 +291,7 @@ def serve_wiz_sample():
     """Starts the made-up estate on this machine and gives its settings for server.py."""
     sys.path.insert(0, str(ROOT / "tools"))
     import wiz_sample
-    # The same port each time, so that the server finds the data model it saved.
+    # The same port each time, so that the server finds the data schema it saved.
     server = LocalServer(("127.0.0.1", 0 if port_open("127.0.0.1", wiz_sample.PORT) else wiz_sample.PORT), wiz_sample.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return wiz_sample.env(server.server_port)

@@ -1,7 +1,7 @@
 /* Graph Explorer for Neo4j — Explore-phase recreation of a Linkurious-style workspace.
    Plain browser JS on purpose: the Python server does all Neo4j work (read-only).
 
-   boot() loads styles, queries, status, and the data model, then marks S.ready.
+   boot() loads styles, queries, status, and the data schema, then marks S.ready.
    runSearch() and pickSearch() fill the top search box.
    renderLeftPanel() is the inspector.
    openDataModel() draws the schema. It does not put those nodes on the canvas.
@@ -1777,7 +1777,7 @@ function instanceCountLine() {
   return `${nodes}; relationship totals stay on the source`;
 }
 // ---------- schema cache -----------------------------------------------------------------
-// The server saves each data model on disk. The page shows how old the saved copy is,
+// The server saves each data schema on disk. The page shows how old the saved copy is,
 // a Refresh button, and a spinner while a rebuild runs. Values come from the server, so
 // every one goes through esc() before it is shown.
 const CACHE = { view: null, at: 0, timer: null, ticker: null, watch: new Set(), wasBusy: false, kicked: false, staleNoted: false };
@@ -1799,7 +1799,7 @@ function cacheAge(item) {
   const base = Number(item && item.age) || 0;
   return base + (CACHE.at ? Math.max(0, (Date.now() - CACHE.at) / 1000) : 0);
 }
-// The name of a saved entry, such as "Neo4j data model" or "Wiz search shape".
+// The name of a saved entry, such as "Neo4j data schema" or "Wiz search shape".
 function cacheLabel(item) {
   return (item && item.label) || 'Schema';
 }
@@ -1920,7 +1920,7 @@ function noteSchemaCache(schema) {
   if (item.rebuilding) {
     CACHE.wasBusy = true;
     if (item.what) CACHE.watch.add(item.what);
-    if (item.stale && !CACHE.staleNoted) { CACHE.staleNoted = true; toast('Using the saved data model. Refreshing in the background.', 3500); }
+    if (item.stale && !CACHE.staleNoted) { CACHE.staleNoted = true; toast('Using the saved data schema. Refreshing in the background.', 3500); }
   }
   loadCacheView().then(view => { if (view && anyRebuilding(view)) { CACHE.wasBusy = true; watchCache(); } });
 }
@@ -1930,9 +1930,9 @@ async function refreshCache(what = 'schema') {
     CACHE.wasBusy = true;
     (res.started || []).forEach(name => CACHE.watch.add(name));
     paintCache(res.cache);
-    toast('Refreshing the data model in the background');
+    toast('Refreshing the data schema in the background');
     watchCache();
-  } catch (e) { toast('Could not refresh the data model: ' + e.message, 4000); }
+  } catch (e) { toast('Could not refresh the data schema: ' + e.message, 4000); }
 }
 async function clearCache() {
   try {
@@ -1944,7 +1944,7 @@ async function clearCache() {
 async function openDataModel() {
   if (document.querySelector('.modal.dm')) return;
   const counts = instanceCountLine();
-  const bg = modal('Understand your data model', `<select class="hidden" data-dm-show aria-label="What to show" style="margin-bottom:8px;max-width:100%"></select><div class="dm-layout"><div class="dm-stage"><div id="dm-cy"></div><div class="dm-wait" data-dm-wait role="status"></div></div><div data-dminfo="1"><div class="section-d">Properties appear here.</div></div></div>
+  const bg = modal('Understand your data schema', `<select class="hidden" data-dm-show aria-label="What to show" style="margin-bottom:8px;max-width:100%"></select><div class="dm-layout"><div class="dm-stage"><div id="dm-cy"></div><div class="dm-wait" data-dm-wait role="status"></div></div><div data-dminfo="1"><div class="section-d">Properties appear here.</div></div></div>
     <div class="section-d" data-dm-foot style="margin-top:8px">Whole graph: ${counts}. These are counts, not elements, so this view does not grow with the graph and does not put those nodes on the canvas.</div>`,
     `<div class="dm-cache" data-dm-cache role="status"></div>`, { width: 1100 });
   const box = $('.modal', bg);
@@ -1963,7 +1963,7 @@ async function openDataModel() {
     grow.innerHTML = ico(full ? 'ArrowCollapseAll' : 'ArrowExpandAll');
     if (dm) requestAnimationFrame(() => { dm.resize(); dm.fit(undefined, 48); });
   };
-  const waitHtml = '<span class="land-spin" aria-hidden="true"></span><span><b>Reading the data model…</b><small class="hidden" data-dm-note>A large database can take a minute. This machine keeps the result.</small></span>';
+  const waitHtml = '<span class="land-spin" aria-hidden="true"></span><span><b>Reading the data schema…</b><small class="hidden" data-dm-note>A large database can take a minute. This machine keeps the result.</small></span>';
   let seq = 0;
   let noteTimer = null;
   // The category on display. A reload shows it again when the new model still has it.
@@ -1990,7 +1990,7 @@ async function openDataModel() {
     clearTimeout(noteTimer);
     noteTimer = setTimeout(() => { const n = $('[data-dm-note]', bg); if (n) n.classList.remove('hidden'); }, 3000);
     let sc;
-    // A GraphQL source reads its whole data model here only. S.schema keeps the
+    // A GraphQL source reads its whole data schema here only. S.schema keeps the
     // light model that search, filters, and Advanced search read.
     try { sc = part ? await api('/api/schema?known=1') : sourceIsGraphQL() ? await api('/api/schema?full=1') : (S.schema = await api('/api/schema')); }
     catch (e) {
@@ -2045,7 +2045,7 @@ async function openDataModel() {
   if (CACHE.view) paintCache(CACHE.view);
   load();
 }
-// The main menu and the command palette rebuild every saved data model for this source.
+// The main menu and the command palette rebuild every saved data schema for this source.
 // watchCache reloads an open data-model window when the rebuild ends.
 function refreshSchema() {
   return refreshCache('all');
@@ -2184,7 +2184,7 @@ function openHelp() {
   modal('Help', `<div style="display:flex;gap:24px"><div style="flex:1"><div class="section-t">Keyboard shortcuts</div><table class="kv">
     ${k('←/↑/→/↓', 'Move camera')}${k('+', 'Zoom in')}${k('-', 'Zoom out')}${k('Ctrl+click', 'Add/remove from selection')}${k('Ctrl+A', 'Select all nodes')}${k('Ctrl+Backspace', 'Remove selection from visualization')}
     ${k('Ctrl+drag', 'Lasso')}${k('Ctrl+Shift+drag', 'Edge lasso')}${k('Shift+click', 'Select direct neighbors')}${k('Ctrl+C', 'Copy selected nodes')}${k('Ctrl+V', 'Paste copied nodes')}${k('Ctrl+Z', 'Undo')}${k('Ctrl+Y', 'Redo')}${k('/', 'Focus search')}${k('F', 'Fit the graph')}${k('E', 'Expand the selection')}${k('P', 'Pin or unpin the selection')}${k('?', 'Open this help')}${k('Ctrl+K', 'Command palette')}${k('Double-click', 'Expand node / toggle group')}${k('Esc', 'Clear selection')}</table></div>
-    <div style="flex:1"><div class="section-t">Connection</div><table class="kv" data-conn="1"><tr><td>Loading…</td></tr></table><div class="section-d" style="margin-top:10px">Unofficial Explore-phase prototype inspired by a commercial graph-investigation UI. Not affiliated with or endorsed by its vendor. Read-only. Search, expand, and the data model follow the source you pick. Cypher and saved queries run on Neo4j.</div></div></div>`, '', { width: 900 });
+    <div style="flex:1"><div class="section-t">Connection</div><table class="kv" data-conn="1"><tr><td>Loading…</td></tr></table><div class="section-d" style="margin-top:10px">Unofficial Explore-phase prototype inspired by a commercial graph-investigation UI. Not affiliated with or endorsed by its vendor. Read-only. Search, expand, and the data schema follow the source you pick. Cypher and saved queries run on Neo4j.</div></div></div>`, '', { width: 900 });
   api('/api/status').then(s => { const t = $('[data-conn]'); if (t) t.innerHTML = Object.entries(s).filter(([a]) => !/token|authorization|password|secret/i.test(a)).map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(redactSecrets(b && typeof b === 'object' ? JSON.stringify(b) : String(b)))}</td></tr>`).join(''); }).catch(e => { const t = $('[data-conn]'); if (t) t.innerHTML = `<tr><td class="err">${esc(e.message)}</td></tr>`; });
 }
 function sourceMenuItem() {
@@ -2203,8 +2203,8 @@ function mainMenuItems() {
     { label: S.viz.autosave ? 'Switch auto-save off' : 'Switch auto-save on', disabled: !S.viz.saved, act: () => { S.viz.autosave = !S.viz.autosave; updateSaveChip(); } },
     '-', { label: 'Export', icon: 'Download', sub: [{ label: 'Image (PNG)…', icon: 'ImageOutline', act: openExportImage }, { label: 'Data (CSV, JSON)…', icon: 'Table', act: () => openExportData(false) }] },
     ...(source ? ['-', source] : []),
-    '-', { label: 'Understand your data model', icon: 'DatabaseOutline', act: openDataModel },
-    { label: 'Refresh data model', icon: 'Refresh', act: refreshSchema },
+    '-', { label: 'Understand your data schema', icon: 'DatabaseOutline', act: openDataModel },
+    { label: 'Refresh data schema', icon: 'Refresh', act: refreshSchema },
     { label: 'Neo4j connection…', icon: 'DatabaseOutline', act: () => openConnection('neo4j') },
     { label: `${savedGraphqlName()} connection…`, icon: 'GraphOutline', act: () => openConnection('graphql') },
     { label: 'Diagnostics…', icon: 'FileDocumentOutline', act: openDiagnostics },
@@ -2384,8 +2384,8 @@ function commandList() {
     { label: 'Help', hint: '?', run: openHelp },
     { label: 'Queries', run: () => openPanel('queries') },
     { label: 'Cypher', run: () => openCodeQuery() },
-    { label: 'Data model', run: openDataModel },
-    { label: 'Refresh data model', run: refreshSchema },
+    { label: 'Data schema', run: openDataModel },
+    { label: 'Refresh data schema', run: refreshSchema },
     { label: 'Toggle focus', run: () => setFocus(!S.focus.on) },
     { label: 'Toggle theme', run: toggleTheme },
     { label: 'View in VR', run: openVrGuide },
@@ -2798,7 +2798,7 @@ function openGraphQLConnection(cur) {
 }
 async function openDiagnostics() {
   const bg = modal('Diagnostics', `<div class="section-d">Queries shows the GraphQL document, its variables, and the response. Server is the HTTP listener. Explorer is auth and connection tests. Secrets are removed. Drag the title to move this window, or expand it for a larger log. Select the text to copy it.</div>
-    <div class="diag-bar"><label>Show <select data-dsource><option value="query">Queries</option><option value="">All</option><option value="server">Server</option><option value="explorer">Explorer</option></select></label><span class="diag-acts"><button class="btn outline small" data-dclear="1" title="Drop the saved data models for this source. The next read rebuilds them.">Clear cache</button><button class="btn outline small" data-drefresh="1">Refresh</button></span></div>
+    <div class="diag-bar"><label>Show <select data-dsource><option value="query">Queries</option><option value="">All</option><option value="server">Server</option><option value="explorer">Explorer</option></select></label><span class="diag-acts"><button class="btn outline small" data-dclear="1" title="Drop the saved data schemas for this source. The next read rebuilds them.">Clear cache</button><button class="btn outline small" data-drefresh="1">Refresh</button></span></div>
     <textarea class="diag-log" data-dlog readonly spellcheck="false"></textarea>`,
     `<button class="btn outline" data-close="1">Close</button>`, { width: 820 });
   const dlg = $('.modal', bg);
@@ -2927,7 +2927,7 @@ function paintSource(st) {
   if (kicker) kicker.textContent = gql ? `Read-only ${S.source.label}` : (neo ? 'Read-only Neo4j' : 'No data connection');
   const lead = $('#land-lead');
   if (lead) lead.textContent = gql
-    ? 'Search a node, open a saved query, or open the data model. Results stay in this view. Nothing is copied into Neo4j.'
+    ? 'Search a node, open a saved query, or open the data schema. Results stay in this view. Nothing is copied into Neo4j.'
     : (neo
       ? 'Search a node, open a saved query, or write Cypher. Each result adds one neighborhood to the canvas. The database stays read-only.'
       : 'Add Neo4j or Wiz. Nothing is loaded until a connection is saved.');

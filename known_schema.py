@@ -1,6 +1,6 @@
 """The schemas that ship with the explorer: data/schemas/<id>.json, written by tools/export_schema.py.
 
-A connected database shows only the types it holds. These files name every type of a supported source, so the data model can
+A connected database shows only the types it holds. These files name every type of a supported source, so the data schema can
 show all of them, with the counts of the connected database on top. A Neo4j that is not a Cartography graph gets none.
 """
 from __future__ import annotations

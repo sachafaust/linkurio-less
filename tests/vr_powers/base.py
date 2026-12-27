@@ -36,6 +36,6 @@ def check_base(b, url):
         expect(not D.js(pg, "__vr.S.power"), "it runs on in the data schema")
         D.run(pg, "model.close")
         D.settle(pg)
-        return "going to the data model ends it"
-    check("powers: the data model", rooms, pg)
+        return "going to the data schema ends it"
+    check("powers: the data schema", rooms, pg)
     pg.context.close()

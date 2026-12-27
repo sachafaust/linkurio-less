@@ -10,7 +10,7 @@ const model = ({ S = {}, n = 164, sel = [], pockets = [null, null, null], wrist 
 
 test('the glove that changes the picture has one number, one word, six layouts, seven powers and Undo', () => {
   const { shape: a } = boards(model()); assert.deepEqual([a.count, a.unit, a.looks.length, a.powers.length, a.undo.off, a.power], ['164', 'nodes', 6, 7, true, null]); assert.deepEqual(a.looks.filter(q => q.on).map(q => q.id), ['force']); assert.equal(boards(model({ n: 1 })).shape.unit, 'node'); assert.ok(a.powers.every(p => !p.off && p.label.length < 13));
-  const m = boards(model({ S: { room: 'model' }, n: 1204, data: { datamodel: { area: '*', model: { total: 2310, left: 1106, nodes: new Map() } } } })).shape; assert.deepEqual([m.count, m.unit, m.powers.length], ['1,204', 'categories', 7]);
+  const m = boards(model({ S: { room: 'model' }, n: 1204, data: { datamodel: { area: '*', model: { total: 2310, left: 1106, nodes: new Map() } } } })).shape; assert.deepEqual([m.count, m.unit, m.powers.length], ['1,204', 'types', 7]);
 });
 test('it says what is going on: a layout, a load, no connection, a power', () => {
   const of = S => boards(model({ S })).shape; assert.equal(of({ looking: 'radial' }).busy, 'Arranging'); assert.equal(of({ busy: { label: 'Loading…' } }).busy, 'Loading…'); assert.equal(of({ online: false }).connected, false);

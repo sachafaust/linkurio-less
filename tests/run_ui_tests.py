@@ -812,8 +812,8 @@ def run_all(pg, url):
         back = len(ev(pg, drawn))
         pg.click(".modal [data-close]")
         assert cats >= 30 and back == cats and len(aws) > 170
-        return f"data model shows {cats} categories; AWS has {len(aws)}, {sum(aws)} of them not in the data"
-    check("understand your data model view", t_data_model)
+        return f"data schema shows {cats} categories; AWS has {len(aws)}, {sum(aws)} of them not in the data"
+    check("understand your data schema view", t_data_model)
 
     def t_minimap_dark():
         pg.click("#btn-minimap"); pg.wait_for_timeout(300)

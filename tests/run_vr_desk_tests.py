@@ -1,4 +1,4 @@
-"""End-to-end tests for the panels that hold work rather than the picture (Queries, Code a query, Data model, Views, Export, Budget,
+"""End-to-end tests for the panels that hold work rather than the picture (Queries, Code a query, Data schema, Views, Export, Budget,
 Status, Diagnostics, Landing, Commands, Settings, Connection) on static/vr-next.html with real data, by controller and by hand.
 Same needs as run_vr2_tests.py, whose helpers it uses.
 
@@ -28,7 +28,7 @@ from run_vr2_tests import aim, check, enter, expect, free_node, nid, nodes, pres
 
 
 def view(pg, name):
-    """Another picture of the data model, from the Layout menu in its bar."""
+    """Another picture of the data schema, from the Layout menu in its bar."""
     press(pg, "model-dock", "layout")
     pg.wait_for_timeout(250)
     press(pg, "model-layouts", f"layout/{name}")
@@ -120,7 +120,7 @@ def quiet(pg, refused=0):
     """Nothing in the console, but what the browser says about answers the test itself wanted to fail."""
     if not getattr(pg, "writes", False):  # tools/quest.py lets nothing else through to the server
         asked = {(m, "/" + u.split("/", 3)[3]) for m, u, _ in pg.sent if "/api/" in u}
-        far = [a for a in asked if not (a[0] == "GET" and re.match(r"/api/(status|sources|schema|cache|styles|queries|search)(\?|$)", a[1]) and "refresh" not in a[1] or a[0] == "POST" and re.fullmatch(r"/api/(cypher|expand|neighbors|nodes|edges-between)", a[1]))]
+        far = [a for a in asked if not (a[0] == "GET" and re.match(r"/api/(status|sources|schema|cache|styles|queries|search)(\?|$)", a[1]) and "refresh" not in a[1] or a[0] == "POST" and re.fullmatch(r"/api/(cypher|expand|neighbors|nodes|edges-between)", a[1].split("?")[0]))]  # quest.py too looks at the path only
         expect(not far, f"the read-only gate would refuse {far}")
     bad = [e for e in pg.errors if "403 (Forbidden)" not in e]
     expect(not bad and len(pg.errors) - len(bad) <= refused, pg.errors[:3])
@@ -274,7 +274,7 @@ def cypher(b, url, hand=False):
         got = js(pg, "__vr.ui.field('cypher', 'text')")
         expect(re.search(r"\(a:\s*`?AWSS3Bucket", got), got)
         return got
-    check(f"P-95 a name from the data model by {who}", insert, pg)
+    check(f"P-95 a name from the data schema by {who}", insert, pg)
 
     def adds():
         write(pg, "cypher", "text", "MATCH (a:GitHubRepository) RETURN a LIMIT 4")
@@ -330,8 +330,12 @@ def model(b, url, hand=False):
         settle(pg)
         shot(pg, f"model-{who}")
         expect(js(pg, "async () => { const s = await (await fetch('/api/schema')).json(); const all = await (await fetch('/api/schema?known=1')).json(), here = new Set(__vr.S.nodes.map(n => n.category)); return Object.keys(all.categories).length === here.size && Object.keys(s.categories).every(c => here.has(c)); }"), "categories differ from the whole schema")
+        close = js(pg, "Math.min(...__vr.S.nodes.map((_, i) => { const w = __vr.world(i); return Math.hypot(w.x, w.y - 1.6, w.z); }))")
+        expect(2.9 < close < 3.6, f"at first the nearest category is {close:.2f} m away")
+        run(pg, "fit")      # and Fit shows all of it
+        settle(pg)
         whole = js(pg, "__vr.S.nodes.filter((n, i) => { const w = __vr.world(i); return w.z < 0 && Math.abs(w.x / w.z) < 0.9; }).length")
-        expect(whole == nodes(pg), f"at first {whole} of {nodes(pg)} in one view")
+        expect(whole == nodes(pg), f"after Fit {whole} of {nodes(pg)} in one view")
         run(pg, "pref", key="start", value="near")      # and all round the wearer for who wants it so
         settle(pg)
         far = js(pg, "(() => { const out = __vr.S.nodes.map((n, i) => { const w = __vr.world(i); return [Math.abs(Math.hypot(w.x, w.y - 1.6, w.z) - 2), Math.atan2(w.x, -w.z) * 180 / Math.PI]; }); return [Math.max(...out.map(o => o[0])), Math.min(...out.map(o => o[1])), Math.max(...out.map(o => o[1]))]; })()")
@@ -340,7 +344,7 @@ def model(b, url, hand=False):
             readable(pg, p)
         expect(js(pg, "['top', 'toolbar', 'landing', 'status'].every(p => !__vr.ui.panel(p)?.visible)"), "a panel of the graph still shows")
         return f"{nodes(pg)} categories, from {far[1]:.0f} to {far[2]:.0f} degrees"
-    check(f"P-101 the data model by {who}", opens, pg)
+    check(f"P-101 the data schema by {who}", opens, pg)
 
     def card():
         i = cat("n.degree > 3")
@@ -500,13 +504,13 @@ def model(b, url, hand=False):
             settle(pg)
             expect(js(pg, room) == "model" and nodes(pg) > 100, f"{cmd} did something")
         pg.wait_for_timeout(1500)
-        expect("true" not in js(pg, draft), "the data model was saved as the graph")
+        expect("true" not in js(pg, draft), "the data schema was saved as the graph")
         press(pg, "model-top", "back")
         settle(pg)
         expect(js(pg, room) == "graph" and js(pg, "hash()") == before, "the graph on the canvas changed")
         expect(js(pg, "__vr.ui.panel('top').visible && !__vr.ui.panel('model-top').visible"), "the panels did not change back")
         pg.wait_for_timeout(1500)
-        expect("true" not in js(pg, draft), "the data model was saved as the graph")
+        expect("true" not in js(pg, draft), "the data schema was saved as the graph")
         quiet(pg)
         return "same graph as before"
     check(f"P-101 the graph waits unchanged by {who}", safe, pg)
@@ -514,7 +518,7 @@ def model(b, url, hand=False):
 
 
 def model_late(b, url):
-    """What comes late, or from the side: nothing of the graph lands in the data model, and no panel opens out of sight."""
+    """What comes late, or from the side: nothing of the graph lands in the data schema, and no panel opens out of sight."""
     pg = page(b, url)
     slow = {"schema": 0, "cypher": 0}
 
@@ -537,7 +541,7 @@ def model_late(b, url):
         pg.wait_for_function("__vr.S.room === 'model'", timeout=20000)
         slow.update(schema=0, cypher=0)
         settle(pg)
-        expect(js(pg, "__vr.S.nodes.every(n => n.id.startsWith('model:'))"), "nodes of the graph in the data model")
+        expect(js(pg, "__vr.S.nodes.every(n => n.id.startsWith('model:'))"), "nodes of the graph in the data schema")
         run(pg, "model.close")
         settle(pg)
         expect(js(pg, "__vr.S.nodes.length > 5 && __vr.S.nodes.every(n => !n.id.startsWith('model:'))"), "the scene is not on the canvas")
@@ -623,10 +627,10 @@ def model_mode(b, url):
         pg.wait_for_function("__vr.presenting && __vr.S.room === 'model'", timeout=60000)
         T.rest_hands(pg)
         settle(pg)
-        expect(not js(pg, "__vr.coach.active"), "the lesson about the graph runs behind the data model")
+        expect(not js(pg, "__vr.coach.active"), "the lesson about the graph runs behind the data schema")
         expect(js(pg, "__vr.S.doc.layout.name") == "wall" and nodes(pg) > 100, nodes(pg))
         return f"one press, in VR among {nodes(pg)} categories"
-    check("P-101 the data model from the start screen", start, pg)
+    check("P-101 the data schema from the start screen", start, pg)
 
     def key():
         press(pg, "model-top", "back")
@@ -639,7 +643,7 @@ def model_mode(b, url):
         settle(pg)
         quiet(pg)
         return "the key in the bar opens it"
-    check("P-101 the data model from the bar", key, pg)
+    check("P-101 the data schema from the bar", key, pg)
     pg.context.close()
 
 
@@ -666,7 +670,7 @@ def push(pg, how, by, sides=("right",), steps=16):
 
 
 def wall(b, url, hand=False):
-    """The wall of the data model comes closer and goes away: by grabbing it, with both hands, the stick, the keys and the wheel."""
+    """The wall of the data schema comes closer and goes away: by grabbing it, with both hands, the stick, the keys and the wheel."""
     pg = page(b, url, hand=hand)
     who = "hand" if hand else "controller"
     run(pg, "model.open")
@@ -1362,7 +1366,7 @@ def photo(b, url, hand=False):
         pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy")
         settle(pg)
         return takes("model")
-    check(f"VR a screenshot of the data model by {who}", in_model, pg)
+    check(f"VR a screenshot of the data schema by {who}", in_model, pg)
     pg.context.close()
 
 
@@ -1467,7 +1471,7 @@ def desk(b, url, hand=False):
         pg.wait_for_function("!!__vr.ui.panel('landing').visible", timeout=15000)
         shot(pg, f"landing-{who}")
         text = ops(pg, "landing")
-        expect(all(w in text for w in ("Read-only Neo4j", "6,939", "11,054", "Relationships", "Search", "Queries", "Cypher", "Data model", "NEO4J CONNECTION", "ADD WIZ", "DIAGNOSTICS", "HELP")), text)
+        expect(all(w in text for w in ("Read-only Neo4j", "6,939", "11,054", "Relationships", "Search", "Queries", "Cypher", "Data schema", "NEO4J CONNECTION", "ADD WIZ", "DIAGNOSTICS", "HELP")), text)
         press(pg, "landing", "cypher")
         wait_open(pg, "cypher")
         press(pg, "cypher", "close")

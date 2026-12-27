@@ -305,7 +305,7 @@ def design(b, url, hand=False):
         seek(pg, "")
         f = js(pg, """() => { const by = {}, S = __vr.S.schema.categories; for (const n of __vr.S.doc.nodes.values()) (by[n.category] ||= []).push(n);
           for (const [c, ns] of Object.entries(by).sort()) for (const [p, t] of Object.entries(S[c]?.props || {})) if (t === 'int' || t === 'float') { const v = new Set(ns.map(n => n.props[p]).filter(x => typeof x === 'number')); if (v.size > 1) return { c, p }; } return null; }""")
-        expect(f, "no number in the data model")
+        expect(f, "no number in the data schema")
         seek(pg, f["c"])
         press(pg, "design", "size/" + f["c"])
         pick_option(pg, "design", "size/prop", f["p"])

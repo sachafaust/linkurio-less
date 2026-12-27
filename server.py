@@ -36,15 +36,15 @@ Config (environment variables; a gitignored .env fills any of the four that are 
     HUB_SAMPLE      neighbors read per node for summaries / degree ranking (20000)
     EDGE_WALK_MAX   edge fill will not walk a node with more relationships than this (2000)
     SEARCH_SCAN_CAP nodes scanned per search without a full-text index (200000)
-    CACHE_TTL / SCHEMA_TTL  seconds to keep neighbor summaries (60) and a data model that is
+    CACHE_TTL / SCHEMA_TTL  seconds to keep neighbor summaries (60) and a data schema that is
                     also on disk (600) in memory. SCHEMA_TTL never rebuilds a saved data
                     model: it only drops the copy in memory, and the next read takes the file.
     GX_CACHE_DIR    folder for the schema cache (.cache in this folder, ignored by version
-                    control). One JSON file per data model, named by a hash of the
+                    control). One JSON file per data schema, named by a hash of the
                     connection. The key holds the Neo4j URI, database, user, and server
                     version, or the GraphQL endpoint, adapter, project, and a hash of the
                     client id or token. No secret is stored.
-    GX_CACHE_MAX_AGE  seconds before a saved data model is rebuilt (86400). The old copy is
+    GX_CACHE_MAX_AGE  seconds before a saved data schema is rebuilt (86400). The old copy is
                     served at once and a background thread swaps in the new one.
     GX_CACHE_GAP    seconds between two background schema rebuilds on a GraphQL source (20),
                     so a Wiz tenant does not answer HTTP 429.
@@ -65,7 +65,7 @@ GraphQL (optional second source; omit it to use Neo4j only):
     GET /api/schema on a Wiz tenant reads only the graphSearch shape, with a
     few __type queries. GET /api/schema?full=1 reads full introspection for
     the data-model window.
-    GET /api/cache lists the saved data models for the active source: when each was
+    GET /api/cache lists the saved data schemas for the active source: when each was
     built, its age, how long the build took, its size, and whether a rebuild runs.
     POST /api/cache/refresh {"what": "schema" | "model" | "all" | a name} starts a
     background rebuild and returns at once. POST /api/cache/clear drops the files
@@ -204,7 +204,7 @@ def check_read_only(q: str) -> None:
         raise PermissionError(f"Read-only explorer: '{m.group(0).strip()}' is not allowed")
 
 
-SCHEMA_ROWS = 200000     # how many nodes of one label, and relationships of one type, the data model reads to learn which categories there are and which are linked. Most have fewer, so nothing is missed
+SCHEMA_ROWS = 200000     # how many nodes of one label, and relationships of one type, the data schema reads to learn which categories there are and which are linked. Most have fewer, so nothing is missed
 
 
 def category_of(labels) -> str:
@@ -841,7 +841,7 @@ class Graph:
         self.label = (os.environ.get("NEO4J_LABEL") or "").strip()[:40] or "Neo4j"
         self.kind = "neo4j"
         self.driver = GraphDatabase.driver(self.uri, auth=(settings.user, settings.password))
-        # Kept so the schema cache can refuse a data model that holds it. It is never written.
+        # Kept so the schema cache can refuse a data schema that holds it. It is never written.
         self._password = settings.password or ""
         self._fulltext = os.environ.get("SEARCH_FULLTEXT_INDEX") or None
         self._ft_checked = bool(self._fulltext)
@@ -853,7 +853,7 @@ class Graph:
         self.disk_cache = cache if cache is not None else schema_cache.default_cache()
         self.schema_slot = Slot(
             self.disk_cache, "neo4j-schema", self._schema_key, self._compute_schema,
-            secrets=lambda: [*_secret_values(), self._password], label="Neo4j data model",
+            secrets=lambda: [*_secret_values(), self._password], label="Neo4j data schema",
             mem_ttl=float(os.environ.get("SCHEMA_TTL", 600)))
 
     def explain(self, query: str, timeout: float = 10):
@@ -924,7 +924,7 @@ class Graph:
                 "budget": budget_payload(consume_created=consume_config_created)}
 
     def _schema_key(self):
-        """The Neo4j a saved data model belongs to. The password is not part of it."""
+        """The Neo4j a saved data schema belongs to. The password is not part of it."""
         if self._agent is None:
             self._agent = str(self.driver.get_server_info().agent or "")
         return cache_key("neo4j-schema", uri=redact_uri(self.uri), database=self.db,
@@ -947,7 +947,7 @@ class Graph:
         labels = set(counts["labels"])
         types = {name for name, count in counts["types"].items() if count}
         if labels != set(model.get("labels") or {}) or types != set(model.get("types") or {}) or "sampled" not in model:     # a copy from before every relationship was read
-            diagnostics.record("explorer", "Neo4j has new labels or relationship types. Rebuilding the data model.")
+            diagnostics.record("explorer", "Neo4j has new labels or relationship types. Rebuilding the data schema.")
             self.schema_slot.revalidate()
 
     def cache_slots(self):
@@ -979,7 +979,7 @@ class Graph:
         return self.schema_slot.get(refresh=refresh)
 
     def _compute_schema(self):
-        """Read the data model from Neo4j. A large database takes about a minute."""
+        """Read the data schema from Neo4j. A large database takes about a minute."""
         counts = self.store_counts()
         if counts:
             label_counts, type_counts = counts["labels"], counts["types"]
@@ -1453,7 +1453,7 @@ def _cache_items(src):
 
 
 def cache_view(src=None):
-    """The saved data models for the active source. It shows the folder name, never a secret."""
+    """The saved data schemas for the active source. It shows the folder name, never a secret."""
     src = current() if src is None else src
     cache = getattr(src, "disk_cache", None) or schema_cache.default_cache()
     folder = getattr(cache, "folder", None)
@@ -1509,7 +1509,7 @@ def clear_cache(src):
 
 
 def schema_response(src, refresh=False, full=False, known=False):
-    """The data model plus how its saved copy stands. The cached object is not changed.
+    """The data schema plus how its saved copy stands. The cached object is not changed.
 
     known says that data/schemas/ has the whole model of this source. known=True gives that model, with the counts of the
     database on top. A Wiz tenant is not asked for it, and has no counts.
@@ -2249,7 +2249,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/diagnostics":
                 return self._json({"entries": _scrub_public(diagnostics.snapshot(q.get("source")), _secret_values())})
             if u.path == "/api/schema":
-                # full=1 asks a GraphQL source for its whole data model. Neo4j has one model.
+                # full=1 asks a GraphQL source for its whole data schema. Neo4j has one model.
                 return self._json(schema_response(src, refresh=q.get("refresh") == "1", full=q.get("full") == "1", known=q.get("known") == "1"))
             if u.path == "/api/cache":
                 return self._json(cache_view(src))

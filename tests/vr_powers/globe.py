@@ -130,7 +130,7 @@ def check_globe(b, url):
         D.run(pg, "model.open")
         pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy")
         D.settle(pg)
-        expect(D.js(pg, "__vr.app.things.length === 2 && __vr.app.things.every(t => t.group.visible)"), "they are gone in the data model")
+        expect(D.js(pg, "__vr.app.things.length === 2 && __vr.app.things.every(t => t.group.visible)"), "they are gone in the data schema")
         D.shot(pg, "globe-model")
         return D.js(pg, "__vr.app.things.map(t => t.name + ' ' + t.nodes)")
     check("globe: two set down, in both rooms", down, pg)
@@ -147,7 +147,7 @@ def check_globe(b, url):
         D.run(pg, "undo")
         D.settle(pg)
         expect(D.js(pg, "hash()") == st["homer"], "Undo does not bring the other back")
-        return "from the data model back to the graph, and Undo"
+        return "from the data schema back to the graph, and Undo"
     check("globe: the trigger picks one up", takes, pg)
 
     def gone():

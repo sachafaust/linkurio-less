@@ -150,7 +150,7 @@ def use(b, url, hand):
         expect(close(pose, [0, 0], 0.3), pose)
         D.quiet(pg)
         return "the same places, the words of that room, and back"
-    check(f"wheel by {who}: in the data model", model, pg)
+    check(f"wheel by {who}: in the data schema", model, pg)
     pg.context.close()
 
 

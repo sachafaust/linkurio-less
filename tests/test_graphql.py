@@ -2016,7 +2016,7 @@ def _timed_source(tenant, max_inflight=4, delay=0.0, **kwargs):
 
 
 def test_shape_probe():
-    """A Wiz tenant reads its graphSearch shape from __type. Full introspection waits for the data model."""
+    """A Wiz tenant reads its graphSearch shape from __type. Full introspection waits for the data schema."""
     print("shape probe")
     errors = []
 
@@ -2050,7 +2050,7 @@ def test_shape_probe():
     check("the built shape is cached for its payload",
           first_shape is not None and run("shape again", shape_of) is first_shape, safe(errors))
 
-    # 2. The light schema has no categories. full=1 is the whole data model.
+    # 2. The light schema has no categories. full=1 is the whole data schema.
     errors.clear()
     model = run("light schema", src.schema) or {}
     check("the light Wiz schema has no categories and keeps the search fields",
@@ -3452,11 +3452,11 @@ def _drive_tenant_page(base):
                             entities: (S.schema.entities || []).length,
                             mode: S.schema.filter_mode })""")
             schema_calls = [url.split("/api/schema", 1)[1] for url, _status in traffic if "/api/schema" in url]
-            check("the data model opens from the live schema",
+            check("the data schema opens from the live schema",
                   "node categories" in model_text and "relationship totals stay on the source" in model_text
                   and "?full=1" in schema_calls and "" in schema_calls,
                   safe({"text": model_text[:300], "calls": schema_calls}))
-            check("the data model leaves the light schema that Advanced search reads",
+            check("the data schema leaves the light schema that Advanced search reads",
                   light_schema == {"cats": 0, "entities": len(LIVE_ENTITY_TYPES) - 1, "mode": "open"},
                   safe(light_schema))
             page.focus("#search-input")
@@ -4650,7 +4650,7 @@ def test_source_switch():
               and "edges_unknown" not in (placed.get("truncation") or {}).get("reasons", []),
               safe({"ids": placed_ids, "error": placed.get("error"), "truncation": placed.get("truncation")}))
         code, raw, schema = http_json("GET", base + "/api/schema")
-        check("the data model comes from introspection",
+        check("the data schema comes from introspection",
               code == 200 and "Widget" in (schema.get("categories") or {})
               and "__Schema" not in (schema.get("categories") or {})
               and schema["categories"]["Widget"]["props"]["owner"] == "-> Widget"
@@ -5115,7 +5115,7 @@ def test_docker_fixture():
     schema = source.schema()
     categories = schema.get("categories") or {}
     owner = ((categories.get("Widget") or {}).get("props") or {}).get("owner")
-    check("fixture data model comes from introspection",
+    check("fixture data schema comes from introspection",
           "Widget" in categories and owner == "-> Widget",
           _hide_fixture(sorted(categories)))
     found = source.search(q="alpha", limit=5)

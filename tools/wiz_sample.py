@@ -29,7 +29,7 @@ from graphql_source import graph_search_query  # noqa: E402
 PORT = 8792
 PATHS = 2000            # the most result paths one query makes
 
-# ---------- the data model: entity type -> properties, then who links to whom ------------------------------------
+# ---------- the data schema: entity type -> properties, then who links to whom ------------------------------------
 BASE = "cloudPlatform region nativeType status createdAt"
 TYPES = {
     "VIRTUAL_MACHINE": "instanceType operatingSystem accessibleFrom_internet:Boolean memoryGB:Int vCPUs:Int",

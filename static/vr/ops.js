@@ -54,7 +54,7 @@ export function createOps(env) {
   const props = new Map();                       // node id -> { pending } | { error }
   let counted = null, countedSeq = 0;            // the last answer of /api/neighbors
   let previewing = null;
-  const choice = createChoice({ history, sel: () => env.sel(), show: id => env.looking?.(id) }); // the layout that was chosen last. The data model uses it too
+  const choice = createChoice({ history, sel: () => env.sel(), show: id => env.looking?.(id) }); // the layout that was chosen last. The data schema uses it too
 
   // ---------- small helpers ----------
   const graphql = () => env.source()?.kind === 'graphql', kind = () => (graphql() ? 'graphql' : 'neo4j');
@@ -498,7 +498,7 @@ export function createOps(env) {
       });
       return ok ? { ...yes(), changed: true } : no('cancelled');
     },
-    /** For the data model, whose layouts follow the same rules. */
+    /** For the data schema, whose layouts follow the same rules. */
     choice,
     async runLayout() { return relayout('running the layout'); },
     async refreshLayout() { return relayout('refreshing the layout'); },
