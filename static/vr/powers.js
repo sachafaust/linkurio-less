@@ -43,6 +43,7 @@ export function hops(near, from, cut = null) { const d = new Int32Array(near.len
 /** The shortest way over the drawn links as indexes of nodes, or null. */
 export function route(near, a, b) { const from = new Int32Array(near.length).fill(-1), q = [a]; from[a] = a; for (let h = 0; h < q.length && from[b] < 0; h++) for (const { to } of near[q[h]]) if (from[to] < 0) { from[to] = q[h]; q.push(to); } if (from[b] < 0) return null; const out = [b]; while (out[0] !== a) out.unshift(from[out[0]]); return out; }
 
+const JUMP = 10; // metres per second: no hand is that fast. The headset lost it and found it elsewhere, and that is no throw and no punch
 /** The last words of what a power says when it starts. */
 export const wayOut = kind => ({ hand: 'Pinch or touch Exit to end it.', mouse: 'Esc ends it.' }[kind] || 'B, Y or Exit ends it.');
 
@@ -62,7 +63,7 @@ export function createPowers(kit) {
       if (!on || ending) return false; ending = true; try { kit.letGo(); } finally { ending = false; } /* what the hands still hold is not for the graph */ const was = on, d = def; on = def = null; kit.S.power = null; try { was.stop?.(why); } finally { if (d.loose) { kit.space.loose = false; if (why === 'close' || why === 'other') kit.space.restore(stood); else if (why !== 'exit') kit.space.fit(why !== 'room'); } kit.repaint(); kit.touch(); kit.after(); } return true;
     },
     frame(dt, now) {
-      for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const m = speeds.get(s.id) || { at: null, v: new THREE.Vector3() }; speeds.set(s.id, m); if (!s.tracked || !kit.palm(s, v)) { m.at = null; m.v.set(0, 0, 0); continue; } if (m.at) m.v.lerp(v.clone().sub(m.at).divideScalar(Math.max(dt, 0.004)), 0.5); (m.at ||= new THREE.Vector3()).copy(v); }
+      for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const m = speeds.get(s.id) || { at: null, v: new THREE.Vector3() }; speeds.set(s.id, m); if (!s.tracked || !kit.palm(s, v)) { m.at = null; m.v.set(0, 0, 0); continue; } if (m.at) { const way = v.clone().sub(m.at).divideScalar(Math.max(dt, 0.004)); if (way.length() < JUMP) m.v.lerp(way, 0.5); else m.v.set(0, 0, 0); } (m.at ||= new THREE.Vector3()).copy(v); }
       on?.frame?.(dt, now);
     },
     /** How fast a hand moves, in metres per second. */

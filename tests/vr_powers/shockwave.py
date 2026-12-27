@@ -37,8 +37,10 @@ def punch(pg, i, side="right", far=False):
         b = [a[k] + e[k] / m * 0.45 for k in range(3)]
     D.js(pg, "([s, p, w]) => { input(s).position.set(...p); aim(s, ...w); }", [side, a, w])
     pg.wait_for_timeout(350)
+    expect(not D.js(pg, WAVE), "a hand that is only found elsewhere hit something")
     D.js(pg, MOVE, {"side": side, "from": a, "to": b, "speed": 2.6})
     pg.wait_for_timeout(120)
+    return a, b
 
 
 def wave(b, url, hand):
@@ -104,11 +106,12 @@ def wave(b, url, hand):
             D.js(pg, "() => { dev.hands.right.poseId = 'fist'; }")
             pg.wait_for_timeout(200)
         i = D.js(pg, FAR)
-        punch(pg, i)
+        way = punch(pg, i)
         pg.wait_for_function(WAVE, timeout=8000)
         hit = D.js(pg, f"{WAVE}.start")
-        d = D.js(pg, "([a, b]) => gap(nodeWorld(a), nodeWorld(b))", [i, hit])
-        expect(d < 0.2, f"it hit a node {d:.2f} m away")
+        # The first node that the fist meets, which may stand before the one that it goes at.
+        d = D.js(pg, "([a, b, i]) => { const p = nodeWorld(i), d = b.map((v, k) => v - a[k]), t = Math.max(0, Math.min(1, d.reduce((s, v, k) => s + v * (p[k] - a[k]), 0) / d.reduce((s, v) => s + v * v, 0))); return gap(p, a.map((v, k) => v + d[k] * t)); }", [*way, hit])
+        expect(d < 0.2, f"it hit a node {d:.2f} m beside its way")
         pg.wait_for_timeout(500)
         D.shot(pg, f"wave-punch-{who}")
         over(pg)

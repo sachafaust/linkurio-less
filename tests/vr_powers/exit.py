@@ -124,7 +124,8 @@ STATES = [("globe held", globe_held), ("globe from inside, turned round", globe_
 def by_exit(pg, hand):
     """Point at Exit and press, with what is held still held by the other hand. A bare hand has to open first, that is part of pressing."""
     if hand:
-        D.js(pg, "() => { trigger('right', 0); dev.hands.right.poseId = 'default'; dev.hands.right.position.set(0.22, 1.3, -0.3); }")
+        D.js(pg, """async () => { const o = dev.hands.right.position, a = [o.x, o.y, o.z], b = [0.22, 1.3, -0.3]; trigger('right', 0); dev.hands.right.poseId = 'default';
+          for (const t0 = performance.now();;) { const k = Math.min(1, (performance.now() - t0) / 400); o.set(...a.map((v, i) => v + (b[i] - v) * k)); if (k === 1) break; await new Promise(r => setTimeout(r, 8)); } }""")  # as a hand moves: a jump down would be a throw for the black hole
         pg.wait_for_timeout(120)
     D.js(pg, "() => { const w = __vr.buttonAt('exit', 'exit'); aim('right', w.x, w.y, w.z); }")
     pg.wait_for_timeout(200)
