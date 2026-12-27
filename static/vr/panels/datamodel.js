@@ -256,7 +256,7 @@ export function leftOut(d, doc) {
 /** The line about the saved model, for the menu of the room. */
 export const aboutModel = m => { const item = cacheItem(m.data.cache, 'model'); return `Whole graph: ${wholeGraph(m.S.status)}. ${item ? cacheText(m.data.cache, item) : ''}`.trim(); };
 const about = {
-  name: 'model-about', slot: 'dialog', title: 'About this data model', icon: 'DatabaseOutline', size: [38, 'auto'],
+  name: 'model-about', slot: 'dialog', beside: true, title: 'About this data model', icon: 'DatabaseOutline', size: [38, 'auto'],
   layout(l, m) { const d = m.data.datamodel || {}, item = cacheItem(m.data.cache, 'model'); l.text(`${num(d.model?.total || 0)} node categories and ${num(d.model?.types || 0)} relationship types.`); l.gap(0.4); l.hint(aboutModel(m), { lines: 6 }); l.gap(0.4); l.hint('Counts are of your data. Nothing of it is on the canvas here, and your graph is as you left it.', { lines: 3 }); l.buttons([{ id: 'refresh', label: 'Refresh', icon: 'Refresh', off: gate(m, 'cacheRefresh') || (item?.rebuilding ? 'Refreshing' : null), do: cmd('cache.refresh', { what: 'model' }) }]); },
 };
 

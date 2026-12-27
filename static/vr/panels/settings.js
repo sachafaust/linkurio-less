@@ -59,7 +59,7 @@ function chooser(l, m) {
 }
 
 export default {
-  name: 'settings', slot: 'dialog', title: 'Settings', icon: 'Cog', size: [W, H], pad: 0.6, steady: true,
+  name: 'settings', slot: 'dialog', beside: true, title: 'Settings', icon: 'Cog', size: [W, H], pad: 0.6, steady: true,
   state: ({ page = null } = {}) => ({ page: LISTS[page] ? page : null, slot: 0 }),
   layout(l, m) { if (l.state?.page) chooser(l, m); else board(l, m); },
 };

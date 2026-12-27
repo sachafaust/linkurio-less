@@ -1,7 +1,7 @@
 // Help: shortcuts, what each control does, the connection, the switches, and the way back into the eight steps.
 // The words and the picture come from ../help.js through main, as m.data.help: that file needs three.js, a panel may not.
 export default {
-  name: 'help', slot: 'dialog', title: 'Help', icon: 'KeyboardOutline', size: [46, 38], state: a => ({ tab: a?.tab || null }),
+  name: 'help', slot: 'dialog', beside: true, title: 'Help', icon: 'KeyboardOutline', size: [46, 38], state: a => ({ tab: a?.tab || null }),
   layout(l, m) {
     const H = m.data.help; if (!H) { l.empty('Loading…', { busy: true }); return; } const c = H.helpContent({ kind: m.data.kind, prefs: m.S.prefs, status: m.S.status, wall: m.S.room === 'model' }), s = l.state; s.tab ||= c.open; l.tabs('tab', c.tabs, s.tab, id => { s.tab = id; });
     if (s.tab === 'controller' || s.tab === 'hand') {

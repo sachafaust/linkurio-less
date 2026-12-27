@@ -6,7 +6,7 @@ import { BAR, T, measure } from './_kit.js';
 const cmd = (name, args) => ({ cmd: name, args }), DOCK = 5.2, keyW = label => narrow(label) + 0.7; // these labels are longer than those of the dock, and would touch
 let app = null;
 export const picker = {
-  name: 'powers', slot: 'dialog', title: 'Powers', icon: 'AutoFix', size: [58, 37], start(a) { app = a; },
+  name: 'powers', slot: 'dialog', beside: true, title: 'Powers', icon: 'AutoFix', size: [58, 37], start(a) { app = a; },
   layout(l, m) {
     const w = (l.w - 1) / 2, h = 7.1, room = m.S.room || 'graph'; l.hint(room === 'model' ? 'Special ways to look at the schema with your hands. They change only the picture. Exit, in front of you, puts the wall back.' : 'Special ways to handle the graph with your hands. They change only the picture. Exit, in front of you, ends them.');
     POWERS.map(p => inRoom(p, room)).forEach((p, i) => {
