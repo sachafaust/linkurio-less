@@ -7,6 +7,7 @@ run_vr2_tests.py. Each power has its own file in tests/vr_powers/, with a functi
 Captures go to tests/screenshots/power-*.png (gitignored).
 """
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -28,6 +29,12 @@ def groups():
 
 
 if __name__ == "__main__":
-    D.GROUPS = list(groups())
+    every, codes = list(groups()), []
     sys.argv = sys.argv[:1]
-    sys.exit(D.main())
+    schema = [g for g in every if g.__name__.startswith("check_schema")]
+    # The schema has two sources, and Wiz is a made-up sample: no tenant is asked. The others see one source, as before.
+    for D.GROUPS, more in (([g for g in every if g not in schema], {}), (schema, {"NEO4J_LABEL": "Cartography"})):
+        if D.GROUPS:
+            os.environ.update({**more, **T.quest.serve_wiz_sample()} if more else {})
+            codes.append(D.main())
+    sys.exit(max(codes, default=1))

@@ -4,6 +4,8 @@
 import { nearOf, route as shortest } from '../powers.js';
 import { apart, findRoutes, links } from '../path.js';
 import { short } from './_fx.js';
+import { bend } from '../schema.js';
+import { inSchema, terms } from './_schema.js';
 
 export const FLY = 0.2, JOIN = 0.32, LINK = 0.17; // seconds: a thread in the air, two threads becoming one, the line onto one link
 const NEAR = 0.5, FAR = 0.9, STEP = 0.17, WIDE = 1.35, SAG = 0.055, KNOTS = 28, CURVE = 8, MOST = 1400, OWNS = 'RESOURCE'; // metres to the rope; what two of its nodes keep between them, unless that makes it wider than WIDE; how deep it hangs
@@ -56,24 +58,27 @@ function createLine(kit, order) {
 export default {
   name: 'web', label: 'Web shooter', icon: 'GraphOutline', line: 'Shoot a thread at two nodes and pull their route to you.',
   how: { controller: 'Point at a node and pull the trigger, then at a second one. Both grips reel the route in.', hand: 'Point at a node and pinch, then at a second one. Pinch with both hands and pull to reel the route in.', mouse: 'Click a node, then a second one.' },
+  schema: { line: 'Shoot a thread at two types and see the route between them.', needs: kit => (kit.S.G.curves.some(c => c.a !== c.b) ? null : 'There are no links here yet'),
+    how: { controller: 'Point at a type and pull the trigger, then at a second one. Both grips reel the route in.', hand: 'Point at a type and pinch, then at a second one. Pinch with both hands and pull to reel the route in.', mouse: 'Click a type, then a second one.' } },
   needs: kit => (kit.S.G.curves.some((c, k) => c.a !== c.b && !kit.S.G.curveHidden[k]) ? null : 'There are no links on your canvas yet'),
   start(kit) {
     const { THREE, S, pose } = kit, threads = createLine(kit, 6), line = createLine(kit, 2.5), vec = () => new THREE.Vector3(), v = vec(), a = vec(), b = vec(), m = vec(), e = new THREE.Euler(), q = new THREE.Quaternion(), buf = new Float32Array(MOST * 3), still = () => kit.prefs.reduceMotion;
+    const wall = inSchema(kit), W = terms(kit), trace = new Float32Array(39); // wall: the wearer stands inside it, so a line between two types goes round them
     let phase = 'aim', shots = [], t = 0, way = null, at = 0, out = null, spread = null, rope = null, reel = null, masks = null, quiet = -1e9, clock = 0; // phase: aim, join, snap, route, none. at: links the line lies on
-    const used = new Set(), mine = new Set(), name = i => kit.nameOf(S.G.nodes[i]?.id) || 'this node', single = i => S.G.nodes[i]?.kind === 'node';
+    const used = new Set(), mine = new Set(), name = i => kit.nameOf(S.G.nodes[i]?.id) || `this ${W.one}`, single = i => S.G.nodes[i]?.kind === 'node';
 
     function reset() { phase = 'aim'; shots = []; way = null; out = spread = rope = reel = null; masks = null; kit.repaint(); kit.touch(); }
     /** Where a thread leaves the hand. The mouse has none, so it comes from below the view. */
     function wrist(src, to) { const s = kit.source(src); if (s && s.kind !== 'mouse') { if (s.tracked && (s.kind === 'hand' && kit.hands.joint(src, 'wrist', to) || kit.palm(s, to))) return true; return false; } to.set(0.16, -0.34, -0.6).applyQuaternion(kit.head.q).add(kit.head.pos); return true; }
     function shoot(i, src) {
-      if (S.G.hidden[i] || S.G.grey?.[i]) return kit.refuse('This node is filtered out', { src }); if (phase !== 'aim') reset(); if (shots[0]?.i === i) return kit.refuse('Now a second node', { src });
+      if (S.G.hidden[i] || S.G.grey?.[i]) return kit.refuse('This node is filtered out', { src }); if (phase !== 'aim') reset(); if (shots[0]?.i === i) return kit.refuse(`Now a second ${W.one}`, { src });
       const s = { i, src, t: 0, stuck: false, hand: vec() }; wrist(src, s.hand); shots.push(s); kit.cue('whoosh', { src }, { at: s.hand.toArray() }); paintMasks(); kit.say(''); kit.touch();
     }
     function stuck(s) { s.stuck = true; kit.cue('notch', { src: s.src }, { at: kit.worldOf(s.i, v).toArray(), power: 1.6 }); if (shots.length === 2 && shots.every(x => x.stuck)) { phase = 'join'; t = 0; kit.touch(); } }
     function find() {
       way = wayOf(S.G, shots[0].i, shots[1].i); at = 0; t = 0;
       if (!way) { phase = 'none'; masks = null; kit.repaint(); kit.cue('refused', { src: shots[1].src }); kit.touch(); return; }
-      phase = 'snap'; const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); spread = apart(from, { yaw: kit.space.goal().yaw }); out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); paintMasks(); kit.touch();
+      phase = 'snap'; const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); spread = wall ? from : apart(from, { yaw: kit.space.goal().yaw }); out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); paintMasks(); kit.touch();
     }
     /** The part of the route that the line lies on is lit, with its names. */
     function paintMasks() {
@@ -92,7 +97,7 @@ export default {
     function letGo() { rope = null; reel = null; way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); kit.cue('drop'); paintMasks(); kit.touch(); }
     function handOver() { const [from, to] = shots.map(s => S.G.nodes[s.i].id); kit.stop('close'); void kit.run({ cmd: 'path.find', args: { from, to } }); }
     /** From the world to where the graph will stand in this frame. kit.local() knows the last one. */
-    function local(p) { v.fromArray(p); kit.rig.worldToLocal(v).sub(pose.pos).applyQuaternion(q.setFromEuler(e.set(pose.pitch, pose.yaw, 0, 'XYZ')).invert()).divideScalar(pose.scale); return v; }
+    function local(p) { v.fromArray(p); kit.rig.worldToLocal(v).sub(pose.pos).applyQuaternion(q.setFromEuler(e.set(pose.pitch, pose.yaw, 0, 'XYZ')).invert()).divideScalar(pose.scale); if (wall && pose.out !== 1) v.fromArray(bend(v.toArray(), 0, pose.out, true)); return v; }
 
     // ---------- both hands reel
     const closed = s => s.tracked && (s.kind === 'controller' ? (s.buttons[1]?.value || 0) > 0.6 : !!s.buttons[0]?.pressed), hands = [];
@@ -106,7 +111,9 @@ export default {
     }
 
     // ---------- what is drawn
-    const put = (n, p) => { buf[n * 3] = p.x; buf[n * 3 + 1] = p.y; buf[n * 3 + 2] = p.z; }, bow = (p, c, r, u, to) => to.set(0, 0, 0).addScaledVector(p, (1 - u) * (1 - u)).addScaledVector(c, 2 * u * (1 - u)).addScaledVector(r, u * u), A = vec(), B = vec(), C = vec(), D = vec(), up = new THREE.Vector3(0, 1, 0);
+    /** No line comes near the face on its way from one side of the wall to the other. */
+    const clear = p => { const d = p.distanceTo(kit.head.pos); if (d < 1.1) { if (d < 0.05) p.y += 0.3; p.sub(kit.head.pos).setLength(1.1).add(kit.head.pos); } };
+    let far_ = false; const put = (n, p) => { if (far_) clear(p); buf[n * 3] = p.x; buf[n * 3 + 1] = p.y; buf[n * 3 + 2] = p.z; }, bow = (p, c, r, u, to) => to.set(0, 0, 0).addScaledVector(p, (1 - u) * (1 - u)).addScaledVector(c, 2 * u * (1 - u)).addScaledVector(r, u * u), A = vec(), B = vec(), C = vec(), D = vec(), up = new THREE.Vector3(0, 1, 0);
     function slack(L, from, to, drop, look, wave = 0) { // hangs between two places; wave: how much it still swings to the side
       C.addVectors(from, to).multiplyScalar(0.5).y -= drop * 2; D.subVectors(to, from).cross(up).normalize(); for (let i = 0; i <= KNOTS; i++) { const u = i / KNOTS; bow(from, C, to, u, v); if (wave) v.addScaledVector(D, Math.sin(u * 15 - clock * 34) * wave * Math.sin(u * Math.PI)); put(i, v); } L.strip(buf, KNOTS + 1, look);
     }
@@ -115,11 +122,12 @@ export default {
       slack(threads, A, B, far * 0.1 * (1 - swing), { a: k }, 0.012 * Math.exp(-since * 6));
     }
     function lay(k, part, look) { // the line on one link, along the way, up to `part` of it
+      if (wall) { const x = way.nodes[k], c = S.G.curves[way.curves[k]], back = c.a !== x, r = kit.view.radius(x); kit.view.linkPaths([way.curves[k]], 12, trace); let long = 1e-6; for (let i = 3; i < 39; i++) if (i % 3 === 0) long += Math.hypot(trace[i] - trace[i - 3], trace[i + 1] - trace[i - 2], trace[i + 2] - trace[i - 1]); const r0 = Math.min(0.45, r * 1.05 / long), end = Math.min(part, 1 - Math.min(0.45, kit.view.radius(way.nodes[k + 1]) * 1.05 / long)); if (end <= r0) return; for (let i = 0; i <= 12; i++) { const u = (r0 + (end - r0) * i / 12), q = (back ? 1 - u : u) * 12, j = Math.min(11, Math.floor(q)) * 3, f = q - j / 3; v.set(trace[j] + (trace[j + 3] - trace[j]) * f, trace[j + 1] + (trace[j + 4] - trace[j + 1]) * f, trace[j + 2] + (trace[j + 5] - trace[j + 2]) * f); kit.graph.localToWorld(v); put(i, v); } line.strip(buf, 13, look); return; }
       const x = way.nodes[k], c = S.G.curves[way.curves[k]], back = c.a !== x, many = c.slots > 1 ? CURVE : 1; kit.worldOf(x, A); kit.worldOf(way.nodes[k + 1], B); const len = A.distanceTo(B) || 1e-6, r0 = kit.view.radius(x) * pose.scale * 1.05 / len, r1 = 1 - kit.view.radius(way.nodes[k + 1]) * pose.scale * 1.05 / len, end = Math.min(r1, part); if (end <= r0) return;
       for (let i = 0; i <= many; i++) { const u = r0 + (end - r0) * i / many; if (many === 1) v.lerpVectors(A, B, u); else kit.view.linkPoint(way.curves[k], back ? 1 - u : u, v); put(i, v); } line.strip(buf, many + 1, look);
     }
     function draw() {
-      threads.begin(); line.begin(); const first = shots[0], last = shots[1];
+      far_ = wall && (phase === 'join' || phase === 'none' || phase === 'snap'); threads.begin(); line.begin(); const first = shots[0], last = shots[1];
       if (phase === 'aim' || phase === 'join') { const k = phase === 'join' ? 1 - t / JOIN : 1; if (phase === 'aim') shots.forEach(s => thread(s)); else { // the two leave the hands and are one that hangs between the nodes
         kit.worldOf(first.i, A); kit.worldOf(last.i, B); m.addVectors(first.hand, last.hand).multiplyScalar(0.5); C.addVectors(A, B).multiplyScalar(0.5); C.y -= A.distanceTo(B) * 0.35; C.lerp(m, k * k); for (let i = 0; i <= KNOTS; i++) put(i, bow(A, C, B, i / KNOTS, v)); threads.strip(buf, KNOTS + 1); } }
       else if (phase === 'none') { const k = t / 0.9; if (k < 1) { kit.worldOf(first.i, A).y -= k * k * 1.1; kit.worldOf(last.i, B).y -= k * k * 1.1; slack(threads, A, B, A.distanceTo(B) * 0.17, { a: 1 - k }); } }
@@ -156,11 +164,12 @@ export default {
       undo() { if (rope) letGo(); else if (shots.length) { reset(); kit.cue('undo'); } else return false; return true; },
       bar() {
         const fresh = { id: 'new', label: 'New threads', icon: 'Refresh', tip: 'Let go of these two nodes', do: () => { reset(); kit.cue('clear'); } }, far = shots.length === 2 && shots.every(s => single(s.i)) ? null : 'The ends must be single nodes';
-        if (phase === 'aim') return shots.length ? { text: 'Now the second node', sub: `From ${name(shots[0].i)}`, keys: [fresh] } : { text: 'Shoot at two nodes', sub: kit.kind() === 'hand' ? 'Point at one and pinch' : 'Point at one and press' };
+        if (phase === 'aim') return shots.length ? { text: `Now the second ${W.one}`, sub: `From ${name(shots[0].i)}`, keys: [fresh] } : { text: `Shoot at two ${W.many}`, sub: kit.kind() === 'hand' ? 'Point at one and pinch' : 'Point at one and press' };
+        const ends = wall && way && `${short(name(way.nodes[0]))} to ${short(name(way.nodes.at(-1)))}`; if (wall && phase === 'none') return { text: 'No route between them', sub: `Nothing links these two ${W.at}`, keys: [fresh] };
         if (phase === 'none') return { text: 'No way on your canvas', sub: 'Your data may have one', keys: [{ id: 'ask', label: 'Ask your data', icon: 'DatabaseOutline', tip: 'Search the database for a path between the two', off: far || (S.source?.kind === 'neo4j' ? null : 'That needs a Neo4j source'), do: () => handOver() }, fresh] };
         if (phase !== 'route') return { text: 'Finding the way', sub: `To ${name(shots[1].i)}` };
-        const how = { controller: 'Hold both grips and pull', hand: 'Pinch with both hands and pull', mouse: 'Every link is on your canvas' }[kit.kind()];
-        return { text: `Route: ${plural(way.curves.length, 'link')}`, sub: way.only.length ? `Only through ${kit.nameOf(way.only[0])}` : rope ? `${short(name(way.nodes[0]))} to ${short(name(way.nodes.at(-1)))}` : how, keys: [rope ? { id: 'here', label: 'Let it go', icon: 'ArrowExpandAll', on: true, tip: 'The route goes back to its place in the graph', do: letGo } : { id: 'here', label: 'Pull it here', icon: 'ArrowCollapseAll', tip: 'Hang the route in front of you', do: here }, { id: 'keep', label: 'Keep as path', icon: 'VectorPolyline', off: far, tip: 'Open it in the Path panel', do: () => handOver() }, fresh] };
+        const how = { controller: 'Hold both grips and pull', hand: 'Pinch with both hands and pull', mouse: wall ? ends : 'Every link is on your canvas' }[kit.kind()];
+        return { text: `Route: ${plural(way.curves.length, 'link')}`, sub: wall && rope ? 'Their other links are not drawn while they hang here' : way.only.length ? `Only through ${kit.nameOf(way.only[0])}` : rope ? `${short(name(way.nodes[0]))} to ${short(name(way.nodes.at(-1)))}` : how, keys: [rope ? { id: 'here', label: 'Let it go', icon: 'ArrowExpandAll', on: true, tip: wall ? 'The route goes back to its place on the wall' : 'The route goes back to its place in the graph', do: letGo } : { id: 'here', label: 'Pull it here', icon: 'ArrowCollapseAll', tip: 'Hang the route in front of you', do: here }, wall ? { id: 'keep', label: '\u00a0Select them\u00a0', icon: 'Check', tip: 'Keep the types of the route as the selection', do: () => { const ids = way.nodes.map(i => S.G.nodes[i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected the ${plural(ids.length, 'type')} of the route`, ms: 5000 }); } } : { id: 'keep', label: 'Keep as path', icon: 'VectorPolyline', off: far, tip: 'Open it in the Path panel', do: () => handOver() }, fresh] };
       },
       get web() { return { phase, shots: shots.map(s => s.i), way, rope: rope && { k: rope.k, at: rope.at }, reel: !!reel }; }, // for the tests
       stop() { threads.dispose(); line.dispose(); masks = null; },

@@ -345,6 +345,7 @@ export const HAND_MOVES = main => [
   ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
   ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand slowly toward you. It stays where you let go.'],
   ['Fetch', 'Pinch a node that is far away and pull it a little toward you, quickly. It comes to your hand. Let go: it flies home. Let go at your other wrist: it stays in a pocket.'],
+  ['Powers', `Press Powers in the bar or on your ${other(main)} wrist, on your graph or in the data schema. Seven special ways to look at it. They change only the picture. Exit puts everything back.`],
   [`Your ${other(main)} wrist`, `Turn it to you, as to read a watch: six layouts, seven powers and Undo. During a power it shows a large Exit. Press with the ${main} hand.`],
   [`Your ${main} wrist`, `Hold it across your body and look at its back for a moment: what is selected, your pockets and four keys. Press with the ${other(main)} hand.`],
   ['Move a panel', 'Pinch the bar at its upper edge, or any part of the card of a category that is no button, and move it.'],

@@ -2,6 +2,7 @@
 // set it down beside the dock (_parked.js). The power holds the pose itself: `to` is where the globe should be, `now` where it is.
 import { lookOf, rgb, ribbons } from './_draw.js';
 import { setDown } from './_parked.js';
+import { globeOf, inSchema, plural } from './_schema.js';
 
 export const SIZE = { start: 0.12, least: 0.05, most: 0.33, wide: 0.75, close: 0.5, inside: 1.6 }; // radii in metres; hands further apart than wide: inside, nearer than close: a globe again; scale of the graph around the wearer
 const REST = 0.5, FACE = 0.35, NEAR = 1.45, FAR = 3; // metres: nothing of the globe comes nearer to the face; how far away the nodes stand inside
@@ -46,17 +47,21 @@ const SHELL_F = `uniform vec3 tint, deep; uniform float power; varying vec2 q; v
 export default {
   name: 'globe', label: 'Snow globe', icon: 'Earth', line: 'Hold the whole graph in your hands, or step inside it.', loose: true,
   how: { controller: 'Squeeze both grips to hold the globe between your hands. Open your arms to stand inside it.', hand: 'Hold your hands still, palms facing each other, to take it. Turn them away to let go. Open your arms to step inside.', mouse: 'Drag to turn it, scroll to change its size. Inside is in the bar.' },
+  schema: { line: 'Hold the whole schema in your hands, or let it stand round you again.', needs: kit => (kit.S.G.nodes.length ? null : 'There is no schema to hold yet'),
+    how: { controller: 'Squeeze both grips to hold the schema between your hands. Open your arms, and it stands round you again.', hand: 'Hold your hands still, palms facing each other, to take it. Open your arms, and it stands round you again.', mouse: 'Drag to turn it, scroll to change its size. Round you is in the bar.' } },
   needs: kit => (kit.S.G.nodes.some((_, i) => !kit.S.G.hidden?.[i]) ? null : 'There is no graph to hold yet'),
-  start(kit, { from = null } = {}) {
+  start(kit, { from = null, stood = null } = {}) {
+    const wall = inSchema(kit); // the data schema: the wall becomes a ball, and inside is the wall itself, where it stood
     const { THREE, S, rig, pose, head, view } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), back = new THREE.Quaternion();
     let ball = ballOf(S.rest, S.G.hidden), inside = false, places = null, loose = 0, arcs = null, arcOf = null, lit = -1, hold = null, turn = null, near = '', nearMask = null, noLinks = null, since = 0, shell = 1, clock = 0, wideAt = null, glow = 0, step = 0.014;
     const now = { at: V(), r: 1, q: new THREE.Quaternion(), mid: V() }, to = { at: V(), r: SIZE.start, q: new THREE.Quaternion(), mid: V() }; // at: in the rig. mid: the point of the graph that is there
+    const areas = wall ? kit.graph.getObjectByName('districts') : null, signed = !!areas?.visible, signs = on => { if (areas) areas.visible = on && signed; }; // the fields behind the wall have no place on a ball
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ vertexShader: SHELL_V, fragmentShader: SHELL_F, transparent: true, depthWrite: false, toneMapped: false, uniforms: { tint: { value: V() }, deep: { value: V() }, power: { value: 1 } } })); glass.renderOrder = 2; glass.frustumCulled = false; glass.raycast = () => {}; kit.scene.add(glass);
     const eyes = () => rig.worldToLocal(u.copy(head.pos)), ahead = (out, d, up) => { v.set(0, 0, -1).applyQuaternion(head.q); const a = Math.atan2(v.x, -v.z) + rig.rotation.y; return out.copy(eyes()).add(v.set(Math.sin(a) * d, up, -Math.cos(a) * d)); };
     const toChest = () => ahead(to.at, 0.56, 0.03), level = o => o.setFromEuler(e.set(0, e.setFromQuaternion(o, 'YXZ').y, 0, 'YXZ'));
     const palm = (s, out) => kit.palm(s, out) && rig.worldToLocal(out), wrist = (s, out) => { const j = s.kind === 'hand' && kit.hands.slots[s.id]?.hand.joints?.wrist; if (j?.visible) j.getWorldQuaternion(out); else if (s.grip) out.fromArray(s.grip.q); else return false; out.premultiply(back.copy(rig.quaternion).invert()); return true; };
 
-    function measure() { ball = ballOf(S.rest, S.G.hidden); places = around(S.rest, S.G.hidden, ball); for (let i = 0; i < places.length; i++) places[i] /= SIZE.inside; loose = 26; noLinks = Uint8Array.from(S.G.curves, () => 1); arcs?.dispose(); arcs = null; if (!inside) to.mid.fromArray(ball.c); }
+    function measure() { if (wall) { ball = { c: [0, 0, 0], r: 2.16, span: [4, 4, 4] }; places = globeOf(S.rest, 2); to.mid.set(0, 0, 0); return; } ball = ballOf(S.rest, S.G.hidden); places = around(S.rest, S.G.hidden, ball); for (let i = 0; i < places.length; i++) places[i] /= SIZE.inside; loose = 26; noLinks = Uint8Array.from(S.G.curves, () => 1); arcs?.dispose(); arcs = null; if (!inside) to.mid.fromArray(ball.c); }
     /** Inside, a straight link would run through the head. There they are arcs from node to node, as far away as the nodes. */
     function draw() {
       const G = S.G, C = rgb(lookOf(kit).link), many = G.curves.length > 700 ? 6 : 10, dir = (i, out) => out.fromArray(places, i * 3); arcs?.dispose(); arcs = ribbons(kit, Math.max(1, G.curves.length * many), { order: 1, least: 0.0011 }); arcs.power = 0; kit.graph.add(arcs.mesh); arcOf = []; lit = -1;
@@ -69,8 +74,8 @@ export default {
       if (i === lit) return; lit = i; const C = lookOf(kit), dull = rgb(C.link), on = rgb(C.accent); for (const x of arcOf) { const mine = i >= 0 && (x.a === i || x.b === i); for (let k = 0; k < x.n; k++) arcs.paint(x.first + k, mine ? on : dull, i < 0 ? REST : mine ? 1 : 0.12); } arcs.painted();
     }
     function goInside(on) {
-      if (on === inside) return; inside = on; since = 0; hold &&= { ...hold, inside: on, least: hold.d, most: hold.d }; if (on) { to.at.copy(eyes()); to.r = SIZE.inside * ball.r; to.mid.set(0, 0, 0); level(to.q); } else { to.r = SIZE.start; to.mid.fromArray(ball.c); toChest(); }
-      view.labelBudget(on ? kit.captions() : 5); kit.repaint(); kit.cue('whoosh'); kit.touch();
+      if (on === inside) return; inside = on; since = 0; hold &&= { ...hold, inside: on, least: hold.d, most: hold.d }; if (on && wall) { to.at.copy(stood.pos); to.r = stood.scale * ball.r; to.mid.set(0, 0, 0); to.q.setFromEuler(e.set(stood.pitch, stood.yaw, 0, 'ZXY')); } else if (on) { to.at.copy(eyes()); to.r = SIZE.inside * ball.r; to.mid.set(0, 0, 0); level(to.q); } else { to.r = SIZE.start; to.mid.fromArray(ball.c); toChest(); }
+      signs(on); view.labelBudget(on ? kit.captions() : 5); kit.repaint(); kit.cue('whoosh'); kit.touch();
     }
     const keepOff = () => { const h = eyes(), d = v.subVectors(to.at, h).length(), least = to.r + FACE; if (d < least) to.at.copy(h).addScaledVector(d > 0.05 ? v.divideScalar(d) : v.set(0, 0, -1), least); };
 
@@ -111,17 +116,17 @@ export default {
 
     now.mid.fromArray(ball.c); measure(); if (from) { now.at.copy(from.at); now.r = from.r; now.q.copy(from.q); } else { now.q.setFromEuler(e.set(pose.pitch, pose.yaw, 0, 'ZXY')); now.r = pose.scale * ball.r; now.at.copy(now.mid).multiplyScalar(pose.scale).applyQuaternion(now.q).add(pose.pos); }
     to.q.copy(now.q); toChest(); { const two = kit.sources().filter(s => s.kind !== 'mouse' && s.tracked), [a, b] = two.map(s => palm(s, V())); if (a && b && a.distanceTo(b) < 0.7) { v.addVectors(a, b).multiplyScalar(0.5); w.copy(v).sub(eyes()); if (w.y > -0.85 * Math.hypot(w.x, w.z)) { to.at.copy(v); to.r = clamp(a.distanceTo(b) / 2 - 0.035, SIZE.least, SIZE.start); keepOff(); } } } // hands that are held up already have it between them
-    view.labelBudget(5);
+    signs(false); view.labelBudget(5);
 
     return {
-      rate: 6, hide: [glass], get clear() { return inside; }, get inside() { return inside; }, /** Both hands are full: the panels would shine through the glass. */ get alone() { return !inside && hold?.n === 2; }, get now() { return now; }, get held() { return hold?.n || 0; },
-      positions: () => (inside ? places : null),
-      paint(shown) { if (nearMask) shown.hidden = nearMask; if (inside) shown.curveHidden = noLinks; },
+      rate: 6, hide: [glass], get clear() { return inside || wall; }, get inside() { return inside; }, /** Both hands are full: the panels would shine through the glass. */ get alone() { return !inside && hold?.n === 2; }, get now() { return now; }, get held() { return hold?.n || 0; },
+      positions: () => (inside !== wall ? places : null), // on the graph the places are those of inside, in the schema those of the globe
+      paint(shown) { if (nearMask) shown.hidden = nearMask; if (inside && !wall) shown.curveHidden = noLinks; },
       frame(dt) {
         step = dt; since += dt; clock += dt; for (const s of kit.sources()) if (s.kind === 'hand') { if (!s.buttons[0]?.pressed) { if (pinched === s.id) pinched = null; } else if (pinched === null && hold?.ids !== String(s.id) && s.joints && rig.worldToLocal(w.fromArray(s.joints.pinch)).distanceTo(now.at) > now.r + 0.07) pinched = s.id; }
         const g = grasp(); if (g) held(g); else if (hold) { hold = wideAt = null; kit.cue('drop'); kit.touch(); } if (alone !== (!inside && hold?.n === 2)) { alone = !alone; kit.touch(); }
         if (inside && loose > 0) { loose--; if (!apart(places, S.G.hidden)) loose = 0; if (!loose) draw(); }
-        const still = kit.prefs.reduceMotion, k = still ? 1 : 1 - Math.exp(-dt * (g ? 22 : 5)), grow = still ? 1 : 1 - Math.exp(-dt * (since < 1.6 ? 4 : 9)); now.at.lerp(to.at, inside ? grow : k); now.mid.lerp(to.mid, grow); now.q.slerp(to.q, g || turn ? 1 - Math.exp(-dt * 26) : k); now.r *= (to.r / now.r) ** grow; write(); if (still && inside && since < 0.1) { S.pos.set(places); view.setPositions(S.pos); } clearFace();
+        const still = kit.prefs.reduceMotion, k = still ? 1 : 1 - Math.exp(-dt * (g ? 22 : 5)), grow = still ? 1 : 1 - Math.exp(-dt * (since < 1.6 ? 4 : 9)); now.at.lerp(to.at, inside ? grow : k); now.mid.lerp(to.mid, grow); now.q.slerp(to.q, g || turn ? 1 - Math.exp(-dt * 26) : k); now.r *= (to.r / now.r) ** grow; write(); if (still && inside !== wall && since < 0.1) { S.pos.set(places); view.setPositions(S.pos); } clearFace();
         shell += ((inside ? 0 : 1) - shell) * (1 - Math.exp(-dt * 7)); glass.visible = shell > 0.01 && now.r < 1.2; if (glass.visible) { const C = lookOf(kit), m = glass.material.uniforms; rig.localToWorld(glass.position.copy(now.at)); const d = glass.position.distanceTo(head.pos); glass.lookAt(head.pos); glass.scale.setScalar(now.r * 3.4 / Math.sqrt(Math.max(0.2, 1 - (now.r / d) ** 2))); m.tint.value.fromArray(rgb(C.accent)); m.deep.value.fromArray(rgb(C.bg)).multiplyScalar(kit.theme === 'dark' ? 0.4 : 1); glow += ((grip.since === null || hold ? 0 : 1) - glow) * (1 - Math.exp(-dt * 9)); m.power.value = shell * (1 + 0.7 * glow); /* it brightens while the hands are about to take it */ }
         if (arcs) { arcs.power = inside ? clamp((since - 0.7) * 2, 0, 1) : 0; if (inside) light(kit.pointed()); }
       },
@@ -135,13 +140,13 @@ export default {
       wheel(f) { resize(f); return true; },
       changed() { measure(); near = ''; nearMask = null; kit.repaint(); kit.touch(); return S.G.nodes.length > 0; },
       bar() {
-        const n = S.G.nodes.length - S.G.hidden.reduce((a, b) => a + b, 0), count = `${n} node${n === 1 ? '' : 's'}`, kind = kit.kind(); return { text: `${count} ${inside ? 'around you' : hold ? 'in your hands' : 'in the globe'}`,
+        const n = S.G.nodes.length - S.G.hidden.reduce((a, b) => a + b, 0), count = wall ? plural(n, 'type') : `${n} node${n === 1 ? '' : 's'}`, kind = kit.kind(); return { text: `${count} ${inside ? 'around you' : hold ? 'in your hands' : 'in the globe'}`,
           sub: inside ? kind === 'mouse' ? 'Drag to turn' : 'Bring your hands together for a globe' : kind === 'mouse' ? 'Drag to turn it' : kind === 'hand' ? hold?.n === 2 ? 'Turn your palms away to let go' : 'Hands still, palms to each other' : hold?.n === 2 ? 'Open your arms to step inside' : 'Squeeze both grips to hold it',
-          keys: [inside ? { id: 'globe', label: 'Globe', icon: 'ArrowCollapseAll', tip: 'Back to a globe', do: () => goInside(false) } : { id: 'inside', label: 'Inside', icon: 'ArrowExpandAll', tip: 'Stand inside the graph', do: () => goInside(true) }, { id: 'down', label: 'Set down', icon: 'Pin', tip: 'Park a copy beside you. It stays in both rooms', do: () => { const p = inside ? { at: ahead(V(), 0.6, -0.1), r: 0.08, q: now.q.clone() } : { at: now.at.clone(), r: now.r, q: now.q.clone() }, t = setDown(kit, ball, p); kit.stop(); kit.cue('drop'); kit.say({ text: `${t.name} stands to the right of the dock. Point at it and press to pick it up again.`, ms: 6000 }); } }] };
+          keys: [inside ? { id: 'globe', label: 'Globe', icon: 'ArrowCollapseAll', tip: 'Back to a globe', do: () => goInside(false) } : { id: 'inside', label: wall ? '\u00a0Round you\u00a0' : 'Inside', icon: 'ArrowExpandAll', tip: wall ? 'Let the schema stand round you again' : 'Stand inside the graph', do: () => goInside(true) }, ...(wall ? [] : [{ id: 'down', label: 'Set down', icon: 'Pin', tip: 'Park a copy beside you. It stays in both rooms', do: () => { const p = inside ? { at: ahead(V(), 0.6, -0.1), r: 0.08, q: now.q.clone() } : { at: now.at.clone(), r: now.r, q: now.q.clone() }, t = setDown(kit, ball, p); kit.stop(); kit.cue('drop'); kit.say({ text: `${t.name} stands to the right of the dock. Point at it and press to pick it up again.`, ms: 6000 }); } }])] };
       },
       stop(why) {
-        glass.removeFromParent(); glass.geometry.dispose(); glass.material.dispose(); arcs?.dispose(); view.labelBudget(kit.captions()); if (why === 'room' || why === 'exit') pose.roll = 0;
-        if (inside) { S.pos.set(S.rest.length === S.pos.length ? S.rest : S.pos); view.setPositions(S.pos); pose.roll = 0; pose.scale = 0.3; pose.pos.copy(ahead(V(), 1.6, -0.1)); } // it comes back from in front, not through the head
+        signs(true); glass.removeFromParent(); glass.geometry.dispose(); glass.material.dispose(); arcs?.dispose(); view.labelBudget(kit.captions()); if (why === 'room' || why === 'exit') pose.roll = 0;
+        if (inside && !wall) { S.pos.set(S.rest.length === S.pos.length ? S.rest : S.pos); view.setPositions(S.pos); pose.roll = 0; pose.scale = 0.3; pose.pos.copy(ahead(V(), 1.6, -0.1)); } // it comes back from in front, not through the head
       },
     };
   },
