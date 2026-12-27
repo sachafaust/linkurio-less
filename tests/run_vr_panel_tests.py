@@ -267,6 +267,16 @@ def test_dialogs_answer_ask_first_and_deafen_the_rest(page):
     expect(r["asked"] == "confirm" and r["still"] == "limit" and r["three"] is None and r["end"] is None, r)
 
 
+def test_the_bars_work_beside_a_dialog_that_only_offers_something(page):
+    pg = page("frame=1&panel=_example&low=1")
+    r = pg.evaluate("""async () => { const out = {}, hear = n => { const h = ui.hit(aim(...n)); return h?.zone?.id ?? null; }; const open = async n => { ui.ask(n, {}); await 0; paint(); };
+      ui.register({ name: 'powers', slot: 'dialog', beside: true, title: 'Offers', size: [30, 10], layout() {} });
+      await open('powers'); out.zoom = hear(['zoom', 'zoom-in']); tap('zoom', 'zoom-in'); paint(); out.stays = ui.dialog(); out.shot = hear(['top', 'shot']);
+      tap('top', 'powers'); await 0; paint(); out.toggles = ui.dialog(); await open('powers'); tap('toolbar', 'layout'); await 0; paint(); out.goes = ui.dialog();
+      ui.register({ name: 'asks', slot: 'dialog', title: 'Asks', size: [30, 10], layout() {} }); await open('asks'); out.asks = hear(['zoom', 'zoom-in']); return out; }""")
+    expect(r == {"zoom": "zoom-in", "stays": "powers", "shot": "shot", "toggles": None, "goes": None, "asks": None}, r)
+
+
 def test_toast_with_undo(page):
     pg = page("frame=1")
     r = pg.evaluate("""async () => { await S.run({ cmd: 'remove' }); const n = S.history.doc.nodes.size; ui.toast({ text: 'Removed 1 node', action: { label: 'Undo', run: { cmd: 'undo' } } }); paint(); tap('toast', 'action'); await new Promise(r => setTimeout(r, 50)); ui.refresh(); const back = S.history.doc.nodes.size - n, gone = !P('toast').visible; ui.toast('Copied', 200); const on = P('toast').visible; paint(6); return { back, gone, on, off: !P('toast').visible }; }""")

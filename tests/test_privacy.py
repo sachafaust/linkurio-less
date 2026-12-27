@@ -12,7 +12,7 @@ each file that git tracks and refuses:
 - a macOS home folder path.
 
 It also checks that the files which hold credentials, saved queries, and
-cached data models are gitignored and not tracked. It starts no server and
+cached data schemas are gitignored and not tracked. It starts no server and
 needs no network. It reads about 7 MB and takes about a second.
 """
 from __future__ import annotations

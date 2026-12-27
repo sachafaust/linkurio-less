@@ -530,7 +530,9 @@ export function createHistory({ doc = emptyDoc(), depth = DEPTH, onChange } = {}
       const i = steps.findIndex(s => s.token === token); if (i < 0) return false;
       edit(i + 1, fn, 'amend'); return true;
     },
+    /** Takes the newest step away for good, also when it was undone before it was finished. */
     drop(token) {
+      if (at === steps.length - 1 && steps[at].token === token) { steps.pop(); kept.pop(); tell('undo'); return true; }
       if (!at || at < steps.length || steps[at - 1].token !== token) return false;
       steps.pop(); kept.pop(); at--; tell('undo'); return true;
     },
@@ -543,6 +545,8 @@ export function createHistory({ doc = emptyDoc(), depth = DEPTH, onChange } = {}
       return { doc: kept[at], sel: by < 0 ? s.sel : null, label: s.label, steps: Math.abs(by) };
     },
     list: () => ({ labels: steps.map(s => s.label), at }),
+    /** The document that many steps away, as jump(n) would give it, without going there. null: there is none. */
+    peek: n => kept[at + Math.trunc(n || 0)] || null,
     reset(next) { need(next, 'doc'); kept = [next]; steps = []; at = 0; tell('reset'); },
   };
   return h;

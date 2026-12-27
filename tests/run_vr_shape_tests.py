@@ -305,7 +305,7 @@ def design(b, url, hand=False):
         seek(pg, "")
         f = js(pg, """() => { const by = {}, S = __vr.S.schema.categories; for (const n of __vr.S.doc.nodes.values()) (by[n.category] ||= []).push(n);
           for (const [c, ns] of Object.entries(by).sort()) for (const [p, t] of Object.entries(S[c]?.props || {})) if (t === 'int' || t === 'float') { const v = new Set(ns.map(n => n.props[p]).filter(x => typeof x === 'number')); if (v.size > 1) return { c, p }; } return null; }""")
-        expect(f, "no number in the data model")
+        expect(f, "no number in the data schema")
         seek(pg, f["c"])
         press(pg, "design", "size/" + f["c"])
         pick_option(pg, "design", "size/prop", f["p"])
@@ -435,15 +435,17 @@ def layout(b, url, hand=False):
 
     def cards():
         open_panel(pg, "layout")
-        before = js(pg, SNAP)
+        before, steps = js(pg, SNAP), js(pg, "__vr.app.history.list().at")
         press(pg, "layout", "layout/hierarchical")
-        expect(js(pg, "__vr.S.doc.layout.name") == "hierarchical" and js(pg, SNAP) == before, "choosing a card moved the nodes")
+        settle(pg)
+        expect(js(pg, "__vr.S.doc.layout.name") == "hierarchical" and js(pg, SNAP) != before and js(pg, "__vr.app.history.list().at") == steps + 1, "a picture is not laid out in one step")
         shot(pg, f"layout-card-{who}")
         js(pg, "__vr.setSel(null)")
         pg.wait_for_timeout(200)
+        saved = js(pg, "__vr.S.doc.layout.root")
         press(pg, "layout", "set-root")
-        expect(js(pg, "__vr.S.doc.layout.root") is None, "a root without a selection")
-        i = free_node(pg, "n.kind === 'node'")
+        expect(js(pg, "__vr.S.doc.layout.root") == saved, "a root without a selection")
+        i = free_node(pg, "n.kind === 'node' && n.id !== __vr.S.doc.layout.root")
         root = nid(pg, i)
         tap_node(pg, i)
         settle(pg)
@@ -453,7 +455,6 @@ def layout(b, url, hand=False):
         for side, (axis, sign) in up.items():
             if side != "TB":
                 pick_option(pg, "layout", "side", side)
-            press(pg, "layout", "run")
             settle(pg)
             bad = js(pg, """([root, axis, sign]) => { const G = __vr.S.G, P = __vr.S.rest, d = new Map([[G.index.get(root), 0]]), q = [G.index.get(root)]; for (let h = 0; h < q.length; h++) for (const a of G.adj[q[h]]) if (!d.has(a.to)) { d.set(a.to, d.get(q[h]) + 1); q.push(a.to); }
               const by = []; for (const [i, k] of d) (by[k] ||= []).push(P[i * 3 + axis] * sign); return by.slice(1).filter((l, k) => Math.min(...l) <= Math.max(...by[k])).length; }""", [root, axis, sign])
@@ -461,7 +462,6 @@ def layout(b, url, hand=False):
         expect(js(pg, "__vr.S.doc.layout.root") == root, "the root after a run")
         shot(pg, f"layout-hierarchical-{who}")
         press(pg, "layout", "layout/radial")
-        press(pg, "layout", "run")
         settle(pg)
         far = js(pg, """root => { const G = __vr.S.G, P = __vr.S.rest, r = G.index.get(root), d = new Map([[r, 0]]), q = [r]; for (let h = 0; h < q.length; h++) for (const a of G.adj[q[h]]) if (!d.has(a.to)) { d.set(a.to, d.get(q[h]) + 1); q.push(a.to); }
           const by = []; for (const [i, k] of d) (by[k] ||= []).push(Math.hypot(P[i * 3] - P[r * 3], P[i * 3 + 1] - P[r * 3 + 1], P[i * 3 + 2] - P[r * 3 + 2])); return by.map(l => l.reduce((a, b) => a + b, 0) / l.length); }""", root)
@@ -478,9 +478,8 @@ def layout(b, url, hand=False):
         run(pg, "pin", ids=[pin], on=True)
         settle(pg)
         p0, before = js(pg, "id => __vr.S.doc.pos.get(id)", pin), js(pg, SNAP)
-        press(pg, "layout", "layout/force")
         js(pg, "() => { window.steps = new Set(); window.chips = new Set(); window.spy = setInterval(() => { steps.add(Array.from(__vr.S.pos.slice(0, 6)).map(v => v.toFixed(4)).join()); if (__vr.S.busy) chips.add(__vr.S.busy.label); }, 15); }")
-        press(pg, "layout", "run")
+        press(pg, "layout", "layout/force")
         settle(pg)
         steps, chips = js(pg, "() => { clearInterval(spy); return [steps.size, [...chips]]; }")
         moved = max(abs(a - b) for a, b in zip(js(pg, "id => __vr.S.doc.pos.get(id)", pin), p0))
@@ -497,7 +496,6 @@ def layout(b, url, hand=False):
         last, seen = js(pg, look), {}
         for k in ("families", "layers", "sphere"):
             press(pg, "layout", "layout/" + k)
-            press(pg, "layout", "run")
             settle(pg)
             expect(js(pg, "__vr.S.doc.layout.name") == k, k)
             now = js(pg, look)
@@ -521,7 +519,9 @@ def layout(b, url, hand=False):
         for on in (False, True):
             if on:
                 press(pg, "layout", "pref/pinOnDrag")
+                expect(js(pg, "__vr.store.prefs().pinOnDrag") is True, "the switch did not take")
             run(pg, "layout.set", name="force")
+            settle(pg)  # a node that still glides is not where the ray goes
             clear(pg)
             i = free_node(pg, "n.kind === 'node'")
             nodeid = nid(pg, i)
@@ -529,9 +529,11 @@ def layout(b, url, hand=False):
             w = js(pg, "i => nodeWorld(i)", i)
             js(pg, "trigger('right', 1)")
             pg.wait_for_timeout(120)
-            T.sweep(pg, [w, [w[0] - 0.12, w[1] + 0.16, w[2]]], steps=16)
+            T.sweep(pg, [w, [w[0] - 0.24, w[1] + 0.32, w[2]]], steps=16)  # a pinch drags after 4 degrees, and the graph stands 3 m away
             js(pg, "trigger('right', 0)")
             settle(pg)
+            after = js(pg, "i => nodeWorld(i)", i)
+            expect(max(abs(p - q) for p, q in zip(after, w)) > 0.08, ("the drag did not move it", w, after))
             out.append(js(pg, "id => [...__vr.S.doc.pins].join() === (__vr.S.doc.pins.size ? id : '') && __vr.S.doc.pins.size", nodeid))
         press(pg, "layout", "pref/pinOnDrag")
         expect(out == [0, 1], out)

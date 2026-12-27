@@ -15,6 +15,7 @@ Config (environment variables; a gitignored .env fills any of the four that are 
     NEO4J_USER      neo4j
     NEO4J_PASSWORD  (required; empty is allowed when Neo4j has no password)
     NEO4J_DATABASE  neo4j
+    NEO4J_LABEL     Neo4j                   (the name the page shows for this source)
     GX_ENV          path to a different .env file
     --fresh         this process starts with no Neo4j and no GraphQL connection.
                     The page lists no Neo4j source until one is saved. The saved
@@ -35,15 +36,15 @@ Config (environment variables; a gitignored .env fills any of the four that are 
     HUB_SAMPLE      neighbors read per node for summaries / degree ranking (20000)
     EDGE_WALK_MAX   edge fill will not walk a node with more relationships than this (2000)
     SEARCH_SCAN_CAP nodes scanned per search without a full-text index (200000)
-    CACHE_TTL / SCHEMA_TTL  seconds to keep neighbor summaries (60) and a data model that is
+    CACHE_TTL / SCHEMA_TTL  seconds to keep neighbor summaries (60) and a data schema that is
                     also on disk (600) in memory. SCHEMA_TTL never rebuilds a saved data
                     model: it only drops the copy in memory, and the next read takes the file.
     GX_CACHE_DIR    folder for the schema cache (.cache in this folder, ignored by version
-                    control). One JSON file per data model, named by a hash of the
+                    control). One JSON file per data schema, named by a hash of the
                     connection. The key holds the Neo4j URI, database, user, and server
                     version, or the GraphQL endpoint, adapter, project, and a hash of the
                     client id or token. No secret is stored.
-    GX_CACHE_MAX_AGE  seconds before a saved data model is rebuilt (86400). The old copy is
+    GX_CACHE_MAX_AGE  seconds before a saved data schema is rebuilt (86400). The old copy is
                     served at once and a background thread swaps in the new one.
     GX_CACHE_GAP    seconds between two background schema rebuilds on a GraphQL source (20),
                     so a Wiz tenant does not answer HTTP 429.
@@ -64,7 +65,7 @@ GraphQL (optional second source; omit it to use Neo4j only):
     GET /api/schema on a Wiz tenant reads only the graphSearch shape, with a
     few __type queries. GET /api/schema?full=1 reads full introspection for
     the data-model window.
-    GET /api/cache lists the saved data models for the active source: when each was
+    GET /api/cache lists the saved data schemas for the active source: when each was
     built, its age, how long the build took, its size, and whether a rebuild runs.
     POST /api/cache/refresh {"what": "schema" | "model" | "all" | a name} starts a
     background rebuild and returns at once. POST /api/cache/clear drops the files
@@ -134,6 +135,7 @@ from neo4j.graph import Node, Path as NPath, Relationship
 
 import diagnostics
 import query_store
+import known_schema
 import schema_cache
 from schema_cache import Slot, cache_key
 from graphql_source import (
@@ -200,6 +202,9 @@ def check_read_only(q: str) -> None:
     m = WRITE_RE.search(strip_cypher_literals(q))
     if m:
         raise PermissionError(f"Read-only explorer: '{m.group(0).strip()}' is not allowed")
+
+
+SCHEMA_ROWS = 200000     # how many nodes of one label, and relationships of one type, the data schema reads to learn which categories there are and which are linked. Most have fewer, so nothing is missed
 
 
 def category_of(labels) -> str:
@@ -833,10 +838,10 @@ class Graph:
         self.db = settings.database
         self.user = settings.user
         self.id = "neo4j"
-        self.label = "Neo4j"
+        self.label = (os.environ.get("NEO4J_LABEL") or "").strip()[:40] or "Neo4j"
         self.kind = "neo4j"
         self.driver = GraphDatabase.driver(self.uri, auth=(settings.user, settings.password))
-        # Kept so the schema cache can refuse a data model that holds it. It is never written.
+        # Kept so the schema cache can refuse a data schema that holds it. It is never written.
         self._password = settings.password or ""
         self._fulltext = os.environ.get("SEARCH_FULLTEXT_INDEX") or None
         self._ft_checked = bool(self._fulltext)
@@ -848,7 +853,7 @@ class Graph:
         self.disk_cache = cache if cache is not None else schema_cache.default_cache()
         self.schema_slot = Slot(
             self.disk_cache, "neo4j-schema", self._schema_key, self._compute_schema,
-            secrets=lambda: [*_secret_values(), self._password], label="Neo4j data model",
+            secrets=lambda: [*_secret_values(), self._password], label="Neo4j data schema",
             mem_ttl=float(os.environ.get("SCHEMA_TTL", 600)))
 
     def explain(self, query: str, timeout: float = 10):
@@ -919,7 +924,7 @@ class Graph:
                 "budget": budget_payload(consume_created=consume_config_created)}
 
     def _schema_key(self):
-        """The Neo4j a saved data model belongs to. The password is not part of it."""
+        """The Neo4j a saved data schema belongs to. The password is not part of it."""
         if self._agent is None:
             self._agent = str(self.driver.get_server_info().agent or "")
         return cache_key("neo4j-schema", uri=redact_uri(self.uri), database=self.db,
@@ -941,8 +946,8 @@ class Graph:
             return
         labels = set(counts["labels"])
         types = {name for name, count in counts["types"].items() if count}
-        if labels != set(model.get("labels") or {}) or types != set(model.get("types") or {}):
-            diagnostics.record("explorer", "Neo4j has new labels or relationship types. Rebuilding the data model.")
+        if labels != set(model.get("labels") or {}) or types != set(model.get("types") or {}) or "sampled" not in model:     # a copy from before every relationship was read
+            diagnostics.record("explorer", "Neo4j has new labels or relationship types. Rebuilding the data schema.")
             self.schema_slot.revalidate()
 
     def cache_slots(self):
@@ -974,7 +979,7 @@ class Graph:
         return self.schema_slot.get(refresh=refresh)
 
     def _compute_schema(self):
-        """Read the data model from Neo4j. A large database takes about a minute."""
+        """Read the data schema from Neo4j. A large database takes about a minute."""
         counts = self.store_counts()
         if counts:
             label_counts, type_counts = counts["labels"], counts["types"]
@@ -994,17 +999,30 @@ class Graph:
                 e = cats.setdefault(c, {"count": 0, "labels": sorted(n.labels), "props": {}})
                 for k, v in n.items():
                     e["props"].setdefault(k, type(v).__name__)
+        # A category can be rare among the nodes that carry its label, such as an image tag that is not also of one registry.
+        for l in labels:
+            if not label_counts.get(l):
+                continue
+            for rec in self.read(f"MATCH (n:{cyq(l)}) WITH labels(n) AS ls LIMIT {SCHEMA_ROWS} RETURN DISTINCT ls"):
+                c = category_of(rec["ls"])
+                if c not in cats:
+                    e = cats[c] = {"count": 0, "labels": sorted(rec["ls"]), "props": {}}
+                    for r in self.read(f"MATCH (n:{cyq(c)}) WHERE all(x IN labels(n) WHERE x IN $ls) RETURN n LIMIT 30", ls=list(rec["ls"])):
+                        for k, v in r["n"].items():
+                            e["props"].setdefault(k, type(v).__name__)
         for c in cats:
             cats[c]["count"] = label_counts.get(c, 0)
-        links = {}
+        links, sampled = {}, [l for l in labels if (label_counts.get(l) or 0) > SCHEMA_ROWS]
         for t in types:
             if not type_counts.get(t):
                 continue
-            for rec in self.read(f"MATCH (a)-[r:{cyq(t)}]->(b) RETURN labels(a) AS la, labels(b) AS lb LIMIT 200"):
+            if type_counts[t] > SCHEMA_ROWS:      # the pages say so
+                sampled.append(t)
+            for rec in self.read(f"MATCH (a)-[r:{cyq(t)}]->(b) WITH labels(a) AS la, labels(b) AS lb LIMIT {SCHEMA_ROWS} RETURN DISTINCT la, lb"):
                 key = (category_of(rec["la"]), t, category_of(rec["lb"]))
                 links[key] = links.get(key, 0) + 1
         return {"labels": label_counts, "types": {t: c for t, c in type_counts.items() if c}, "categories": cats,
-                "links": [{"source": a, "type": t, "target": b} for (a, t, b) in sorted(links)]}
+                "links": [{"source": a, "type": t, "target": b} for (a, t, b) in sorted(links)], "sampled": sampled}
 
     def search(self, q: str, kind="node", category=None, prop=None, value=None, limit=20, offset=0, fuzzy=False):
         ql = (q or "").strip().lower()
@@ -1249,6 +1267,9 @@ class Graph:
 
 GRAPH: Graph | None = None
 SOURCES: dict = {}
+# The source that one request names with ?on=<id>. It holds for that request only and leaves
+# the active source alone, so two open pages can each stay on their own.
+_ASKED = threading.local()
 ACTIVE = "neo4j"
 _CONN_LOCK = threading.Lock()
 _TOKEN_ENV_BLOCKED = set(CREDENTIAL_KEYS) | (set(ENV_KEYS) - {"GRAPHQL_TOKEN"})
@@ -1316,6 +1337,11 @@ def bind_sources(graph, config):
 
 
 def current():
+    asked = getattr(_ASKED, "source", None)
+    if asked is not None:
+        if asked not in SOURCES:
+            raise ValueError("Unknown data source")
+        return SOURCES[asked]
     if SOURCES:
         return SOURCES.get(ACTIVE) or SOURCES.get("neo4j") or next(iter(SOURCES.values()))
     return GRAPH
@@ -1332,6 +1358,8 @@ def source_catalog():
         adapter = getattr(src, "adapter_name", None)
         if adapter:
             row["adapter"] = adapter
+        if adapter == "wiz" and known_schema.for_source(src):
+            row["known"] = known_schema.summary(known_schema.for_source(src))
         rows.append(row)
     return rows
 
@@ -1403,6 +1431,8 @@ def public_status(consume=False):
     adapter = getattr(src, "adapter_name", None)
     if adapter:
         status["source"]["adapter"] = adapter
+    if adapter == "wiz" and known_schema.for_source(src):
+        status["source"]["known"] = known_schema.summary(known_schema.for_source(src))      # it can be shown before the tenant answers, or without
     status["sources"] = source_catalog()
     return _scrub_public(status, _secret_values())
 
@@ -1423,7 +1453,7 @@ def _cache_items(src):
 
 
 def cache_view(src=None):
-    """The saved data models for the active source. It shows the folder name, never a secret."""
+    """The saved data schemas for the active source. It shows the folder name, never a secret."""
     src = current() if src is None else src
     cache = getattr(src, "disk_cache", None) or schema_cache.default_cache()
     folder = getattr(cache, "folder", None)
@@ -1478,8 +1508,17 @@ def clear_cache(src):
     return {"cleared": dropped, "cache": cache_view(src)}
 
 
-def schema_response(src, refresh=False, full=False):
-    """The data model plus how its saved copy stands. The cached object is not changed."""
+def schema_response(src, refresh=False, full=False, known=False):
+    """The data schema plus how its saved copy stands. The cached object is not changed.
+
+    known says that data/schemas/ has the whole model of this source. known=True gives that model, with the counts of the
+    database on top. A Wiz tenant is not asked for it, and has no counts.
+    """
+    graphql = getattr(src, "kind", "") == "graphql"
+    if known and (graphql or isinstance(src, UnconfiguredNeo4j)):
+        held = known_schema.for_source(src)
+        if held:
+            return known_schema.merge(held)
     if full and getattr(src, "kind", "") == "graphql":
         model = src.schema(refresh=refresh, full=True)
         which = src.model_cache()
@@ -1487,7 +1526,10 @@ def schema_response(src, refresh=False, full=False):
         model = src.schema(refresh=refresh)
         which = src.primary_cache() if callable(getattr(src, "primary_cache", None)) else None
     slots = src.cache_slots() if callable(getattr(src, "cache_slots", None)) else {}
+    held = known_schema.for_source(src, None if graphql else model)
     out = dict(model)
+    if held:
+        out = known_schema.merge(held, model) if known else {**out, "known": known_schema.summary(held, None if graphql else model)}
     if which in slots:
         out["cache"] = _scrub_public({"what": which, **slots[which].info()}, _secret_values())
     return out
@@ -2195,8 +2237,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        src = current()
         try:
+            _ASKED.source = q.get("on")
+            src = current()
             if u.path == "/api/status":
                 return self._json(public_status(consume=True))
             if u.path == "/api/sources":
@@ -2206,8 +2249,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/diagnostics":
                 return self._json({"entries": _scrub_public(diagnostics.snapshot(q.get("source")), _secret_values())})
             if u.path == "/api/schema":
-                # full=1 asks a GraphQL source for its whole data model. Neo4j has one model.
-                return self._json(schema_response(src, refresh=q.get("refresh") == "1", full=q.get("full") == "1"))
+                # full=1 asks a GraphQL source for its whole data schema. Neo4j has one model.
+                return self._json(schema_response(src, refresh=q.get("refresh") == "1", full=q.get("full") == "1", known=q.get("known") == "1"))
             if u.path == "/api/cache":
                 return self._json(cache_view(src))
             if u.path == "/api/styles":
@@ -2234,8 +2277,9 @@ class Handler(BaseHTTPRequestHandler):
         if self._refuse_cross_site():
             return None
         u = urlparse(self.path)
-        src = current()
         try:
+            _ASKED.source = parse_qs(u.query).get("on", [None])[0]
+            src = current()
             action = self._query_route(u.path)
             if action is not None:
                 return self._json(query_action(src, "POST", action, self._body(query_store.FILE_MAX)))
@@ -2296,6 +2340,7 @@ class Handler(BaseHTTPRequestHandler):
         if not action:
             return self._send(404, b"not found", "text/plain")
         try:
+            _ASKED.source = parse_qs(u.query).get("on", [None])[0]
             body = self._body(query_store.FILE_MAX) if method == "PUT" else None
             return self._json(query_action(current(), method, action, body))
         except RouteNotFound:

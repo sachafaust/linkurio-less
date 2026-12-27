@@ -38,6 +38,8 @@ function world({ kind = 'controller', main = 'right', ctx = {}, probe, kinds = [
 const of = (list, type, f = () => true) => list.filter(i => i.type === type && f(i));
 const drags = (list, phase, verb) => of(list, 'drag', d => (!phase || d.phase === phase) && (!verb || d.verb === verb));
 const names = list => [...new Set(list.map(i => i.type === 'drag' ? `${i.verb}:${i.phase}` : i.type))].filter(n => !['hover', 'settle', 'dwell', 'press', 'ask-hand', 'modifier', 'peek'].includes(n));
+/** The quick wheel: its phases, the moves left out. */
+const wheels = list => of(list, 'wheel', i => i.phase !== 'move').map(i => i.phase);
 const balanced = list => { const open = new Map(); for (const d of of(list, 'drag')) { if (d.phase === 'start') { assert.ok(!open.has(d.id)); open.set(d.id, 0); } else if (d.phase === 'move') assert.ok(open.has(d.id)); else { assert.ok(open.delete(d.id), 'an end without a start'); } } return open.size; };
 const both = (name, fn) => { for (const main of ['right', 'left']) test(`${name} [main hand ${main}]`, () => fn(main)); };
 const kinds = (name, fn) => { for (const kind of ['controller', 'hand']) for (const main of ['right', 'left']) test(`${name} [${kind}, main hand ${main}]`, () => fn(kind, main)); };
@@ -92,7 +94,7 @@ both('P-12 grip carries at once; both grips become one gesture and fall back to 
   got.push(...w.grip(w.tool, false)); assert.equal(drags(got, 'end', 'both').length, 1); assert.equal(drags(got, 'start', 'carry')[1].src, w.off.id); got.push(...w.grip(w.off, false)); assert.equal(balanced(got), 0);
 });
 test('P-12 both hands pinch empty, any time apart: move, scale, turn', () => {
-  const w = world({ kind: 'hand' }), got = [...w.press(w.l), ...w.run(3000), ...w.press(w.r), ...w.run(100)]; assert.equal(drags(got, 'start', 'both').length, 1); assert.equal(of(got, 'menu').length + of(got, 'hold').length, 0);
+  const w = world({ kind: 'hand' }), got = [...w.press(w.l), ...w.run(3000), ...w.press(w.r), ...w.run(100)]; assert.equal(drags(got, 'start', 'both').length, 1); assert.equal(of(got, 'menu').length, 0); assert.deepEqual(wheels(got), ['open', 'cancel'], 'the quick wheel makes room');
   got.push(...w.release(w.r), ...w.turnBy(w.l, 20), ...w.release(w.l)); assert.equal(drags(got, 'end', 'both').length, 1); assert.equal(drags(got, 'start', 'turn').length, 0); assert.equal(of(got, 'tap').length, 0); assert.equal(balanced(got), 0);
 });
 test('2.2 a grip on a panel carries that panel; the trigger is dead while the grip is held', () => {
@@ -120,7 +122,7 @@ both('P-05 negative: A + trigger with 5 degrees of drift only toggles', main => 
 test('P-05 the first hand holds empty, the other pinches a node or a link: toggle, not a drag, not a menu', () => {
   for (const [first, second] of [['l', 'r'], ['r', 'l']]) for (const target of [node(), link()]) {
     const w = world({ kind: 'hand' }); w[second].hit = target; w.run(200); const got = [...w.press(w[first]), ...w.run(3000)]; assert.equal(w.input.modes().add, true);
-    got.push(...w.press(w[second]), ...w.run(900), ...w.turnBy(w[second], 7), ...w.release(w[second]), ...w.run(100), ...w.tap(w[second]), ...w.release(w[first]), ...w.run(400)); assert.deepEqual(names(got), ['tap']); assert.deepEqual(of(got, 'tap').map(t => [t.hit.key, t.mods.add, t.count]), [[target.key, true, 1], [target.key, true, 1]]);
+    got.push(...w.press(w[second]), ...w.run(900), ...w.turnBy(w[second], 7), ...w.release(w[second]), ...w.run(100), ...w.tap(w[second]), ...w.release(w[first]), ...w.run(400)); assert.deepEqual(names(got).filter(n => n !== 'hold' && n !== 'wheel'), ['tap']); assert.deepEqual(wheels(got), ['open', 'cancel']); assert.deepEqual(of(got, 'tap').map(t => [t.hit.key, t.mods.add, t.count]), [[target.key, true, 1], [target.key, true, 1]]);
   }
 });
 test('P-05 a running turn stops with the second pinch and does not resume', () => {
@@ -210,6 +212,47 @@ test('3.2 with a menu open, a press outside is one tap: no drag, no hold', () =>
   const w = world({ kind: 'hand', ctx: { menu: true } }); w.r.hit = node(); w.run(200); assert.deepEqual(names([...w.press(w.r), ...w.run(800), ...w.turnBy(w.r, 10), ...w.release(w.r)]), ['tap']);
 });
 
+// ---------- the quick wheel ---------------------------------------------------------------
+kinds('a press held still on empty space opens the wheel, a move aims, letting go runs', (kind, main) => {
+  for (const who of ['tool', 'off']) {
+    const w = world({ kind, main }), s = w[who], got = [...w.press(s), ...w.run(700)]; assert.deepEqual(wheels(got), ['open']); assert.equal(of(got, 'hold').at(-1).phase, 'open'); assert.ok(of(got, 'hold', h => h.phase === 'fill').length > 5); assert.equal(of(got, 'menu').length, 0);
+    const o = of(got, 'wheel')[0]; assert.deepEqual([o.src, o.dx, o.dy], [s.id, 0, 0]); const aim = of(w.turnBy(s, 9), 'wheel').at(-1); assert.ok(Math.abs(aim.dx - 9) < 0.1 && Math.abs(aim.dy) < 1, `${aim.dx} ${aim.dy}`);
+    w.run(150); const end = w.release(s); assert.deepEqual(names(end), ['wheel']); assert.equal(of(end, 'wheel')[0].phase, 'end'); assert.ok(of(end, 'wheel')[0].dx > 8.9); assert.deepEqual(names(w.run(400)), []);
+  }
+});
+test('the wheel: up is up, and a hand that moves without turning aims too', () => {
+  const w = world({ kind: 'hand' }); w.press(w.r); w.run(700); w.r.pos[1] += 0.1; const a = of(w.frame(), 'wheel')[0]; assert.ok(Math.abs(a.dy - Math.atan(0.1 / 0.8) / RAD) < 0.1 && Math.abs(a.dx) < 0.1, `${a.dx} ${a.dy}`); w.r.pos[0] -= 0.2; assert.ok(of(w.frame(), 'wheel')[0].dx < -10);
+});
+test('the wheel: one quick move after the hold is enough, and back in the middle is a cancel', () => {
+  for (const kind of ['controller', 'hand']) {
+    const w = world({ kind }); w.press(w.r); w.run(620); const end = of([...w.turnBy(w.r, 12, 50), ...w.release(w.r)], 'wheel').at(-1); assert.equal(end.phase, 'end'); assert.ok(end.dx > 4, `${kind} ${end.dx}`);
+    w.r.yaw = 0; w.run(500); w.press(w.r); w.run(700); w.turnBy(w.r, 12); w.run(200); w.turnBy(w.r, -12, 40); assert.ok(of(w.release(w.r), 'wheel')[0].dx < 1, kind);
+  }
+  const w = world({ kind: 'hand' }); w.press(w.r); w.run(700); w.turnBy(w.r, 12); w.run(200); w.r.yaw += 6; assert.ok(Math.abs(of(w.release(w.r), 'wheel')[0].dx - 12) < 0.2, 'opening the fingers drags the ray');
+});
+test('the wheel is not there while a hand moves, on a thing, with a tool, a power, a dialog, a modifier, or for the mouse', () => {
+  const none = (set, more = {}) => { const w = world(more); set(w); w.run(100); const got = [...w.press(w.r), ...w.run(1000), ...w.release(w.r)]; assert.deepEqual(wheels(got), []); return got; };
+  none(w => { w.ctx.wheel = false; }); none(w => { w.ctx.tool = 'add'; }); none(w => { w.ctx.tool = 'lasso'; }); none(w => { w.ctx.dialog = true; w.ctx.blocked = 'graph'; }); none(w => { w.ctx.typing = true; }); none(w => { w.r.b[4] = true; }); none(w => { w.r.b[5] = true; }); none(w => { w.ctx.menu = true; }); none(w => { w.r.hit = node(); }); none(w => { w.r.hit = panel('x'); }); none(w => { w.r.kind = 'mouse'; });
+  assert.equal(of(none(w => { w.ctx.wheel = false; }), 'tap').length, 1, 'a long press is a tap, as before');
+  const w = world(); assert.deepEqual(wheels([...w.press(w.r), ...w.turnBy(w.r, 10, 700), ...w.run(900), ...w.release(w.r)]), []);
+});
+kinds('the wheel on the wall of the data schema opens between categories', (kind, main) => {
+  const w = world({ kind, main, ctx: { wall: true, room: 'model' } }); assert.deepEqual(wheels([...w.press(w.tool), ...w.run(700), ...w.turnBy(w.tool, 8), ...w.release(w.tool)]), ['open', 'end']);
+  assert.equal(of([...w.press(w.tool), ...w.run(700)], 'wheel')[0].phase, 'open'); const got = [...w.press(w.off), ...w.turnBy(w.off, 9)]; assert.deepEqual(wheels(got), ['cancel']); assert.equal(drags(got, 'start', 'both').length, 1);
+});
+both('the wheel goes with lost tracking, a visibility change, the face buttons and the other hand', main => {
+  const cases = { lost: w => { w.tool.tracked = false; return w.run(400); }, blur: w => w.see('hidden'), tool2: w => w.button(w.tool, 5), off2: w => w.button(w.off, 5), off1: w => w.button(w.off, 4), other: w => w.press(w.off), grip: w => w.grip(w.off, true), reset: w => { w.input.push({ type: 'reset', t: w.t }); return w.frame(); } };
+  for (const [name, f] of Object.entries(cases)) { const w = world({ main }); w.press(w.tool); w.run(700); const got = f(w); assert.deepEqual(wheels(got), ['cancel'], name); assert.deepEqual(names(got).filter(n => !['wheel', 'source', 'carry:start', 'carry:move'].includes(n)), [], name); w.tool.tracked = true; assert.equal(of([...w.release(w.tool), ...w.run(400)], 'tap').length, 0, name); }
+  const w = world({ main }); w.press(w.tool); w.run(700); w.tool.tracked = false; w.run(60); w.tool.tracked = true; assert.deepEqual(wheels([...w.run(100), ...w.release(w.tool)]), ['end'], 'a flicker is forgiven');
+});
+test('the hold time: also for the menu, and a short one shows its ring sooner', () => {
+  const w = world({ kind: 'hand' }); w.input.setHold(300); w.r.hit = node(); w.run(200); assert.equal(of([...w.press(w.r), ...w.run(320)], 'menu').length, 1); w.release(w.r); w.r.hit = empty(); w.run(300); const got = [...w.press(w.r), ...w.run(320)]; assert.deepEqual(wheels(got), ['open']); assert.ok(of(got, 'hold', h => h.phase === 'fill').length > 5);
+  w.release(w.r); w.input.setHold(1200); w.run(300); assert.deepEqual(wheels([...w.press(w.r), ...w.run(1100)]), []); assert.deepEqual(wheels(w.run(200)), ['open']);
+});
+test('the wheel has its words, and none when it is off', () => {
+  const c = world(), h = world({ kind: 'hand' }), says = w => w.input.describe(w.ctx, 0).map(t => `${t.control}: ${t.label}${t.off ? ' off' : ''}`); assert.ok(says(c).includes('trigger: Drag to turn, hold for shortcuts')); assert.ok(says(h).includes('pinchHold: Shortcuts')); c.ctx.wheel = false; assert.ok(says(c).includes('trigger: Drag to turn'));
+});
+
 // ---------- face buttons, history, sticks -----------------------------------------------
 both('P-26 P-28 P-112 the four face buttons, by role', main => {
   const w = world({ main }); assert.deepEqual(names(w.button(w.off, 4)), ['undo']); assert.deepEqual(names(w.button(w.off, 5)), ['redo']); assert.deepEqual(names(w.button(w.tool, 4)), ['menu']); assert.deepEqual(names(w.button(w.tool, 5)), ['close']);
@@ -226,6 +269,21 @@ both('P-26 negative: the tool controller loses its pose for 5 s: X still undoes'
 both('P-10 A during a node drag flips pin on release; B calls the drag off and closes nothing', main => {
   const w = world({ main }); w.tool.hit = node(); w.run(50); w.press(w.tool); w.turnBy(w.tool, 8); assert.equal(of(w.button(w.tool, 4), 'pin-flip')[0].on, true); assert.ok(w.input.modes().pinFlip); assert.equal(of(w.button(w.tool, 4), 'pin-flip')[0].on, false);
   assert.deepEqual(names(w.button(w.off, 4)), ['node:move'], 'no undo in the middle of a drag'); const got = w.button(w.tool, 5); assert.equal(drags(got, 'cancel', 'node')[0].why, 'close'); assert.equal(of(got, 'close').length, 0); assert.deepEqual(names(w.release(w.tool)), []); assert.deepEqual(names(w.button(w.tool, 5)), ['close']);
+});
+both('a power: B and Y end it at once, whatever the hands hold, and only a step of its own to make again comes before Y', main => {
+  const ctx = { power: true }, down = (w, s, i) => { s.b[i] = true; const got = w.frame(); s.b[i] = false; got.push(...w.run(100)); return got; };
+  for (const who of ['tool', 'off']) for (const hold of ['nothing', 'both grips', 'a drag', 'a press', 'one grip and a trigger']) {
+    const w = world({ main, ctx }); if (hold === 'both grips') { w.grip(w.r, true); w.grip(w.l, true); } if (hold === 'a drag') { w.press(w.tool); w.turnBy(w.tool, 12); } if (hold === 'a press') { w.tool.hit = node(); w.run(50); w.press(w.tool); } if (hold === 'one grip and a trigger') { w.grip(w.off, true); w.press(w.tool); w.turnBy(w.tool, 12); }
+    const s = w[who]; s.b[5] = true; const first = w.frame(); assert.equal(of(first, 'close').length, 1, `${who}, ${hold}: in the frame of the press`); const rest = w.run(900); s.b[5] = false; rest.push(...w.run(50)); assert.deepEqual(names(rest).filter(n => ['close', 'redo', 'commands'].includes(n)), [], 'and once'); assert.equal(balanced(w.all), 0, `${who}, ${hold}: something is still held`);
+  }
+  const w = world({ main, ctx: { power: true, again: true } }); assert.deepEqual(names(down(w, w.off, 5)), ['redo']); assert.deepEqual(names(down(w, w.tool, 5)), ['close']); assert.deepEqual(names(down(w, w.off, 4)), ['undo'], 'X stays');
+});
+both('released for good: hands that are still closed start nothing until they were opened', main => {
+  const w = world({ main }); w.grip(w.r, true); w.grip(w.l, true); w.run(400); assert.equal(balanced(w.all), 1); w.all.push(...w.input.release('close')); assert.equal(balanced(w.all), 0); w.all.length = 0; w.r.pos[0] += 0.2; w.l.pos[1] += 0.2; w.turnBy(w.r, 20); w.run(300); assert.equal(drags(w.all).length, 0, 'it goes on with the graph');
+  w.grip(w.l, false); w.run(50); assert.equal(drags(w.all).length, 0, 'one hand opens: the other does not take over'); w.grip(w.r, false); w.run(50); w.grip(w.r, true); w.run(400); assert.equal(drags(w.all, 'start').length, 1, 'closed again it counts');
+});
+both('a power: a trigger on Exit counts also while that hand squeezes', main => {
+  const w = world({ main }), s = w.tool; w.grip(w.r, true); w.grip(w.l, true); w.run(100); s.hit = node(); w.run(50); assert.equal(of(w.tap(s), 'gripped').length, 1); s.hit = panel('exit', { panel: 'exit' }); w.run(50); const got = w.tap(s); assert.deepEqual([of(got, 'gripped').length, of(got, 'tap')[0]?.hit.panel], [0, 'exit']);
 });
 both('P-12 P-20 the sticks: zoom, turn, pan, and the larger axis wins until centred', main => {
   const w = world({ main }); w.tool.stick = [0.2, 0.14]; let [s] = of(w.frame(), 'stick'); assert.deepEqual([s.verb, s.phase, s.y], ['turn', 'start', 0]); w.tool.stick = [0.2, 1]; [s] = of(w.frame(), 'stick'); assert.deepEqual([s.verb, s.phase], ['turn', 'move']); w.tool.stick = [0, 0]; assert.equal(of(w.frame(), 'stick')[0].phase, 'end');
@@ -351,5 +409,5 @@ test('5.1 one table: every binding has words or is a stated nothing, and every s
 kinds('any mess of events keeps one end for each start', (kind, main) => {
   const w = world({ kind, main }); let seed = 7; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n, hits = [empty, node, link, () => panel('p', { drag: 'scroll' }), () => panel('q'), () => hit('badge', 'badge/a', { id: 'a', kind: 'node' })];
   for (let i = 0; i < 6000; i++) { const s = rnd(2) ? w.r : w.l; switch (rnd(12)) { case 0: s.hit = hits[rnd(hits.length)](); break; case 1: w.press(s); break; case 2: w.release(s); break; case 3: w.cut(s); break; case 4: s.tracked = !s.tracked; break; case 5: s.there = !s.there; break; case 6: w.grip(s, !s.squeeze); break; case 7: s.b[4 + rnd(2)] = !!rnd(2); break; case 8: s.stick = [rnd(3) - 1, rnd(3) - 1]; break; case 9: w.ctx.tool = ['point', 'add', 'lasso', 'brush'][rnd(4)]; break; case 10: w.see(rnd(4) ? 'visible' : 'hidden'); break; default: w.turnBy(s, rnd(20) - 10, 60 + rnd(300)); } }
-  w.see('visible'); for (const s of [w.r, w.l]) { s.there = s.tracked = true; s.b = {}; } w.all.push(...w.input.cancel('close')); assert.equal(balanced(w.all), 0); const h = of(w.all, 'history'); assert.ok(h.filter(x => x.phase === 'start').length === h.filter(x => x.phase === 'end' || x.phase === 'cancel').length);
+  w.see('visible'); for (const s of [w.r, w.l]) { s.there = s.tracked = true; s.b = {}; } w.all.push(...w.input.cancel('close')); assert.equal(balanced(w.all), 0); let up = 0; for (const p of wheels(w.all)) { if (p === 'open') up++; else assert.ok(--up >= 0, 'a wheel that never opened'); } assert.equal(up, 0); const h = of(w.all, 'history'); assert.ok(h.filter(x => x.phase === 'start').length === h.filter(x => x.phase === 'end' || x.phase === 'cancel').length);
 });

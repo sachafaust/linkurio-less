@@ -1,4 +1,4 @@
-// What the panels of this folder that speak of the server share: requests, the age of the saved data model, and the
+// What the panels of this folder that speak of the server share: requests, the age of the saved data schema, and the
 // words for a connection. Words follow app.js. Pure, apart from the three functions that take `app`.
 import { counts } from '../doc.js';
 import { redact } from '../text.js';
@@ -10,10 +10,10 @@ export const send = (app, method, path, body = {}) => app.api(path, body, { meth
 export const graphBody = (app, extra) => { const b = app.S.budget; return { ...extra, on_screen: counts(app.S.doc), budget: { nodes: b.nodes, edges: b.edges, expand_limit: b.expand_limit, cypher_limit: b.cypher_limit } }; };
 export const failed = e => redact(e?.message || String(e));
 
-// ---------- the saved data model --------------------------------------------------------
+// ---------- the saved data schema --------------------------------------------------------
 export function ageText(seconds) { const s = Math.max(0, Math.round(Number(seconds) || 0)); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; }
 export function buildText(seconds) { const n = Number(seconds); return seconds == null || !Number.isFinite(n) ? '?' : n < 0.1 ? '<0.1' : n < 10 ? n.toFixed(1) : String(Math.round(n)); }
-/** cache = { view: the answer of /api/cache, at: when it came }. which: 'primary' (search and filters) or 'model' (the data model window). */
+/** cache = { view: the answer of /api/cache, at: when it came }. which: 'primary' (search and filters) or 'model' (the data schema window). */
 export const cacheItem = (cache, which = 'primary') => (cache?.view?.items || []).find(i => i.what === cache.view[which]) || null;
 const ageNow = (cache, item, now) => (Number(item.age) || 0) + Math.max(0, (now - cache.at) / 1000);
 /** The age, counted in half minutes, so that a panel is not painted again each second. */
@@ -40,7 +40,7 @@ export function connectionText(st) {
   return st.nodes == null ? join(st.database || 'Neo4j', 'read-only', bad) : join(st.server, st.database, countText(st), 'read-only');
 }
 export function countText(st) { const n = st.nodes == null ? null : `${st.nodes_floor ? 'at least ' : ''}${num(st.nodes)} nodes`; return n == null ? 'instances load as you explore' : st.edges == null ? n : `${n} · ${num(st.edges)} edges`; }
-/** The line under the data model: instanceCountLine() of the 2D page. */
+/** The line under the data schema: instanceCountLine() of the 2D page. */
 export function wholeGraph(st) {
   if (st?.nodes == null) return 'instance totals stay on the source until you search or expand'; if (st.edges != null) return `${num(st.nodes)} nodes and ${num(st.edges)} edges`;
   return `${st.nodes_floor ? 'at least ' : ''}${num(st.nodes)} nodes; relationship totals stay on the source`;

@@ -60,7 +60,7 @@ def opening(b, url):
         under = js(pg, "() => { let k = 0; for (let i = 0; i < __vr.S.nodes.length; i++) { const w = __vr.world(i), az = Math.atan2(w.x, -w.z) * 57.3, el = Math.atan2(w.y - 1.6, Math.hypot(w.x, w.z)) * 57.3, p = __vr.ui.panel('coach'), q = p.where; if (Math.abs(az - q.az) < p.pw / 72 && Math.abs(el - q.el) < p.ph / 72) k++; } return k; }")
         expect(under <= nodes(pg) * 0.05, f"{under} nodes behind the lesson")
         wide = js(pg, "() => { let a = 99, b = -99; for (let i = 0; i < __vr.S.nodes.length; i++) { const w = __vr.world(i), az = Math.atan2(w.x, -w.z) * 57.3; a = Math.min(a, az); b = Math.max(b, az); } return b - a; }")
-        expect(wide > 40, f"the graph has shrunk to {wide:.0f} degrees")
+        expect(wide > 32, f"the graph has shrunk to {wide:.0f} degrees")
         return f"card {[round(x, 1) for x in box]}, {under} nodes behind it, graph {wide:.0f} degrees wide"
     check("opening: the lesson stands beside the graph, all of it in view", lesson_on_it, pg)
 

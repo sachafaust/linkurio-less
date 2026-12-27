@@ -4,7 +4,7 @@
 // The same file is the module worker that computes the layouts.
 
 export const RADIUS = 0.85;   // 95% of the nodes of a layout lie within this, up, down, and in depth
-export const WIDE = { force: 1.85, families: 1.85, layers: 1.5, sphere: 1.3 }; // and this many times as far to the sides: a view is wider than it is high
+export const WIDE = { force: 1.85, families: 1.85, layers: 2.9, sphere: 1.3 }; // and this many times as far to the sides: a view is wider than it is high
 export const GAP = 0.05;      // free space wanted between two node surfaces
 export const LAYOUTS = ['force', 'hierarchical', 'radial', 'families', 'layers', 'sphere']; // the first three are those of the 2D page, and lie in one plane but for force
 export const SIDES = ['TB', 'BT', 'LR', 'RL'];
@@ -314,7 +314,7 @@ function radial(g, root) {
 }
 
 // Horizontal floors, one per family. The most connected floor sits in the middle of the stack.
-export const TILT = 0.52; // radians: at eye level a level floor is only a line
+export const TILT = 0.62; // radians: at eye level a level floor is only a line
 function layers(g, root) {
   let { of, members } = familyGroups(g, root, { max: 5, share: 0.6 });
   if (members.length < 3) ({ of, members } = number(Array.from(hops(g, root), h => 'h' + h)));
@@ -327,8 +327,8 @@ function layers(g, root) {
   // Order the floors so that linked floors are neighbours: best swap until none helps.
   const order = members.map((_, k) => k), cost = o => { let s = 0; for (let i = 0; i < K; i++) for (let j = i + 1; j < K; j++) s += w[o[i]][o[j]] * (j - i); return s + Math.abs(o.indexOf(of[root]) - (K - 1) / 2) * 6; };
   for (let better = true, now = cost(order); better;) { better = false; for (let i = 0; i < K; i++) for (let j = i + 1; j < K; j++) { [order[i], order[j]] = [order[j], order[i]]; const c = cost(order); if (c < now - 1e-9) { now = c; better = true; } else [order[i], order[j]] = [order[j], order[i]]; } }
-  const widest = Math.max(...members.map(m => m.length)), Rmax = Math.max(2.4, 0.62 * Math.sqrt(widest)), step = Rmax * clamp(2.7 / Math.max(1, K - 1), 0.56, 1.1);
-  const p = new Float32Array(g.n * 3), y = new Float32Array(g.n), lim = new Float32Array(g.n), start = force(g, root);
+  const widest = Math.max(...members.map(m => m.length)), Rmax = Math.max(2.4, 0.62 * Math.sqrt(widest)), step = Rmax * clamp(3 / Math.max(1, K - 1), 0.72, 1.2);
+  const p = new Float32Array(g.n * 3), y = new Float32Array(g.n), lim = new Float32Array(g.n), start = force(g, root), high = f => { const a = K > 1 ? f / (K - 1) - 0.5 : 0; return -(a + 0.22 * (a * a - 0.25)) * (K - 1); }; // the lower one stands, the more of it is seen from above, so the more room it needs
   order.forEach((k, f) => {
     const R = members[k].length < 2 ? 0.5 : clamp(0.95 * Math.sqrt(members[k].length), Rmax * 0.62, Rmax), list = members[k].filter(i => i !== root);
     // Phyllotaxis slots, filled by the direction each node has in the force layout.
@@ -339,13 +339,13 @@ function layers(g, root) {
       slots.forEach((s, q) => { if (s) { const e = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (e < bd) { bd = e; best = q; } } });
       p[i * 3] = slots[best][0]; p[i * 3 + 2] = slots[best][1]; slots[best] = null;
     }
-    for (const i of members[k]) { y[i] = ((K - 1) / 2 - f) * step; lim[i] = R; }
+    for (const i of members[k]) { y[i] = high(f) * step; lim[i] = R; }
   });
   const flat = q => { q[root * 3] = q[root * 3 + 2] = 0; for (let i = 0; i < g.n; i++) { q[i * 3 + 1] = y[i]; const l = Math.hypot(q[i * 3], q[i * 3 + 2]); if (l > lim[i] * 1.08) { q[i * 3] *= lim[i] * 1.08 / l; q[i * 3 + 2] *= lim[i] * 1.08 / l; } } };
   flat(p);
   const springs = g.links.filter(([a, b]) => a !== root && b !== root).map(([a, b]) => [a, b, of[a] === of[b] ? 0.95 : Math.abs(y[a] - y[b]), 0.1 / Math.sqrt(Math.min(g.deg[a], g.deg[b])), g.deg[b] / (g.deg[a] + g.deg[b])]);
   relax(p, g.n, { springs, iters: 140, charge: 0.06, range: 4, after: flat, heat: 0.7 });
-  for (let i = 0; i < g.n; i++) { p[i * 3] *= WIDE.layers; p[i * 3 + 2] *= 0.6; } // wide and shallow, so one floor does not cover the next
+  for (let i = 0; i < g.n; i++) { p[i * 3] *= WIDE.layers; p[i * 3 + 2] *= 0.42; } // wide and shallow, so that a gap stays open between one shelf and the next
   return { p, after: null, floors: y };
 }
 
@@ -428,7 +428,7 @@ function solve(job, from, onStep) {
     k *= fit(p, n, wide);
   }
   if (job.name === 'force') for (let round = 0; round < 3; round++) { unveil(p, g); separate(p, n, need, { iters: 40, reach }); centre(p, n); fit(p, n, wide); if (round === 2) separate(p, n, need, { iters: 60, reach }); }
-  if (made.floors) rotateX(p, TILT); // lean the stack toward the wearer
+  if (made.floors) { for (let i = 0; i < n; i++) p[i * 3 + 2] -= p[i * 3 + 1] * Math.tan(TILT); rotateX(p, TILT); } // each shelf leans toward the wearer, and the stack of them stands upright
   if (fixed) hold(g, p, from, fixed, true);
   return p;
 }

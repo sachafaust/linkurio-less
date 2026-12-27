@@ -50,7 +50,7 @@ export function wrap(text, width, size, weight = 400, maxLines = 3) {
     if (lines.length === maxLines - 1) { lines.push(fit(rest, width, size, weight)); return { lines, cut: true }; }
     let lo = 1, hi = Math.min(rest.length, 600);
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (measure(rest.slice(0, m), size, weight) <= width) lo = m; else hi = m - 1; }
-    let at = lo; for (let i = lo; i > lo * 0.3; i--) if ((i > lo * 0.6 ? /[\s:/_.,\-]/ : /\s/).test(rest[i - 1])) { at = i; break; }
+    let at = lo; for (let i = lo; i > lo * 0.3; i--) if ((i > lo * 0.6 ? /[\s:/_.,\-]/ : /\s/).test(rest[i - 1]) && !(/[.,]/.test(rest[i - 1]) && /\d/.test(rest[i] || ''))) { at = i; break; }
     lines.push(rest.slice(0, at).trimEnd()); rest = rest.slice(at).trimStart();
   }
   return { lines: lines.length ? lines : [''], cut: false };
@@ -116,11 +116,11 @@ export class List {
   draw(x, y, w, h, version, draw) { const o = ['c', px(y), px(y + h), px(x), px(y), px(w), px(h), String(version)]; Object.defineProperty(o, 'draw', { value: draw }); this.ops.push(o); }
   /**
    * A spot that can be pressed. The first zone that holds the point wins, so add the small ones first.
-   * o = { do, off, tip, repeat, menu, pull, danger, slide, shape: corner radius }. See widgets below for how they are used.
+   * o = { do, off, tip, repeat, menu, pull, out: it comes out whichever way it is pulled, danger, slide, shape: corner radius }. See widgets below for how they are used.
    */
   zone(id, x, y, w, h, o = {}) {
     const n = (this.ids.get(id) || 0) + 1; this.ids.set(id, n);
-    const z = { id: n > 1 ? `${id}#${n}` : id, x: px(x), y: px(y), w: px(w), h: px(h), r: px(o.shape ?? 0.4), do: o.do ?? null, off: o.off || null, tip: o.tip || null, repeat: !!o.repeat, live: !!o.live, menu: o.menu || null, pull: o.pull || null, danger: !!o.danger, slide: o.slide || null, move: !!o.move, inside: this.inside, target: null };
+    const z = { id: n > 1 ? `${id}#${n}` : id, x: px(x), y: px(y), w: px(w), h: px(h), r: px(o.shape ?? 0.4), do: o.do ?? null, off: o.off || null, tip: o.tip || null, repeat: !!o.repeat, live: !!o.live, menu: o.menu || null, pull: o.pull || null, danger: !!o.danger, slide: o.slide || null, move: !!o.move, out: !!o.out, inside: this.inside, target: null };
     this.zones.push(z); return z;
   }
 
@@ -284,8 +284,8 @@ export class List {
   radio(id, list, current, pick) { for (const o of list) this.row({ ...o, id: `${id}/${o.id}`, radio: o.id === current, do: () => pick(o.id) }); return this; }
   /** Buttons joined in one bar, one of them on: NODES | EDGES, TB BT LR RL. */
   segment(id, list, current, pick) {
-    const C = this.C, w = this.w / list.length, h = 3; this.box(this.x, this.y, this.w, h, { r: 0.4, line: C.edge });
-    list.forEach((t, i) => { const x = this.x + i * w, on = t.id === current, ink = t.off ? C.off : on ? '#ffffff' : C.text; if (on) this.box(x, this.y, w, h, { r: 0.4, fill: C.tealFill }); if (t.icon) this.glyph(t.icon, x + (t.label ? 1.4 : w / 2), this.y + h / 2, 1.7, ink); if (t.label) this.put(t.label, x + w / 2 + (t.icon ? 1 : 0), this.y + h / 2, { size: T.label, weight: 500, color: ink, align: 'center', w: w - 0.6 - (t.icon ? 2 : 0) }); this.zone(`${id}/${t.id}`, x, this.y, w, h, { do: () => pick(t.id), off: t.off, tip: t.tip }); });
+    const C = this.C, h = 3, need = list.map(t => (t.label ? measure(t.label, px(T.label), 500) / U + 0.65 : 0) + (t.icon ? 2 : 0)), even = this.w / list.length, spare = (this.w - need.reduce((a, x) => a + x, 0)) / list.length, wide = need.map(x => (spare < 0 || need.every(q => q <= even) ? even : x + spare)); let next = this.x; this.box(this.x, this.y, this.w, h, { r: 0.4, line: C.edge }); // as wide as each other, or, when one would be cut, as wide as each name needs
+    list.forEach((t, i) => { const w = wide[i], x = next; next += w; const on = t.id === current, ink = t.off ? C.off : on ? '#ffffff' : C.text; if (on) this.box(x, this.y, w, h, { r: 0.4, fill: C.tealFill }); if (t.icon) this.glyph(t.icon, x + (t.label ? 1.4 : w / 2), this.y + h / 2, 1.7, ink); if (t.label) this.put(t.label, x + w / 2 + (t.icon ? 1 : 0), this.y + h / 2, { size: T.label, weight: 500, color: ink, align: 'center', w: w - 0.6 - (t.icon ? 2 : 0) }); this.zone(`${id}/${t.id}`, x, this.y, w, h, { do: () => pick(t.id), off: t.off, tip: t.tip }); });
     this.sideways.push({ y: px(this.y), h: px(h), rank: 1, do: by => { const t = list[list.findIndex(q => q.id === current) + by]; if (t && !t.off) return pick(t.id); } }); this.y += h + GAP; return this;
   }
   /** A box that opens a list. options = [{ id, label, icon, off }]. More than 12, or filter: true, gets a filter field. */
@@ -311,6 +311,20 @@ export class List {
     this.box(x, mid - 0.2, w, 0.4, { r: 0.2, fill: C.track }); this.box(x, mid - 0.2, w * f, 0.4, { r: 0.2, fill: off ? C.off : C.tealFill }); this.handle(x + w * f, mid, off);
     const set = (v, phase) => { if (phase === 'cancel') { delete s[k]; return live?.(value); } if (phase === 'end') { delete s[k]; return v === value ? undefined : pick(v); } s[k] = v; return live?.(v); };
     this.zone(id, this.x, this.y, this.w, 3.2, { off, do: e => set(near(min + this.along(e, 0.9) * (max - min)), 'end'), slide: { x: px(x), w: px(w), move: (q, phase) => set(near(min + q * (max - min)), phase), nudge: by => set(near((s[k] ?? value) + by * (step || (max - min) / 20)), 'end') } }); this.y += 3.4; return this;
+  }
+  /**
+   * A setting with a range in one row of 3°: minus, the name over a track, the value, plus. It counts at once, also while the handle is held.
+   * made: the value it came with. When it was changed a small mark stands under the value, and a press there puts it back.
+   */
+  dial(id, { label, value, min, max, step, made, format = tidy, pick, tip }) {
+    const C = this.C, s = this.state, k = '~' + id, y = this.y, h = 3, kw = 2.9, vw = 3.7, x = this.x + kw + 0.35, w = this.w - 2 * kw - vw - 0.7, vx = x + w + 0.35, f = clamp((value - min) / (max - min), 0, 1), changed = Math.abs(value - made) > step / 10;
+    const near = v => clamp(Math.round((min + Math.round((v - min) / step) * step) * 1000) / 1000, min, max), to = v => { const n = near(v); return n === value ? undefined : pick(n); };
+    for (const [way, icon, kx, end] of [[-1, 'Minus', this.x, value <= min && 'This is the least'], [1, 'Plus', this.x + this.w - kw, value >= max && 'This is the most']]) {
+      this.box(kx + 0.1, y + 0.25, kw - 0.2, h - 0.5, { r: 0.4, line: end ? C.line : C.edge }); this.key({ id: id + (way < 0 ? '/-' : '/+'), icon, tone: 'link', off: end || null, repeat: true, do: () => to(value + way * step) }, kx, y, kw, h); // the press counts between the rows too
+    }
+    this.put(label, x, y + 0.85, { size: T.label, w }); const mid = y + 2.2, sx = x + 0.5, sw = w - 1; this.box(sx, mid - 0.16, sw, 0.32, { r: 0.16, fill: C.track }); this.box(sx + sw * clamp((made - min) / (max - min), 0, 1) - 0.06, mid - 0.45, 0.12, 0.9, { r: 0, fill: C.muted }); this.box(sx, mid - 0.16, sw * f, 0.32, { r: 0.16, fill: C.tealFill }); this.box(sx + sw * f - 0.55, mid - 0.6, 1.1, 1.2, { r: 0.4, fill: CREAM, line: C.tealFill, lw: 0.12 });
+    this.put(format(value), vx + vw / 2, changed ? y + 0.85 : y + h / 2, { size: T.label, weight: 600, align: 'center', color: changed ? C.teal : C.text, w: vw }); if (changed) { this.glyph('Refresh', vx + vw / 2, mid, 1.4, C.teal, true); this.zone(id + '/made', vx, y, vw, h, { do: () => pick(made), tip: `Put back ${format(made)}` }); }
+    this.zone(id, x, y, w, h, { tip, do: e => to(min + clamp((e.x * w - 0.5) / sw, 0, 1) * (max - min)), slide: { x: px(sx), w: px(sw), nudge: by => to(value + by * step), move: (q, phase) => { if (phase === 'cancel') { const was = s[k]; delete s[k]; return was === undefined || was === value ? undefined : pick(was); } s[k] ??= value; if (phase === 'end') delete s[k]; return to(min + q * (max - min)); } } }); this.y += h; return this;
   }
   along(e, inset) { return clamp((e.x * this.w - inset) / (this.w - 2 * inset), 0, 1); }
   handle(x, y, off = false, on = false) { this.box(x - 0.7, y - 0.95, 1.4, 1.9, { r: 0.45, fill: off ? this.C.line : CREAM, line: off ? this.C.off : on ? this.C.teal : this.C.tealFill, lw: 0.13 }); }
@@ -381,7 +395,7 @@ export class List {
   tiles(list, { across = 2, h = 5.2 } = {}) {
     const C = this.C, w = (this.w - GAP * (across - 1)) / across; list.forEach((t, i) => {
       const x = this.x + (i % across) * (w + GAP), y = this.y + Math.floor(i / across) * (h + GAP), ink = t.off ? C.off : t.on ? C.teal : C.text; this.box(x, y, w, h, { r: 0.45, fill: t.on ? C.tealSoft : C.raised, line: t.on ? C.teal : null }); if (t.icon) this.glyph(t.icon, x + 1.9, y + h / 2, 2, ink);
-      const tx = x + (t.icon ? 3.6 : 0.9), tw = w - (tx - x) - 0.6, sub = t.sub ? wrap(t.sub, tw * U, px(T.small), 400, Math.max(1, Math.floor((h - 2.6) / 1.45))).lines : [], top = y + (h - 1.8 - sub.length * 1.45) / 2; this.put(t.label, tx, top + 0.9, { weight: 500, color: ink, w: tw }); sub.forEach((s, k) => this.put(s, tx, top + 2.4 + k * 1.45, { size: T.small, color: C.muted, w: tw + 0.1 })); this.zone(t.id, x, y, w, h, { ...t, shape: 0.45 });
+      const tx = x + (t.icon ? 3.6 : 0.9), tw = w - (tx - x) - 0.6, sub = t.sub ? wrap(t.sub, tw * U, px(T.small), 400, Math.max(1, Math.floor((h - 2.6) / 1.45))).lines : [], top = y + (h - 1.8 - sub.length * 1.45) / 2; this.put(t.label, tx, top + 0.9, { size: T.body * Math.max(0.85, Math.min(1, tw / (measure(t.label, px(T.body), 500) / U + 0.05))), weight: 500, color: ink, w: tw }); /* a little smaller before it is cut */ sub.forEach((s, k) => this.put(s, tx, top + 2.4 + k * 1.45, { size: T.small, color: C.muted, w: tw + 0.1 })); this.zone(t.id, x, y, w, h, { ...t, shape: 0.45 });
     }); this.y += Math.ceil(list.length / across) * (h + GAP); return this;
   }
 
@@ -443,10 +457,11 @@ export function dry(def, m, host = {}) {
 export function frame(def, host, m, w, h) {
   const C = host.C, bar = def.look === 'bar', l = new List(host, w, h, { pad: def.pad ?? (bar ? 0.4 : PAD) }); if (def.look !== 'none') l.box(0.06, 0.06, w - 0.12, h - 0.12, { r: 0.6, fill: bar ? BAR.bg : C.card, line: bar ? BAR.line : C.edge });
   const title = typeof def.title === 'function' ? def.title(m, host.args || {}) : def.title;
+  if (title && def.slot !== 'dialog' || def.grab) l.box(w / 2 - 2.6, 0.42, 5.2, 0.42, { r: 0.21, fill: C.muted }); if (def.grab) l.y += 0.7; // the handle it is moved by
   if (title) {
     let x = l.x, right = w - 0.5; if (def.close !== false) { const first = host.inner === 'left', at = first ? 0.5 : right -= 3.1; l.iconKey({ id: 'close', icon: 'Close', color: C.muted, tip: 'Close', do: { close: true } }, at, 0.6); if (first) x = 3.9; } // at the corner that is nearer the middle of the view
     for (const a of [...(def.actions?.(m, host) || [])].filter(Boolean).reverse()) { right -= 3.1; l.iconKey(a, right, 0.6); } if (def.icon) { l.glyph(def.icon, x + 1, 2.15, 2, C.teal); x += 2.7; }
     l.put(String(title).toUpperCase(), x, 2.15, { size: T.head, weight: 500, w: right - x - 0.3 }); l.zone('title', x - 0.3, 0, right - x + 0.3, 4, { move: true }); l.y = 4.3;
   }
-  def.layout(l, m); if (!l.body) l.need = l.y + l.foot + l.pad; if (bar && !def.passing) l.zone('bar', 0, 0, w, h, { move: true }); return l;
+  def.layout(l, m); if (!l.body) l.need = l.y + l.foot + l.pad; if (bar && !def.passing) l.zone('bar', 0, 0, w, h, { move: true }); if (def.grab) l.zone('grab', 0, 0, w, h, { move: true, tip: 'Drag it to where you want it' }); return l;
 }
