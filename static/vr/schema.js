@@ -108,6 +108,8 @@ export function roundOf(at, name, floors = null) {
   const k = Math.min(1.5, Math.sqrt(wide * tall / n / (NEAR[0] * NEAR[1]))) * 0.95; spread(x, y, NEAR[0] * k, NEAR[1] * k, { row, box: [-wide / 2, -tall / 2, wide / 2, tall / 2] });
   const front = Math.max(...Z), deep = front - Math.min(...Z); for (let i = 0; i < n; i++) out.set(onWall(x[i], y[i] + mid, WALL.radius * (1 + (name === 'force' && deep > 1e-3 ? DEEP * (front - Z[i]) / deep : 0))), i * 3); return { at: out, wide };
 }
+/** Families whose own color is nearly that of another one: Findings and Compute are both orange, GCP and Storage both green. As large areas one above the other they need colors of their own. */
+export const SHELF_COLOR = { findings: '#d9c414', gcp: '#0a9bb0' };
 /**
  * The floors of the Layers picture as shelves round the wearer, one above the other with a clear gap between them. Each leans towards
  * the wearer: its front edge is the nearest and the lowest part of it, with a board under it that holds its name, and the types stand on it.
@@ -116,8 +118,6 @@ export function roundOf(at, name, floors = null) {
  * to the front edge, and from there to the back edge }, which signs.js draws.
  */
 export const SHELF = { front: WALL.radius, lean: 0.6, head: 3.7, gap: 2.3, foot: 1.7, over: 0.3, most: 87, mid: 13 }; // metres, and degrees: the board, between two shelves, from the front edge to the middle of the first row, behind the last one, all shelves together, and where their middle is
-/** Families whose own color is nearly that of another one: Findings and Compute are both orange, GCP and Storage both green. As large areas one above the other they need colors of their own. */
-export const SHELF_COLOR = { findings: '#d9c414', gcp: '#0a9bb0' };
 export function tiersOf(at, floors) {
   const n = at.length / 3, out = new Float32Array(at.length), size = wallFor(n), { head, gap, foot, over, front, lean } = SHELF, list = [...floors.filter(f => f.name !== 'Other'), ...floors.filter(f => f.name === 'Other')], K = list.length, own = head + gap + foot + over, bands = [];
   const wide = Math.min(size.wide - 40, Math.max(80, n * 0.7)), free = Math.min(SHELF.most - own * K, Math.max(NEAR[1] * 0.4 * K, n * NEAR[0] * NEAR[1] * 0.62 / wide)), part = f => Math.max(0, f.of.length - wide / NEAR[0] * 0.6) ** 0.6, sum = list.reduce((a, f) => a + part(f), 0); let top = SHELF.mid + (free + own * K - gap) / 2;

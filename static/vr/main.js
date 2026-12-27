@@ -419,7 +419,8 @@ function closeOne(ctx) {
 
 // ---------- what a ray meets -----------------------------------------------------------------
 const EMPTY = Object.freeze({ on: 'empty', key: 'empty', id: null, ids: Object.freeze([]), kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: Object.freeze([0, 0, 0]) });
-const targets = new Map(), rays = [{}, {}, {}, {}]; let again = null, lastTap = -1e9; // targets: one object for each thing, so pointing makes little garbage
+/* targets: one object for each thing, so pointing makes little garbage */ const targets = new Map(), rays = [{}, {}, {}, {}]; let again = null, lastTap = -1e9, tappedAt = null; // tappedAt: which way the ray pointed when it last pressed something of the graph
+const holdsStill = src => { const d = tappedAt && rayOf(src); return !!d && d[0] * tappedAt[0] + d[1] * tappedAt[1] + d[2] * tappedAt[2] > Math.cos(1.5 * DEG); };
 function targetOf(on, id, kind = null, ids = EMPTY.ids) { const key = `${on}/${id}`; let t = targets.get(key); if (!t) targets.set(key, t = { on, key, id, ids, kind, panel: null, control: null, drag: 'none', off: false }); return t; }
 const hitAt = (t, dist, ray) => ({ on: t.on, key: t.key, id: t.id, ids: t.ids, kind: t.kind, panel: t.panel, control: t.control, drag: t.drag, off: t.off, out: t.out, loose: t.on === 'node' && space.inside > 0 && canPull(t.id), dist, point: [ray.o[0] + ray.d[0] * dist, ray.o[1] + ray.d[1] * dist, ray.o[2] + ray.d[2] * dist] });
 /** On the wall a press takes hold of all of it. A category that is selected, or that stands in front of it already, comes alone. */
@@ -488,7 +489,7 @@ function onIntent(i, dt) {
     case 'hover': ui.handle(i); setHover(i); break;
     case 'settle': cue('target', i); break;
     case 'peek': if (i.on) cue('peek', i); peekCard(i.on ? i.hit : null); break;
-    case 'tap': lastTap = i.t; tap(i); break;
+    case 'tap': lastTap = i.t; tappedAt = ['node', 'badge', 'link'].includes(i.hit.on) ? [...rayOf(i.src)] : null; tap(i); break;
     case 'drag': drag(i); break;
     case 'hold': { if (i.hit.on === 'empty') { if (i.phase === 'fill' && !wheelAt.has(i.src)) { wheelAt.set(i.src, true); wheel.prepare(slices()); } else if (i.phase === 'stop') { wheelAt.delete(i.src); wheel.close(); } } const s = hands.slot(i.src); if (s) s.fill = i.phase === 'fill' ? i.k : 0; if (i.phase === 'fill' && !holding) cue('hold-fill', i); holding = i.phase === 'fill'; break; }
     case 'menu': comeAlong(); if (ui.menuOpen()) ui.closeMenu(); if (!S.ready) refuse('Initializing…', i); else if (i.hit.on !== 'handle') menuAt(i.hit, i); break;
@@ -668,8 +669,9 @@ let keyHeld = false; for (const type of ['keydown', 'keyup', 'blur']) addEventLi
 /** True while the next press may follow at once: right after one, with a modifier or a tool, or while a ray rests on a node, also the one just pressed. */
 function busyAiming(now) {
   if (seenRoom && (keyHeld || S.mode.mods.add || S.mode.mods.near || S.mode.tool !== 'point' || S.chip?.kind === 'loop')) return true; const since = now - lastTap; if (since < STILL) return true; if (since > WAITS) return false;
-  if (since > RESTS) return [...hovers].some(([src, h]) => (pointing == null || src === pointing) && ['node', 'badge', 'link'].includes(h.on)); // it still rests on one: that is where the next press goes
-  for (const h of hovers.values()) if (['node', 'badge', 'link'].includes(h.on)) return true; return false; // on the node just pressed too: a second press may still come
+  const on = (src, h) => ['node', 'badge', 'link'].includes(h.on) || h.on === 'panel' && holdsStill(src); // it still rests on one, or on the details that have opened in front of it
+  if (since > RESTS) return [...hovers].some(([src, h]) => (pointing == null || src === pointing) && on(src, h)); // that is where the next press goes
+  for (const [src, h] of hovers) if (on(src, h)) return true; return false; // on the node just pressed too: a second press may still come
 }
 const ctx = { typing: false, dialog: false, menu: false, tool: 'point', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, wheel: true, room: 'graph', power: false, again: false }, frameIn = { t: 0, dt: 0, head: { p: [0, 0, 0], q: [0, 0, 0, 1] }, ctx, sources: [] }, caster = new THREE.Raycaster(), xy = new THREE.Vector2();
 const mouseSample = { id: MOUSE, hand: 'right', kind: 'mouse', profile: '', tracked: true, ray: mouseRay, grip: null, buttons: [{ pressed: false, touched: false, value: 0 }], axes: [], joints: null, hit: EMPTY, near: null, poke: null };

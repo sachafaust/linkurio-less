@@ -395,7 +395,7 @@ export class List {
   tiles(list, { across = 2, h = 5.2 } = {}) {
     const C = this.C, w = (this.w - GAP * (across - 1)) / across; list.forEach((t, i) => {
       const x = this.x + (i % across) * (w + GAP), y = this.y + Math.floor(i / across) * (h + GAP), ink = t.off ? C.off : t.on ? C.teal : C.text; this.box(x, y, w, h, { r: 0.45, fill: t.on ? C.tealSoft : C.raised, line: t.on ? C.teal : null }); if (t.icon) this.glyph(t.icon, x + 1.9, y + h / 2, 2, ink);
-      const tx = x + (t.icon ? 3.6 : 0.9), tw = w - (tx - x) - 0.6, sub = t.sub ? wrap(t.sub, tw * U, px(T.small), 400, Math.max(1, Math.floor((h - 2.6) / 1.45))).lines : [], top = y + (h - 1.8 - sub.length * 1.45) / 2; this.put(t.label, tx, top + 0.9, { weight: 500, color: ink, w: tw }); sub.forEach((s, k) => this.put(s, tx, top + 2.4 + k * 1.45, { size: T.small, color: C.muted, w: tw + 0.1 })); this.zone(t.id, x, y, w, h, { ...t, shape: 0.45 });
+      const tx = x + (t.icon ? 3.6 : 0.9), tw = w - (tx - x) - 0.6, sub = t.sub ? wrap(t.sub, tw * U, px(T.small), 400, Math.max(1, Math.floor((h - 2.6) / 1.45))).lines : [], top = y + (h - 1.8 - sub.length * 1.45) / 2; this.put(t.label, tx, top + 0.9, { size: T.body * Math.max(0.85, Math.min(1, tw / (measure(t.label, px(T.body), 500) / U + 0.05))), weight: 500, color: ink, w: tw }); /* a little smaller before it is cut */ sub.forEach((s, k) => this.put(s, tx, top + 2.4 + k * 1.45, { size: T.small, color: C.muted, w: tw + 0.1 })); this.zone(t.id, x, y, w, h, { ...t, shape: 0.45 });
     }); this.y += Math.ceil(list.length / across) * (h + GAP); return this;
   }
 

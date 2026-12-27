@@ -19,7 +19,7 @@ def one(pg, kind, side="right"):
 
 def home(pg):
     pg.wait_for_function("!__vr.powers.on.state().busy && !__vr.view.to", timeout=20000)
-    pg.wait_for_timeout(600)
+    pg.wait_for_function("!__vr.S.moving", timeout=3000)  # nodes that land far below the graph need a little longer than the others
     expect(D.js(pg, "Math.max(...__vr.S.pos.map((v, i) => Math.abs(v - __vr.S.rest[i]))) < 2e-3"), "not all are home")
 
 
