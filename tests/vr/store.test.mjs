@@ -137,7 +137,8 @@ test('P-75 preferences survive a reload; unknown keys throw; damaged values fall
   assert.equal(q.blade, 'pointer'); store.setPref('blade', 'sword'); assert.equal(setup(b).store.prefs().blade, 'sword'); b.m.set('gx:vr:prefs', '{"blade":"axe"}'); assert.equal(store.prefs().blade, 'pointer');
 });
 test('wrist keys nobody chose become the new ones, once', () => {
-  const NEW = ['undo', 'filters', 'powers', 'home'], OLD = ['undo', 'search', 'home', 'settings'], b = memory(), { store } = setup(b); assert.deepEqual(store.prefs().wristKeys, NEW); b.m.set('gx:vr:prefs', JSON.stringify({ wristKeys: OLD, sound: false })); assert.deepEqual(store.prefs().wristKeys, NEW); assert.equal(store.prefs().sound, false);
+  const NEW = ['search', 'filters', 'home', 'photo'], OLD = ['undo', 'filters', 'powers', 'home'], b = memory(), { store } = setup(b); assert.deepEqual(store.prefs().wristKeys, NEW); b.m.set('gx:vr:prefs', JSON.stringify({ wristKeys: OLD, sound: false })); assert.deepEqual(store.prefs().wristKeys, NEW); assert.equal(store.prefs().sound, false);
+  b.m.set('gx:vr:prefs', JSON.stringify({ wristKeys: ['undo', 'search', 'home', 'settings'], rev: 2 })); assert.deepEqual(store.prefs().wristKeys, NEW, 'and those before them');
   store.setPref('sound', true); store.setPref('wristKeys', OLD); assert.deepEqual(store.prefs().wristKeys, OLD, 'chosen now, so they stay'); assert.equal(store.prefs().rev, undefined);
   b.m.set('gx:vr:prefs', JSON.stringify({ wristKeys: ['photo', 'search', 'home', 'settings'] })); assert.equal(store.prefs().wristKeys[0], 'photo');
 });

@@ -28,7 +28,7 @@ import { createExit } from './exit.js';
 import { createWheel } from './wheel.js';
 import { shortcut } from './shortcuts.js';
 import { createCarry } from './carry.js';
-import { createWear } from './wear.js';
+import { createPair } from './pair.js';
 import { bend, sizeOf, WALL } from './schema.js';
 import { redact } from './text.js';
 
@@ -402,7 +402,7 @@ const hitAt = (t, dist, ray) => ({ on: t.on, key: t.key, id: t.id, ids: t.ids, k
 const canPull = id => S.sel.nodes.has(id) || space.isOut(S.G.index.get(id) ?? 0);
 const modal = () => !!ui.dialog() || !!ui.typing() || data.finding;
 function hit(ray, aim, slot = 3) {
-  const h = ui.group.visible ? ui.hit(ray, rays[slot], slot === carry.slot ? ui.panel('wrist') : null) : null, panel = () => { const t = ui.target(h); return hitAt(t, h.dist, ray); }; if (h && (h.panel.base.over || h.panel.name === 'power' || modal())) return panel(); /* the keys of a power can always be reached, also through what it holds in front of them */ if (!graph.visible || modal() || !live()) return h ? panel() : EMPTY;
+  const h = ui.group.visible ? ui.hit(ray, rays[slot], slot === carry.slot ? ui.panel('wrist') : slot === wear.slot ? ui.panel('kit') : null) : null, panel = () => { const t = ui.target(h); return hitAt(t, h.dist, ray); }; if (h && (h.panel.base.over || h.panel.name === 'power' || modal())) return panel(); /* the keys of a power can always be reached, also through what it holds in front of them */ if (!graph.visible || modal() || !live()) return h ? panel() : EMPTY;
   R.origin.fromArray(ray.o); R.direction.fromArray(ray.d); const thing = app.things.length ? thingAt(ray, h ? h.dist : Infinity, aim.node) : null; if (thing) return thing; const G = S.G, near = again && performance.now() < again.until && v1.copy(R.direction).angleTo(v2.fromArray(again.d)) < 2.5 * DEG ? again.hit : null;
   const held = aim.stickyKey?.startsWith('node/') ? G.index.get(aim.stickyKey.slice(5)) ?? -1 : -1; let i = view.pickNode(R, h ? 1e-4 : aim.node, window.__emulate && !aim.peek ? -1 : held);
   if (aim.peek && held >= 0 && i !== held && i < 0) { worldOf(held, v1).sub(R.origin); if (v1.angleTo(R.direction) < 1 * DEG + Math.atan2(view.radius(held) * pose.scale, v1.length())) i = held; }
@@ -426,15 +426,15 @@ function nearest(p) { // the node next to a pinch
   if (!graph.visible || modal() || !S.G.nodes.length) return null; local(v1.fromArray(p), v2); let best = -1, least = Infinity; for (let i = 0; i < S.G.nodes.length; i++) { if (S.G.hidden[i] || S.mode.peel?.mask?.[i]) continue; const d = Math.hypot(S.pos[i * 3] - v2.x, S.pos[i * 3 + 1] - v2.y, S.pos[i * 3 + 2] - v2.z) - view.radius(i); if (d < least) { least = d; best = i; } }
   if (best < 0 || least * pose.scale > 0.12) return null; const n = S.G.nodes[best], h = hitAt(targetOf('node', n.id, n.kind), 0, { o: where(best), d: [0, 0, 0] }); h.dist = Math.max(0, least * pose.scale); return h;
 }
-const hands = createHands({ scene, xr: renderer.xr, input, labels, hit, near: nearest, poke: (slot, tip) => (slot === carry.slot ? null : ui.poke(slot, tip)), coming: () => setTimeout(() => { place(); touchUi(); }) });
+const hands = createHands({ scene, xr: renderer.xr, input, labels, hit, near: nearest, poke: (slot, tip) => (slot === carry.slot || slot === wear.slot ? null : ui.poke(slot, tip)), coming: () => setTimeout(() => { place(); touchUi(); }) });
 /** The display on the wrist, the flick that fetches a node, and the pockets. */
 const carry = createCarry({
   ui, hands, view, head, S, store, data, sim, gestures: { values: () => gestures.values() }, sources: () => frameIn.sources, prefs: () => prefs, flat: () => flat(), modal: () => modal(), coaching: () => coach.active, style: () => style, worldOf: i => worldOf(i), local: (p, out) => local(p, out), radius: i => view.radius(i) * pose.scale,
   cue: (name, i) => cue(name, i), touch: () => touchUi(), say: n => say(n), run: (c, x) => run(c, x), setPref: (k, x) => setPref(k, x), nameOf: (id, n) => (S.G.index.has(id) ? nameOf(id) : style.nodeCaption(n)), select: id => setSel(S.mode.tool === 'add' ? Sel.add(S.sel, { nodes: [id] }, { kind: 'node', id }) : Sel.only({ nodes: [id] }, { kind: 'node', id })),
   /** Where in the graph a place in the world is, no further out than a drag may go. */ spot: p => { local(v1.fromArray(p), v2); let most = 2.2; for (let k = 0; k < S.rest.length; k += 3) most = Math.max(most, Math.hypot(S.rest[k], S.rest[k + 1], S.rest[k + 2]) * 1.1); if (v2.length() > most) v2.setLength(most); return v2.toArray(); },
 });
-/** The cuff that is worn, and the menu that unfolds out of it. Without it the display is the flat panel. */
-const wear = createWear({ scene, renderer, ui, hands, carry, head, powers, icons: window.ICONS, theme: () => theme, prefs: () => prefs, coaching: () => coach.active, setPref: (k, x) => setPref(k, x), touch: () => touchUi() });
+/** The two gloves, the menus that rise out of them, and the display on the hand that points. Without the gloves both displays are plain panels. */
+const wear = createPair({ modal: () => modal(), flat: () => flat(), cue: (n, i) => cue(n, i), data, S, scene, renderer, ui, hands, carry, head, powers, icons: window.ICONS, theme: () => theme, prefs: () => prefs, coaching: () => coach.active, setPref: (k, x) => setPref(k, x), touch: () => touchUi() });
 const mouse = createFlat({ canvas, input, on: {
   now: () => readInput(performance.now(), 0.001), active: () => flat() && live() && VR.ready !== undefined, press() { if (!flat() || live()) return false; if (VR.ready && xrOk) enterVR(); return true; }, pinch: () => handleAll(input.cancel('second')), zoom: f => { if (!modal()) powers.on?.wheel ? powers.on.wheel(f) : space.zoom(f); }, pan(dx, dy) { if (modal()) return; const k = 2 * Math.tan(camera.fov / 2 * DEG) * (space.inside || pose.pos.length()) / innerHeight; space.move(v1.set(dx * k, -dy * k, 0)); },
   menu() { const h = mouseHit; if (ui.menuOpen()) ui.closeMenu(); if (h.on === 'panel') { if (h.panel !== 'menu') ui.handle({ type: 'menu', hit: h, src: MOUSE, kind: 'mouse' }); return; } if (S.ready && !modal()) menuAt(h, { src: MOUSE, by: 'button' }); }, key: onKey,
@@ -672,7 +672,7 @@ renderer.setAnimationLoop((t, frame) => {
   if (S.chip?.until && now > S.chip.until) { S.chip = S.mode.peel ? peelChip() : null; touchUi(); } if (S.mode.peel && (moving || held)) peelNow(); if (S.busy?.ids.length && now - pulseAt > 1300) { pulseAt = now; view.pulse(indexes(S.busy.ids)); }
   if (uiOld) refreshUi(); wear.frame(dt); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() === 'settings' ? 0.25 : ui.dialog() || data.finding ? 0.65 : 0; /* a setting shows on the graph as it is changed */ if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
   if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; headOf.inside = space.inside > 0 || !!powers.on?.clear; view.update(dt, headOf); if (room === plan && drawnAt !== view.tally.version) { drawnAt = view.tally.version; touchUi(); } ui.update(dt); wheel.update(dt, prefs.reduceMotion);
-  if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.firstSession = firstSession; labelOf.open = ui.dialog() === 'help'; labelOf.on = S.power && !labelOf.open ? false : null; /* a power gives the buttons other work, and hands that are held up would cover it */ labelOf.call = data.coach?.call || null; labelOf.skip = carry.hand; labelOf.clear = wear.clear; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
+  if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.firstSession = firstSession; labelOf.open = ui.dialog() === 'help'; labelOf.on = S.power && !labelOf.open ? false : null; /* a power gives the buttons other work, and hands that are held up would cover it */ labelOf.call = data.coach?.call || null; labelOf.skip = carry.hand || wear.hand; labelOf.clear = wear.clear; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
   else canvas.style.cursor = !live() ? 'pointer' : held ? 'grabbing' : LOOP.has(S.mode.tool) || S.mode.tool === 'brush' ? 'crosshair' : mouseHit.on === 'panel' ? mouseHit.control && !mouseHit.off ? 'pointer' : 'default' : mouseHit.on === 'empty' ? 'grab' : 'pointer';
   renderer.render(scene, camera); if (snapped) photograph(); stats.jsMs = stats.jsMs * 0.95 + (performance.now() - now) * 0.05; stats.draws = renderer.info.render.calls; stats.tris = renderer.info.render.triangles;
 });

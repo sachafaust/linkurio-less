@@ -9,7 +9,7 @@ export const SHORTCUTS = {
   filters: split({ label: 'Filters', icon: 'FilterVariant', run: cmd('panel', { name: 'filters' }) }, { label: 'Show', icon: 'Eye', run: cmd('model.areas') }),
   focus: split({ label: 'Focus', icon: 'CrosshairsGps', run: cmd('focus.toggle') }, { label: 'Open links', icon: 'ArrowExpandAll', run: cmd('model.expand') }),
   home: split({ label: 'Reset view', icon: 'Home', run: cmd('fit') }, { label: 'Fit', icon: 'CrosshairsGps', run: cmd('fit') }),
-  model: split({ label: 'Data model', icon: 'DatabaseOutline', run: cmd('model.open') }, { label: 'Graph', icon: 'GraphOutline', run: cmd('model.close') }),
+  model: split({ label: 'Data schema', icon: 'DatabaseOutline', run: cmd('model.open') }, { label: 'Graph', icon: 'GraphOutline', run: cmd('model.close') }),
   settings: both('Settings', 'Cog', cmd('dialog', { name: 'settings' })), powers: both('Powers', 'AutoFix', cmd('dialog', { name: 'powers' })), photo: both('Photo', 'Camera', cmd('shot.take')),
   expand: one('Expand', 'ArrowExpandAll', cmd('expand.selection')), pin: one('Pin', 'PinOutline', cmd('pin')), lasso: one('Lasso', 'Lasso', cmd('tool', { name: 'lasso' })), brush: one('Brush', 'Brush', cmd('tool', { name: 'brush' })), add: both('Add', 'PlusBoxMultipleOutline', cmd('tool', { name: 'add' })),
   minimap: one('Minimap', 'MapOutline', cmd('minimap')), cypher: one('Cypher', 'CodeBracesBox', cmd('cypher.open')), theme: both('Theme', 'ThemeLightDark', cmd('theme')), help: both('Help', 'HelpCircleOutline', cmd('help')),

@@ -7,7 +7,7 @@ import { FONT, wrap } from './panels/_kit.js';
 const DEG = Math.PI / 180, STEP = 45, DEAD = 4, BACK = 3.4, STICKY = 7; // degrees the ray moves: out of the middle, back into it, and past the edge of a slice before the next one takes over
 const HALF = 12, HOLE = 0.335, FRONT = 41; // degrees from the middle to the rim as the eye sees it, the part of it that is the hole, and drawn over every panel, under the hands
 const S = 832, PX = S / 2 / (HALF * 1.03), CW = S * 2 / 5, CH = 236, R = HALF * PX; // pixels: one plate, one degree, a cell for the middle, the radius
-const INK = { // dark glass in a metal rim, as the menu on the wrist (LOOK in glove.js), in both themes
+const INK = { // dark glass in a metal rim, in both themes, as the menus on the wrists
   dark: { fill: '#1d2328', edge: '#59636d', hole: '#0e1216', text: '#f3ead7', icon: '#2dd4bf', muted: '#a3abb3', pale: '#667079', palefill: '#14181c', on: '#14706a', rim: '#2dd4bf', offOn: '#3a434b' },
   light: { fill: '#1d2328', edge: '#8a949e', hole: '#0e1216', text: '#f3ead7', icon: '#2dd4bf', muted: '#a3abb3', pale: '#667079', palefill: '#14181c', on: '#14706a', rim: '#2dd4bf', offOn: '#3a434b' },
 };

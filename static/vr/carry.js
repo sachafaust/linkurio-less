@@ -8,7 +8,7 @@ const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** env: what main.js hands over. See its call. */
 export function createCarry(env) {
   const { ui, hands, view, head, S, store, data, sim } = env, watch = createWatch(), pockets = createPockets({ load: store.pockets, save: store.setPockets });
-  const shown = data.wrist = { on: false, card: null, holding: false, /** The pockets stand on the display, as it was when it opened: nothing on it moves while it shows. */ row: false, target: -1, replaces: false, pockets: pockets.list };
+  const shown = data.wrist = { on: false, card: null, holding: false, /** The other display, on the hand that points. pair.js opens it. */ kit: false, /** The gloves are worn. */ pair: false, target: -1, replaces: false, pockets: pockets.list };
   const v = new THREE.Vector3(), w = new THREE.Vector3(), way = new THREE.Vector3(), pose = { hand: 'left', at: [0, 0, 0], back: [0, 1, 0], along: [0, 0, -1], face: null }, o = {}, eye = [0, 0, 0], look = [0, 0, -1];
   const dashes = Array.from({ length: DASHES }, () => ({ from: [0, 0, 0], to: [0, 0, 0], on: true })); let trail = null, slot = -1, pulling = false, over = -1, tracked = false, busyOther = -1, ran = null, listed = false;
   const reason = () => (env.flat() ? 'The pockets are on your wrist, in VR' : !env.prefs().wrist ? 'The display on the wrist is off in Settings' : null);
@@ -24,11 +24,11 @@ export function createCarry(env) {
     head.pos.toArray(eye); way.set(0, 0, -1).applyQuaternion(head.q).toArray(look); const st = watch.state, p = ui.panel('wrist'), hit = other?.tracked ? hands.slot(other.id)?.hit : null, onIt = hit?.on === 'panel' && hit.panel === 'wrist'; let close = onIt, used = onIt || pulling;
     if (st.on && other?.tracked) { if (hands.palm(other.id, v)) { const d = v.distanceTo(w.fromArray(st.at)); close ||= d < 0.26; used ||= d < 0.15; } v.fromArray(st.at).sub(w.fromArray(other.ray.o)); close ||= v.angleTo(w.fromArray(other.ray.d)) < 13 * RAD; }
     // While a power runs the way out has to open whatever the other hand holds. Only the hand that wears it can put it off, by a button that is down.
-    let block = !mine || env.modal() || env.coaching(), busy = !!mine && down(mine); for (const x of env.gestures.values()) { if (!S.power && (x.verb === 'both' || x.verb === 'stroke' || x.verb === 'badge')) block = true; if (x.src === mine?.id) busy = true; }
+    let block = !mine || env.modal() || env.coaching() || shown.kit && !ask /* this hand presses what stands over the other one */, busy = !!mine && down(mine); for (const x of env.gestures.values()) { if (!S.power && (x.verb === 'both' || x.verb === 'stroke' || x.verb === 'badge')) block = true; if (x.src === mine?.id) busy = true; }
     const list = ui.isOpen('model-areas') || ui.isOpen('model-layouts'), power = S.power || null; if (st.on && (power !== ran || list && !listed)) watch.close(); ran = power; listed = list; // another face, or a list in front of it: the wrist has to be turned again, so nothing is pressed by accident
-    Object.assign(o, pose, { t: now, dt, seen, eye, look, half: (p?.ph || 790) / 72 * RAD * (p?.where?.dist || 0.5), block, busy, ask, close, used }); watch.update(o);
-    const hold = st.on && ask; if (st.on && (!shown.on || shown.holding && !hold)) shown.row = pockets.count > 0; busyOther = st.on && other && used ? other.id : -1;
-    if (set('on', st.on)) { if (st.on) env.cue('peek', { src: mine.id }); else p.state.choose = null; } set('holding', hold); slot = st.on ? mine.id : -1; if (st.on) ui.hang('wrist', st.at, st.eye); aim(g, ask && st.on, hit, seen);
+    Object.assign(o, pose, { t: now, dt, seen, eye, look, half: (p?.ph || 790) / 72 * RAD * (p?.where?.dist || 0.5), wide: (p?.pw || 860) / 72, block, busy, ask, close, used }); watch.update(o);
+    const hold = st.on && ask; busyOther = st.on && other && used ? other.id : -1;
+    if (set('on', st.on) && st.on) env.cue('peek', { src: mine.id }); set('holding', hold); slot = st.on ? mine.id : -1; if (st.on) ui.hang('wrist', st.at, st.eye); aim(g, ask && st.on, hit, seen);
   }
   /** The pocket that a node in the hand would go to now, or none. */
   function aim(g, may, hit, seen) {
@@ -77,7 +77,7 @@ export function createCarry(env) {
   function pulled(k, i) {
     const p = pockets.list[k]; if (!p) return; if (i.phase === 'start') { pulling = true; shown.card = cardOf(p.node, 'Let go to put it in the graph'); env.cue('grab', i); env.touch(); } if (!pulling) return;
     const at = (i.via === 'ray' || !i.reach ? v.fromArray(i.ray.o).addScaledVector(w.fromArray(i.ray.d), FRONT + 0.1) : v.fromArray(i.reach)).toArray(); head.pos.toArray(eye); hangCard(at, 0, i.hand); if (i.phase !== 'end' && i.phase !== 'cancel') return;
-    pulling = false; shown.card = null; env.touch(); const hit = hands.slot(i.src)?.hit; if (i.phase === 'end' && !(hit?.on === 'panel' && hit.panel === 'wrist')) void env.run({ cmd: 'pocket.take', args: { i: k, to: env.spot(at) } }, { src: i.src }); // back onto the display: it stays in its pocket
+    pulling = false; shown.card = null; env.touch(); const hit = hands.slot(i.src)?.hit; if (i.phase === 'end' && !(hit?.on === 'panel' && (hit.panel === 'wrist' || hit.panel === 'kit'))) void env.run({ cmd: 'pocket.take', args: { i: k, to: env.spot(at) } }, { src: i.src }); // back onto the display: it stays in its pocket
   }
   /** The hands a power may read: not the one that wears the display while it shows, nor the one that points at it or touches it. */
   const free = list => (slot < 0 ? list : list.filter(s => s.id !== slot && s.id !== busyOther));

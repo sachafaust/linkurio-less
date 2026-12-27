@@ -39,6 +39,16 @@ def look(pg, on=True):
     pg.wait_for_timeout(300)
 
 
+def look_right(pg):
+    """The other wrist, the one of the hand that points: held across the body, its back to the eyes."""
+    js(pg, "armDown()")
+    js(pg, """async () => { const at = [0.05, 1.3, -0.38], { Quaternion, Matrix4, Vector3 } = await import('three'), o = input('right'); o.position.set(...at); if (dev.primaryInputMode !== 'hand') return pose(o, 85, 5, 50); pose(o, 0, 0, 0); await new Promise(r => setTimeout(r, 300));
+      const { pose: p } = __vr.wear, frame = (z, y) => { const a = new Vector3(...z).negate().normalize(), b = new Vector3(...y).addScaledVector(a, -a.dot(new Vector3(...y))).normalize(); return new Matrix4().makeBasis(new Vector3().crossVectors(b, a), b, a); };
+      const q = new Quaternion().setFromRotationMatrix(frame([-1, 0.05, -0.1], [-0.1, 0.75, 0.65]).multiply(frame(p.along, p.back).invert())); o.quaternion.set(q.x, q.y, q.z, q.w); }""")
+    pg.wait_for_function("__vr.wear.watch.state.on && __vr.wear.watch.state.held && __vr.ui.panel('kit').visible", timeout=8000)
+    pg.wait_for_timeout(500)
+
+
 def down(pg):
     js(pg, "armDown()")
     js(pg, f"(() => {{ input('right').position.set(...{D.T.RIGHT}); pose(input('right'), 0, 35); }})()")
@@ -55,6 +65,23 @@ def point(pg, bid):
 def key(pg, bid):
     point(pg, bid)
     D.pull(pg)
+
+
+def key_right(pg, bid, press=True):
+    """The same on the display of the hand that points: the other hand, the left one, presses there."""
+    js(pg, "(() => { input('left').position.set(-0.22, 1.25, -0.2); })()")
+    js(pg, "b => aim('left', ...__vr.buttonAt('kit', b))", bid)
+    pg.wait_for_timeout(200)
+    if press:
+        D.pull(pg, "left")
+
+
+def down_right(pg):
+    """That hand points into the room again, and the other one is gone from in front of it."""
+    js(pg, "armDown()")
+    js(pg, f"(() => {{ input('right').position.set(...{D.T.RIGHT}); pose(input('right'), 0, 35); }})()")
+    pg.wait_for_function("!__vr.wear.watch.state.on", timeout=8000)
+    pg.wait_for_timeout(700)
 
 
 def finger(pg, bid):
@@ -104,9 +131,9 @@ def display(b, url, hand):
         a = js(pg, "W()")
         shot(pg, f"open-{who}")
         width = js(pg, "(() => { const p = __vr.ui.panel('wrist'); return p.pw / 36; })()")
-        expect(width == 24, width)
+        expect(abs(width - 43.8) < 0.1, width)
         js(pg, "pose(input('right'), -5, 0)")
-        point(pg, "key/3")  # the other hand points: the arm may drop
+        point(pg, "undo")  # the other hand points: the arm may drop
         js(pg, "armDown()")
         pg.wait_for_timeout(1800)
         z = js(pg, "W()")
@@ -116,11 +143,11 @@ def display(b, url, hand):
     check(f"wrist: it opens for a look, holds still and goes, by {who}", opens, pg)
 
     def keys():
-        run(pg, "pref", key="wristKeys", value=["undo", "search", "home", "settings"])
-        look(pg)
-        key(pg, "key/3")
+        run(pg, "pref", key="wristKeys", value=["help", "search", "home", "settings"])
+        look_right(pg)
+        key_right(pg, "key/3")
         pg.wait_for_function("__vr.ui.dialog() === 'settings'", timeout=8000)
-        pg.wait_for_function("!W().on")
+        pg.wait_for_function("!__vr.wear.watch.state.on")
         run(pg, "close")
         pg.wait_for_function("!__vr.ui.dialog()")
         down(pg)
@@ -128,19 +155,22 @@ def display(b, url, hand):
         js(pg, "i => __vr.app.run({ cmd: 'pin', args: { ids: [__vr.S.G.nodes[i].id], on: true } })", i)
         pg.wait_for_function("__vr.S.doc.pins.size === 1")
         look(pg)
-        key(pg, "key/0")
+        key(pg, "undo")
         pg.wait_for_function("__vr.S.doc.pins.size === 0", timeout=8000)
-        key(pg, "key/2")
+        down(pg)
+        look_right(pg)
+        key_right(pg, "key/2")
         D.settle(pg)
-        look(pg)
-        key(pg, "key/1")
+        down_right(pg)
+        look_right(pg)
+        key_right(pg, "key/1")
         pg.wait_for_function("__vr.typing()", timeout=8000)
         run(pg, "close")
         pg.wait_for_timeout(300)
         js(pg, "__vr.ui.blur()")
-        down(pg)
-        run(pg, "pref", key="wristKeys", value=["undo", "filters", "powers", "home"])
-        return "Settings, Undo, Reset view and Search"
+        down_right(pg)
+        run(pg, "pref", key="wristKeys", value=["search", "filters", "home", "photo"])
+        return "Undo on the one wrist; Settings, Reset view and Search on the other"
     check(f"wrist: the four keys by the ray of a {who}", keys, pg)
 
     def touch():
@@ -149,7 +179,7 @@ def display(b, url, hand):
         look(pg)
         js(pg, "(() => { const o = dev.hands.right; o.position.set(0.25, 1.35, -0.2); pose(o, 0, 0); })()")
         pg.wait_for_timeout(200)
-        finger(pg, "key/0")
+        finger(pg, "undo")
         pg.wait_for_function("__vr.S.doc.pins.size === 0", timeout=5000)
         expect(js(pg, "W().on"), "it went")
         for k in ("families", "layers"):
@@ -327,16 +357,16 @@ def check_pockets(b, url):
         ids = js(pg, pick)
         for i in ids[:2]:
             run(pg, "pocket.put", id=i)
-        look(pg)
+        look_right(pg)
         shot(pg, "two-pockets")
-        key(pg, "path")
+        key_right(pg, "path")
         pg.wait_for_function("!__vr.S.busy && __vr.ui.panel('path').visible && !!__vr.S.path?.route", timeout=60000)
         D.settle(pg)
         shot(pg, "path")
         got = js(pg, "(() => { const p = __vr.S.path; return p && { from: p.from, route: !!p.route }; })()")
         expect(got, "no path was looked for")
         run(pg, "path.end")
-        down(pg)
+        down_right(pg)
         return got
     check("pockets: the path between two of them, in one press", paths, pg)
 
@@ -346,29 +376,29 @@ def check_pockets(b, url):
         D.settle(pg)
         expect(not js(pg, "a => __vr.S.doc.nodes.has(a)", a), "it is still there")
         n = js(pg, "__vr.app.history.list().at")
-        look(pg)
-        key(pg, "pocket/0")
+        look_right(pg)
+        key_right(pg, "pocket/0")
         pg.wait_for_function("a => __vr.S.doc.nodes.has(a)", arg=a, timeout=20000)
         D.settle(pg)
         expect(js(pg, "__vr.app.history.list().at") == n + 1, "not one step")
-        down(pg)
+        down_right(pg)
         run(pg, "undo")
         D.settle(pg)
-        look(pg)
-        point(pg, "pocket/0")  # and now out of the display with a drag
-        js(pg, "trigger('right', 1)")
+        look_right(pg)
+        key_right(pg, "pocket/0", press=False)  # and now out of the display with a drag
+        js(pg, "trigger('left', 1)")
         pg.wait_for_timeout(100)
-        js(pg, "(async () => { const a = aimed('right'); await sweep('right', a, { yaw: -35, pitch: 10, at: [0.25, 1.35, -0.35] }, 500); })()")
+        js(pg, "(async () => { const a = aimed('left'); await sweep('left', a, { yaw: 35, pitch: 10, at: [-0.25, 1.35, -0.35] }, 500); })()")
         pg.wait_for_timeout(200)
         expect(js(pg, "__vr.ui.panel('fetched').visible"), "no card at the hand")
         shot(pg, "pull-out")
-        js(pg, "trigger('right', 0)")
+        js(pg, "trigger('left', 0)")
         pg.wait_for_function("a => __vr.S.doc.nodes.has(a)", arg=a, timeout=20000)
         D.settle(pg)
-        away = js(pg, "a => { const p = nodeWorld(__vr.S.G.index.get(a)), o = input('right').position; return gap(p, [o.x, o.y, o.z]); }", a)
+        away = js(pg, "a => { const p = nodeWorld(__vr.S.G.index.get(a)), o = input('left').position; return gap(p, [o.x, o.y, o.z]); }", a)
         expect(js(pg, "__vr.app.history.list().at") == n + 1, "not one step")
         expect(js(pg, "C().pockets.count") == 2, "it left its pocket")
-        down(pg)
+        down_right(pg)
         return f"press and pull; pulled out it hangs {away:.2f} m from the hand"
     check("pockets: a removed node comes back, by a press and by a pull", puts_back, pg)
 
@@ -376,35 +406,35 @@ def check_pockets(b, url):
         ids = js(pg, pick)
         have = js(pg, "C().pockets.list.filter(Boolean).map(p => p.node.id)")
         run(pg, "pocket.put", id=next(i for i in ids if i not in have))
-        look(pg)
-        key(pg, "path")
-        pg.wait_for_function("__vr.ui.panel('wrist').state.choose")
-        key(pg, "pocket/0")
+        look_right(pg)
+        key_right(pg, "path")
+        pg.wait_for_function("__vr.ui.panel('kit').state.choose")
+        key_right(pg, "pocket/0")
         shot(pg, "choose-two")
-        key(pg, "pocket/2")
+        key_right(pg, "pocket/2")
         pg.wait_for_function("!__vr.S.busy && __vr.ui.panel('path').visible && !!__vr.S.path?.route", timeout=60000)
         D.settle(pg)
         run(pg, "path.end")
-        down(pg)
+        down_right(pg)
         run(pg, "model.open")
         pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy", timeout=60000)
         D.settle(pg)
         expect(js(pg, "C().pockets.count") == 3, "the pockets were lost on the way")
         look(pg)
         shot(pg, "model")
-        down(pg)
+        down_right(pg)
         run(pg, "pocket.empty", i=1)
         pg.wait_for_function("C().pockets.count === 2")
         run(pg, "model.close")
         D.settle(pg)
         js(pg, "(() => { C().pockets.put({ id: 'far', labels: ['Host'], category: 'Host', props: { name: 'far away' } }, { id: 'elsewhere', label: 'Another source' }); __vr.app.touch(); })()")
-        look(pg)
+        look_right(pg)
         shot(pg, "other-source")
-        off = js(pg, "__vr.ui.panel('wrist').zone('pocket/1').off")
+        off = js(pg, "__vr.ui.panel('kit').zone('pocket/1').off")
         expect("Another source" in off, off)
-        down(pg)
+        down_right(pg)
         D.quiet(pg)
-        return "three to choose from, kept in the data model, another source is pale"
+        return "three to choose from, kept in the data schema, another source is pale"
     check("pockets: three of them, the data model and another source", three, pg)
 
     def stays():
