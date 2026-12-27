@@ -6,7 +6,7 @@ import { failed } from './_server.js';
 const cmd = (name, args) => ({ cmd: name, args }), SHOW = [{ id: 'query', label: 'Queries' }, { id: '', label: 'All' }, { id: 'server', label: 'Server' }, { id: 'explorer', label: 'Explorer' }]; let app = null;
 
 export default {
-  name: 'diagnostics', slot: 'dialog', title: 'Diagnostics', icon: 'FileDocumentOutline', size: [50, 38], start(a) { app = a; },
+  name: 'diagnostics', slot: 'dialog', beside: true, title: 'Diagnostics', icon: 'FileDocumentOutline', size: [50, 38], start(a) { app = a; },
   state: () => { if (app?.gate.diagnostics.ok) setTimeout(() => app.run(cmd('diagnostics.read', { source: 'query' }))); return { source: 'query' }; },
   layout(l, m) {
     const s = l.state, off = gate(m, 'diagnostics'), d = m.data.diagnostics, clear = gate(m, 'cacheRefresh'); l.hint('Queries shows the document of each query, its variables, and the response. Server is the HTTP listener. Explorer is auth and connection tests. Secrets are removed.', { lines: 3 });

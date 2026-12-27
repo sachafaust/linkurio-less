@@ -416,7 +416,11 @@ export function createUi(opts) {
     if (p.def.fold && e.src != null && !z.live && performance.now() - foldOf(p.def.fold).opened < SETTLES) return { did: 'nothing' }; // it has just opened: what stands under the ray now was not there when the press began
     if (p.def.fold && e.src != null && !z.live && foldOf(p.def.fold).met.get(e.src) === z.id) { foldOf(p.def.fold).met.set(e.src, null); return { did: 'nothing' }; } // it opened under a resting ray, so nobody chose this row; the next press counts
     if (z.off) { opts.cue?.('refused', e); p.shake = 0.22; if (typeof z.off === 'string') showTip(p, z, z.off); return { did: 'refused', refused: z.off }; }
-    if (ui.typing && p.slot !== 'keyboard' && !(ui.typing.panel === p) && p.slot !== 'menu') blur(); if (!z.do) return { did: 'nothing' }; hideTip(); const at = e.at || place(p, z), ev = { count: 1, repeated: 0, x: 0.5, y: 0.5, ...e, at, control: z.id }, r = typeof z.do === 'function' ? z.do(ev) : z.do; opts.cue?.('press', e); result(r, p, ev); relay(p); return { did: 'pressed', panel: p.name, control: z.id };
+    if (ui.typing && p.slot !== 'keyboard' && !(ui.typing.panel === p) && p.slot !== 'menu') blur(); if (!z.do) return { did: 'nothing' };
+    if (beside(p) && p.slot !== 'zoom' && !STAYS.has(z.id)) { // the wearer goes on to something else, so the dialog makes room. The key that opened it only closes it
+      const d = dialog(), same = z.do.cmd === 'dialog' && z.do.args?.name === d.name; leave(d); if (same || dialogs.includes(d)) { opts.cue?.('press', e); return { did: same ? 'closed' : 'asked' }; }
+    }
+    hideTip(); const at = e.at || place(p, z), ev = { count: 1, repeated: 0, x: 0.5, y: 0.5, ...e, at, control: z.id }, r = typeof z.do === 'function' ? z.do(ev) : z.do; opts.cue?.('press', e); result(r, p, ev); relay(p); return { did: 'pressed', panel: p.name, control: z.id };
   }
 
   // ----- pointing -----
@@ -424,7 +428,9 @@ export function createUi(opts) {
   const toGroup = ray => { inverse.copy(group.matrixWorld).invert(); o1.fromArray(ray.o).applyMatrix4(inverse); d1.fromArray(ray.d).transformDirection(inverse); };
   function sphere(world) { v3.fromArray(world).applyMatrix4(inverse.copy(group.matrixWorld).invert()); const r = v3.length() || 1; return { az: Math.atan2(v3.x, -v3.z) / DEG, el: Math.asin(v3.y / r) / DEG, dist: r }; }
   const MODAL = new Set(['dialog', 'menu', 'keyboard', 'echo', 'toast', 'strip']);
-  const blocked = p => !!dialog() && !MODAL.has(p.slot);
+  /** The bars stay alive beside a dialog that only offers something (`beside` in its definition). One that asks something waits for its answer. */
+  const BARS = new Set(['top', 'toolbar', 'zoom', 'status', 'legend']), STAYS = new Set(['undo', 'redo', 'shot', 'fit']);
+  const beside = p => BARS.has(p.slot) && !!dialog()?.panel.def.beside, blocked = p => !!dialog() && !MODAL.has(p.slot) && !beside(p);
   /**
    * What a ray { o, d } (world) meets: { panel, zone, x, y, dist, point } or null. Pass `into` to reuse one object for each hand.
    * x and y are panel pixels. A dialog makes the other panels deaf, but they still stop the ray.
