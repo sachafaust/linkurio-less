@@ -147,7 +147,7 @@ def use(b, url, hand):
         D.shot(pg, f"settings-wrist-{who}")
         D.press(pg, "settings", "slot/3")
         D.press(pg, "settings", "use/photo")
-        expect(pref(pg, "wristKeys") == ["undo", "search", "home", "photo"], pref(pg, "wristKeys"))
+        expect(pref(pg, "wristKeys") == ["undo", "filters", "powers", "photo"], pref(pg, "wristKeys"))
         leave(pg)
         W.hold(pg)
         W.opened(pg)

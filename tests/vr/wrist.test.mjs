@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arc, createFlick, createPockets, createWatch, ease, faces, factsOf, WATCH } from '../../static/vr/wrist.js';
 import { createStore } from '../../static/vr/store.js';
-import { numbers, placeName, display, card } from '../../static/vr/panels/wrist.js';
+import { countOf, placeName, display, card } from '../../static/vr/panels/wrist.js';
 import { dry } from '../../static/vr/panels/_kit.js';
 
 const R = Math.PI / 180, unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, len = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
@@ -114,15 +114,40 @@ test('pockets live with the tab, not in the lasting storage', () => {
 });
 
 // ---------- the panel
-const model = more => { const p = createPockets(); return { S: { room: 'graph', source: NEO, online: true, prefs: { wrist: true, wristKeys: ['undo', 'search', 'home', 'settings'] }, view: {}, scene: 's', ...more?.S }, G: { nodes: { length: 164 }, counts: { nodes: 164 } }, sel: { nodes: new Set(['a']), edges: new Set() }, history: { at: 6, canUndo: true }, env: {}, style: { node: () => ({ color: '#fff', icon: 'Server' }), nodeCaption: n => n.id }, data: { scenes: [{ id: 's', label: 'AWS account' }], wrist: { on: true, card: null, holding: false, target: -1, replaces: false, pockets: p.list } }, pockets: p, icons: {}, theme: 'dark' }; };
-test('the first line and the numbers', () => {
-  const m = model(); assert.equal(placeName(m), 'AWS account'); assert.deepEqual(numbers(m), [['164', 'nodes'], ['1', 'selected'], ['6', 'steps to undo']]); m.S.view = { saved: true, title: 'My view' }; assert.equal(placeName(m), 'My view');
-  m.S.room = 'model'; m.data.datamodel = { area: 'aws', known: { areas: [{ id: 'aws', label: 'AWS' }] } }; assert.deepEqual(numbers(m).map(n => n[1]), ['categories', 'selected', 'on show']); assert.equal(numbers(m)[2][0], 'AWS'); assert.equal(placeName(m), 'Data model');
+const model = (more = {}) => { const p = createPockets(), doc = { layout: { name: 'force', root: null, ...more.layout } }; return { S: { room: 'graph', source: NEO, online: true, prefs: { wrist: true, wristKeys: ['undo', 'filters', 'powers', 'home'] }, view: {}, scene: 's', ...more.S }, G: { doc, nodes: { length: more.n ?? 164 }, counts: { nodes: more.n ?? 164, shownNodes: more.n ?? 164 } }, sel: { nodes: new Set(['a']), edges: new Set() }, history: { at: 6, canUndo: true }, env: {}, style: { node: () => ({ color: '#fff', icon: 'Server' }), nodeCaption: n => n.id }, data: { scenes: [{ id: 's', label: 'AWS account' }], wrist: { on: true, card: null, holding: false, row: false, target: -1, replaces: false, pockets: p.list }, ...more.data }, pockets: p, icons: {}, theme: 'dark' }; };
+const wall = (n, held, total, more = {}) => model({ n, layout: { name: 'wall' }, S: { room: 'model', ...more.S }, data: { datamodel: { area: '*', known: { areas: [{ id: 'ec2', label: 'EC2' }] }, model: { nodes: { size: held }, total, left: total - held }, ...more.d } } });
+const words = m => dry(display, m).texts.map(t => (Array.isArray(t) ? t.join(' ') : typeof t === 'string' ? t : t.text ?? JSON.stringify(t))).join(' | '), ops = m => dry(display, m).l.ops;
+const DEG = 36;
+test('the first line says where one is, and how much is on show', () => {
+  const m = model(); assert.equal(placeName(m), 'AWS account'); assert.equal(countOf(m).text, '164 nodes'); m.S.view = { saved: true, title: 'My view' }; assert.equal(placeName(m), 'My view');
+  assert.equal(placeName(wall(312, 312, 312)), 'Data model'); assert.deepEqual(countOf(wall(312, 312, 312)), { text: 'All 312 categories', short: false }); assert.equal(countOf(wall(12, 312, 312)).text, '12 of 312 categories');
+  assert.equal(countOf(wall(48, 48, 48, { d: { area: 'ec2' } })).text, '48 in EC2'); assert.equal(countOf(wall(212, 212, 212, { d: { area: '' } })).text, '212 in your data');
 });
-test('four keys, three pockets, and the path key once two are filled', () => {
-  const m = model(), ids = () => dry(display, m).zones.map(z => z.id), zone = id => dry(display, m).zones.find(z => z.id === id); assert.deepEqual([0, 1, 2, 3].map(i => ids().includes(`key/${i}`)), [true, true, true, true]); assert.ok(zone('pocket/0').off && !ids().includes('path') && !ids().includes('empty/0'));
-  m.pockets.put(N('a'), NEO); m.pockets.put(N('b'), WIZ); assert.ok(!zone('pocket/0').off && ids().includes('empty/0')); assert.match(zone('pocket/1').off, /Wiz/); assert.ok(ids().includes('empty/1') && !ids().includes('path'), 'two sources make no pair'); m.pockets.put(N('c'), NEO); assert.ok(ids().includes('path'));
-  m.data.wrist.holding = true; assert.ok(!ids().includes('path') && !ids().includes('key/0') && ids().includes('pocket/2'), 'with a node in the hand there are only pockets');
+test('it never says "All" when the model had to leave something out', () => { for (const area of ['*', '', 'ec2']) { const c = countOf(wall(300, 300, 1312, { d: { area } })); assert.equal(c.text, '300 of 1,312 categories'); assert.equal(c.short, true); } });
+test('six pictures in their places in both rooms, one lit, nothing scrolls', () => {
+  for (const [m, first, lit] of [[model(), 'sphere', 'force'], [wall(9, 9, 9), 'wall', 'wall']]) for (const row of [false, true]) {
+    m.data.wrist.row = row; const r = dry(display, m), at = r.zones.filter(z => z.id.startsWith('layout/')); assert.deepEqual(at.map(z => z.id.slice(7)), [first, 'layers', 'force', 'radial', 'hierarchical', 'families']); assert.ok(!r.l.body, 'no scrolling');
+    assert.ok(at[0].x < at[1].x && at[1].x < at[2].x && at[0].y === at[2].y && at[3].y > at[0].y && Math.abs(at[3].x - at[0].x) < 1); assert.equal(JSON.stringify(r.l.ops).split('Check').length - 1, 1, 'one is lit'); assert.equal(display.size(m)[1], row ? 26.9 : 21.9);
+    m.S.looking = 'radial'; const s = JSON.stringify(ops(m)); assert.ok(s.includes('DotsHorizontal') && !s.includes('"Check"'), 'the one that was chosen lights at once'); assert.match(words(m), /Arranging/); m.S.looking = null; assert.equal(lit, m.G.doc.layout.name);
+  }
 });
-test('the reason is there when it is not connected', () => { const m = model({ S: { online: false, down: 'Neo4j does not answer' } }), text = JSON.stringify(dry(display, m).texts); assert.match(text, /Neo4j does not answer/); assert.match(text, /Not connected/); });
+test('every place to press is large enough for a finger, and none lie over each other', () => {
+  const faces = [model(), wall(9, 9, 9), model({ S: { power: 'globe' } })]; for (const m of faces) for (const row of [false, true]) { m.data.wrist.row = row; const z = dry(display, m).zones.filter(q => q.id !== 'back'); assert.ok(z.length); for (const q of z) assert.ok(q.w >= 4.4 * DEG - 1 && q.h >= 4.4 * DEG - 1, `${q.id} ${q.w / DEG} x ${q.h / DEG}`); for (const a of z) for (const b of z) if (a !== b) assert.ok(a.x + a.w <= b.x + 1.5 || b.x + b.w <= a.x + 1.5 || a.y + a.h <= b.y + 1.5 || b.y + b.h <= a.y + 1.5, `${a.id} over ${b.id}`); }
+});
+test('what a picture does, and why it cannot', () => {
+  const zone = (m, id) => dry(display, m).zones.find(z => z.id === id); assert.deepEqual(zone(model(), 'layout/radial').do, { cmd: 'layout.pick', args: { name: 'radial' } }); assert.deepEqual(zone(wall(9, 9, 9), 'layout/radial').do, { cmd: 'model.layout', args: { name: 'radial' } }); assert.deepEqual(zone(wall(9, 9, 9), 'layout/wall').do, { cmd: 'model.whole' });
+  assert.match(zone(model({ n: 1501 }), 'layout/radial').off, /1,500/); assert.ok(!zone(model({ n: 1501 }), 'layout/layers').off); for (const id of ['sphere', 'force']) assert.match(zone(model({ n: 0 }), `layout/${id}`).off, /no nodes/);
+});
+test('four keys, three pockets, and the path in the same columns', () => {
+  const m = model(), ids = () => dry(display, m).zones.map(z => z.id), zone = id => dry(display, m).zones.find(z => z.id === id); assert.ok([0, 1, 2, 3].every(i => ids().includes(`key/${i}`))); assert.ok(!ids().includes('pocket/0') && !ids().includes('path'), 'no row of empty pockets');
+  m.pockets.put(N('a'), NEO); m.data.wrist.row = true; assert.ok(zone('pocket/1').off && !zone('pocket/0').off); assert.equal(zone('path').off, 'Keep a second node first'); for (const [a, b] of [['key/0', 'pocket/0'], ['key/3', 'path']]) assert.equal(zone(a).x, zone(b).x);
+  m.pockets.put(N('b'), WIZ); assert.match(zone('pocket/1').off, /Wiz/); assert.ok(zone('path').off, 'two sources make no pair'); m.pockets.put(N('c'), NEO); assert.ok(!zone('path').off); m.pockets.empty(1); m.pockets.put(N('d'), NEO); assert.deepEqual(dry(display, m).zones.filter(z => z.id.startsWith('empty')), []);
+  m.data.wrist.holding = true; assert.deepEqual(ids(), ['pocket/0', 'pocket/1', 'pocket/2', 'back'], 'with a node in the hand there are only pockets'); assert.ok(zone('pocket/0').w > 7 * DEG);
+});
+test('while a power runs there is the way out, large, and the keys of the power', () => {
+  const m = model({ S: { power: 'globe', looking: null } }), app = { powers: { bar: () => ({ keys: app.keys }) }, keys: [] }; display.start(app); m.data.wrist.row = true; const ids = () => dry(display, m).zones.map(z => z.id);
+  assert.deepEqual(ids(), ['exit', 'back']); assert.equal(display.size(m)[1], 11.3); const z = dry(display, m).zones[0]; assert.deepEqual(z.do, { cmd: 'power' }); assert.ok(z.w > 22 * DEG && z.h > 7 * DEG);
+  app.keys = [{ id: 'reset', label: 'Reset', icon: 'Refresh' }, { id: 'b', label: 'B', icon: 'Refresh', off: 'why' }]; assert.deepEqual(ids(), ['exit', 'power/reset', 'power/b', 'back']); assert.equal(display.size(m)[1], 16.8); assert.deepEqual(dry(display, m).zones[1].do, { cmd: 'power.key', args: { id: 'reset' } }); display.start(null);
+});
+test('it says so when it is not connected, and only what needs the server is off', () => { const m = model({ S: { online: false, down: 'Neo4j does not answer', prefs: { wristKeys: ['undo', 'search', 'home', 'settings'] } } }); assert.match(words(m), /Not connected/); const z = dry(display, m).zones; assert.equal(z.find(q => q.id === 'key/1').off, 'Neo4j does not answer'); assert.ok(!z.find(q => q.id === 'layout/layers').off); });
 test('the card has room for its facts', () => { const m = model(); m.data.wrist.card = { title: 'i-02', sub: 'EC2Instance', facts: [['state', 'running'], ['region', 'us-east-1']], medal: { color: '#fff', icon: 'Server' } }; const l = dry(card, m); assert.match(JSON.stringify(l.texts), /running/); });

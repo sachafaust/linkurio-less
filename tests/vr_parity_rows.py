@@ -1150,7 +1150,7 @@ def negatives(pg):
         aim(pg, p0)
         pg.wait_for_timeout(200)
         ran = js(pg, "__vr.ran.length")
-        w = js(pg, "() => { const w = __vr.buttonAt('layout', 'run') || __vr.buttonAt('layout', 'layout/radial'); return [w.x, w.y, w.z]; }")
+        w = js(pg, "() => { const w = __vr.buttonAt('layout', 'layout/radial'); return [w.x, w.y, w.z]; }")
         js(pg, "trigger('right', 1)")
         pg.wait_for_timeout(80)
         sweep(pg, [p0, w], steps=18)
