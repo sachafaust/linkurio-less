@@ -55,9 +55,7 @@ def globe_held(pg, hand):
 
 def globe_inside(pg, hand):
     globe_held(pg, hand)
-    for i in range(20):
-        Gl.palms(pg, 0.17 + i * 0.014) if hand else Gl.hold(pg, 0.2 + i * 0.012)
-        pg.wait_for_timeout(40)
+    D.run(pg, "power.key", id="inside")
     pg.wait_for_function("__vr.powers.on.inside", timeout=8000)
     pg.wait_for_timeout(1500)
     D.js(pg, "dev.quaternion.set(0, Math.sin(1.2), 0, Math.cos(1.2))")  # and turned round: the dock is behind the wearer now

@@ -65,9 +65,19 @@ def globe(pg, hand, tag):
         pg.wait_for_timeout(50)
     pg.wait_for_timeout(400)
     D.js(pg, "() => ['left', 'right'].forEach(s => dev.controllers[s].updateButtonValue('squeeze', 0))")
-    rest_hands(pg)
+    if hand:  # the arms drop, palms to each other all the way, as they do
+        for k in range(12):
+            D.js(pg, "k => { for (const [s, m] of [['right', 1], ['left', -1]]) { const p = dev.hands[s].position; p.set(m * (0.66 - k * 0.035), 1.42 - k * 0.05, -0.4); } }", k)
+            pg.wait_for_timeout(28)
+    else:
+        rest_hands(pg)
     if not D.js(pg, ON + ".inside"):
-        D.press(pg, "power", "in" if D.js(pg, "!!__vr.buttonAt('power', 'in')") else "inside")
+        big = D.js(pg, ON + ".now.r")
+        expect(big > 0.6, ("open arms do not spread it", big))
+        D.shot(pg, f"schema-globe-spread-{tag}")
+        expect(D.js(pg, ON + ".now.r") > 0.6, "hands that rest make it small again")
+        D.run(pg, "power.key", id="inside")
+        rest_hands(pg)
     pg.wait_for_function(ON + ".inside")
     pg.wait_for_timeout(1800)
     r = D.js(pg, "() => { const h = __vr.app.head.pos; let near = 9, far = 0; for (let i = 0; i < __vr.S.nodes.length; i++) { const d = __vr.world(i).distanceTo(h); near = Math.min(near, d); far = Math.max(far, d); } return [near, far]; }")

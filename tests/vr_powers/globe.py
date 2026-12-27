@@ -30,7 +30,9 @@ def start(pg):
 
 
 def key(pg, k):
-    D.press(pg, "power", k)
+    """Its keys are on the wrist: no bar stands in the way of the globe."""
+    expect(not D.js(pg, "__vr.ui.panel('power').mesh.visible || __vr.ui.panel('top').mesh.visible"), "a bar stands behind the globe")
+    D.run(pg, "power.key", id=k)
 
 
 def put_down(pg, n):
@@ -81,14 +83,42 @@ def check_globe(b, url):
     check("globe: both grips hold it, size and turn follow the hands", between, pg)
 
     def opens():
-        for i in range(12):
-            hold(pg, 0.24 + i * 0.016)
+        sizes = []
+        for i in range(30):
+            hold(pg, 0.2 + i * 0.013)
             pg.wait_for_timeout(50)
+            sizes.append(D.js(pg, NOW)["r"])
+        pg.wait_for_timeout(500)
+        big = D.js(pg, NOW)
+        expect(big["r"] > 1.2 and not big["inside"], big)
+        expect(all(q - p < 0.16 for p, q in zip(sizes, sizes[1:])), ("it jumps", sizes))
+        gap = D.js(pg, "(() => { let near = 9; const h = __vr.app.head.pos; __vr.S.G.nodes.forEach((n, i) => { const p = nodeWorld(i); near = Math.min(near, Math.hypot(p[0] - h.x, p[1] - h.y, p[2] - h.z)); }); return near; })()")
+        expect(gap > 0.4, ("it is in the face", gap))
+        D.shot(pg, "globe-spread")
+        for i in range(30):
+            hold(pg, 0.577 - i * 0.0185)
+            pg.wait_for_timeout(50)
+        pg.wait_for_timeout(500)
+        tiny = D.js(pg, NOW)
+        expect(tiny["held"] == 2 and tiny["r"] < 0.03, tiny)
+        D.shot(pg, "globe-marble")
+        grips(pg, False)
+        pg.wait_for_timeout(300)
+        expect(D.js(pg, NOW)["r"] < 0.03, "the marble grows when it is let go")
+        hold(pg, 0.16)
+        grips(pg, True)
+        pg.wait_for_timeout(900)
+        grips(pg, False)
+        expect(0.09 < D.js(pg, NOW)["r"] < 0.16, D.js(pg, NOW))
+        key(pg, "inside")
         pg.wait_for_function("__vr.powers.on.inside")
         pg.wait_for_timeout(3200)
         near = D.js(pg, "(() => { const h = new __vr.view.pos.constructor(0, 1.6, 0), d = __vr.S.G.nodes.map((n, i) => nodeWorld(i)).map(p => [Math.hypot(p[0] - h.x, p[1] - h.y, p[2] - h.z), Math.atan2(p[0], -p[2])]); return { least: Math.min(...d.map(x => x[0])), sides: [0, 1, 2, 3].map(q => d.filter(x => Math.floor((x[1] + Math.PI) / (Math.PI / 2)) % 4 === q).length) }; })()")
         expect(near["least"] >= 1.15 and min(near["sides"]) > 10, near)
         D.shot(pg, "globe-inside")
+        hold(pg, 0.42)
+        grips(pg, True)
+        pg.wait_for_timeout(200)
         for i in range(20):
             hold(pg, 0.42 - i * 0.014)
             pg.wait_for_timeout(50)
@@ -96,8 +126,8 @@ def check_globe(b, url):
         pg.wait_for_timeout(1200)
         grips(pg, False)
         expect(D.js(pg, NOW)["r"] < 0.34, D.js(pg, NOW))
-        return f"nearest node {near['least']:.2f} m, on the four sides {near['sides']}"
-    check("globe: open arms go inside, hands together come back", opens, pg)
+        return f"{big['r'] * 200:.0f} cm across with open arms, {tiny['r'] * 200:.0f} cm with the hands together, nearest node inside {near['least']:.2f} m"
+    check("globe: it spreads with the arms, down to a marble, and Inside goes in", opens, pg)
 
     def one():
         pg.wait_for_timeout(400)
@@ -208,6 +238,26 @@ def lies(b, url, hand):
         return f"{a['r'] * 200:.0f} cm across, {a['up'] * 100:.0f} cm above the palm"
     check(f"globe by {who}: it sits on an open hand", one, pg)
 
+    def spins():
+        yaw = "(() => { const q = __vr.powers.on.now.q; return 2 * Math.atan2(q.y, q.w); })()"
+        stroke = "async ([s, y0]) => { const o = dev.primaryInputMode === 'hand' ? dev.hands[s] : dev.controllers[s], g = __vr.powers.on, c = __vr.app.rigged ? __vr.app.rigged(g.now.at) : g.now.at; for (let i = 0; i <= 14; i++) { o.position.set(c.x - 0.14 + i * 0.02, 1.6 + c.y + y0, c.z + g.now.r + 0.02); await new Promise(r => requestAnimationFrame(r)); } o.position.set(0.5, 1.0, -0.1); }"
+        flat(pg, "right", -0.05, 1.2, -0.5)
+        pg.wait_for_timeout(900)
+        still = D.js(pg, yaw)
+        pg.wait_for_timeout(400)
+        expect(abs(D.js(pg, yaw) - still) < 0.02, "it does not lie still")
+        D.js(pg, stroke, ["left", 0.0])
+        pg.wait_for_timeout(150)
+        w = []
+        for _ in range(6):
+            w.append(D.js(pg, yaw))
+            pg.wait_for_timeout(150)
+        turned = sum(abs(math.remainder(q - p, 2 * math.pi)) for p, q in zip(w, w[1:]))
+        z = D.js(pg, SITS)
+        expect(turned > 0.6 and z["held"] == 1 and z["side"] < 0.05, (turned, z, w))
+        return f"one stroke, and it goes on for {math.degrees(turned):.0f} degrees in 0.75 s on the hand"
+    check(f"globe by {who}: a stroke of the other hand spins it on the open one", spins, pg)
+
     def two():
         flat(pg, "left", -0.12)
         flat(pg, "right", 0.12)
@@ -241,15 +291,20 @@ def check_globe_hand(b, url):
         expect(a["held"] == 2, a)
         expect(D.js(pg, "[0, 1].every(i => __vr.powers.uses(i))"), "a turn of the globe could open the display on the wrist")
         D.shot(pg, "globe-palms")
-        for i in range(16):
+        for i in range(24):
             palms(pg, 0.17 + i * 0.016)
             pg.wait_for_timeout(50)
-        pg.wait_for_function("__vr.powers.on.inside")
-        for i in range(20):
-            palms(pg, 0.41 - i * 0.014)
+        pg.wait_for_timeout(400)
+        big = D.js(pg, NOW)
+        expect(big["held"] == 2 and big["r"] > 1, big)
+        D.shot(pg, "globe-palms-spread")
+        for i in range(32):
+            palms(pg, 0.538 - i * 0.0165)
             pg.wait_for_timeout(50)
-        pg.wait_for_function("!__vr.powers.on.inside")
-        return "palms to each other hold it, open arms go inside, hands together come back"
+        pg.wait_for_timeout(500)
+        tiny = D.js(pg, NOW)
+        expect(tiny["held"] == 2 and tiny["r"] < 0.07, tiny)
+        return f"radius {a['r']:.2f}, {big['r']:.2f} with open arms, {tiny['r']:.2f} m with the hands together"
     check("globe by hand: two palms", held, pg)
 
     def pinch():

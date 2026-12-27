@@ -7,7 +7,7 @@ import { wizName } from './connection.js';
 const cmd = (name, args) => ({ cmd: name, args }), sleep = ms => new Promise(r => setTimeout(r, ms));
 export default {
   name: 'landing', slot: 'center', title: 'linkurio-less', close: false, size: [38, 39],
-  show: m => m.S.phase !== 'boot' && !m.G.doc.nodes.size && !m.G.doc.hubs.size && !m.S.busy && !m.data.finding && !m.S.mode?.dialog,
+  show: m => m.S.phase !== 'boot' && !m.G.doc.nodes.size && !m.G.doc.hubs.size && !m.S.busy && !m.data.finding && !m.S.mode?.dialog && !m.panel, // a window that is open would hang right behind it
   /** The note about the data schema comes after 3 s, as on the 2D page: a quick start never shows it. */
   async start(app) { while (app.S.phase === 'boot') await sleep(200); await sleep(3000); if (!app.S.ready) { app.data.slow = true; app.touch(); } },
   layout(l, m) {

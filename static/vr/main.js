@@ -134,7 +134,7 @@ const menuEnv = () => ({ G: S.G, sel: S.sel, S: { source: S.source, sources: S.s
 const words = () => ({ doubleTap: input.shortcut('expand.default', data.kind) || 'Double tap' });
 function model() {
   const env = menuEnv(); data.coach = coach.view({ kind: data.kind, main: prefs.mainHand, wheel: prefs.wheel && data.kind !== 'mouse' }); const age = S.status?.cache?.age_s;
-  return { S, G: S.G, sel: S.sel, style, env, history: { canUndo: history.canUndo, canRedo: history.canRedo, ...env.history }, panel: panelOpen, cacheText: age == null ? null : `Neo4j data schema · ${Math.max(1, Math.round(age / 60))} min`, strip: strip(env), commands: commandList(env), data, icons: window.ICONS, theme, exit: !!powers.name && !flat() && !prefs.wrist, alone: !!powers.on?.alone };
+  return { S, G: S.G, sel: S.sel, style, env, history: { canUndo: history.canUndo, canRedo: history.canRedo, ...env.history }, panel: panelOpen && ui.isOpen(panelOpen) ? panelOpen : null, cacheText: age == null ? null : `Neo4j data schema · ${Math.max(1, Math.round(age / 60))} min`, strip: strip(env), commands: commandList(env), data, icons: window.ICONS, theme, exit: !!powers.name && !flat() && !prefs.wrist, alone: powers.on?.alone || false };
 }
 let uiOld = true; const touchUi = () => { uiOld = true; };
 function refreshUi() {

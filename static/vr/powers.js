@@ -21,7 +21,7 @@
 //     changed(G, same)  nodes or links came, went or were hidden. same: the nodes did not change. False, or left out: the power ends
 //     clear          true: no haze over what is far away, for a picture that goes all round the wearer
 //     wheel(by)      the wheel of the mouse and the zoom commands. Left out: they scale the graph
-//     alone          true: no panels while this lasts but the way out, both hands are full
+//     alone          true: no panels while this lasts but the way out, both hands are full. 'held': only what is on the wrist. 'rest': that, and what is said
 //     uses(id)       true: this hand is at work, so a turn of its wrist does not open the display on it
 //     hide           objects that a clean screenshot leaves out
 //     stop(why)      puts everything back. why: 'close' | 'room' | 'changed' | 'other' | 'exit'
