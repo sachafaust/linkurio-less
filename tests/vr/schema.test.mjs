@@ -1,7 +1,8 @@
 // The data model as a place: which categories come in, where they stand on the wall, and what a part of it holds.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { WALL, around, districts, docOf, idOf, isWhole, linksOf, onWall, only, partsOf, productsOf, readModel, sizeOf, wallOf } from '../../static/vr/schema.js';
+import { WALL, around, districts, docOf, fullOf, idOf, isWhole, linksOf, onWall, only, partsOf, productsOf, readModel, shownLines, sizeOf, wallOf } from '../../static/vr/schema.js';
 
 const many = (word, n) => Array.from({ length: n }, (_, i) => `${word}Thing${i}`), cats = names => Object.fromEntries(names.map((c, i) => [c, { count: i * 7, labels: [c], props: { id: 'STRING' } }]));
 const NAMES = [...many('AWS', 60), ...many('GCP', 25), ...many('GitHub', 9), 'OpenAIUser', 'OpenAIProject', 'OpenAIApiKey', 'OpenAIOrganization', 'Lonely'];
@@ -40,7 +41,7 @@ test('every category stands on the wall, inside its district, clear of the next,
   assert.ok(a.districts.some(d => d.label === 'Other')); assert.deepEqual(onWall(0, 0).map(v => v + 0), [0, 0, -WALL.radius]);
 });
 test('a part of the model is a document of its own', () => {
-  const m = readModel(SCHEMA), ids = around(m, [idOf('GCPThing0')]), d = docOf(m, ids, null, { name: 'radial', root: idOf('GCPThing0') }); assert.deepEqual([...d.nodes.keys()].sort(), [idOf('AWSThing0'), idOf('GCPThing0')]); assert.equal(d.raw.size, 1); assert.equal(d.layout.root, idOf('GCPThing0')); assert.ok(!isWhole(d, m)); assert.ok(isWhole(docOf(m, null, null, { name: 'wall' }), m));
+  const m = readModel(SCHEMA), ids = around(m, [idOf('GCPThing0')]), d = docOf(m, ids, null, { name: 'radial', root: idOf('GCPThing0') }); assert.deepEqual([...d.nodes.keys()].sort(), [idOf('AWSThing0'), idOf('GCPThing0')]); assert.equal(d.raw.size, 2, 'the link between them, and the one from GCPThing0 to itself'); assert.equal(d.layout.root, idOf('GCPThing0')); assert.ok(!isWhole(d, m)); assert.ok(isWhole(docOf(m, null, null, { name: 'wall' }), m));
   assert.ok(sizeOf({ count: null }) < sizeOf({ count: 1000 })); assert.ok(sizeOf({ count: 1e12 }) <= 1.7 + 1e-9);
 });
 test('with more links than can be drawn, each category keeps one, the asked one keeps all, and cards name every link', () => {
@@ -62,4 +63,15 @@ test('the tiers of Layers stand one above the other, each round the wearer and w
     assert.equal(r.bands.length, sizes.length); r.bands.forEach((b, k) => { assert.ok(b.y + b.h < last, 'they overlap'); last = b.y; assert.equal(b.count, sizes[k]); for (const j of floors[k].of) { const [x, y, z] = r.at.subarray(j * 3, j * 3 + 3), d = Math.hypot(x, y, z), el = Math.asin(y / d) * 180 / Math.PI; assert.ok(d >= W.radius - 1e-4 && el > b.y && el < b.y + b.h - b.head + 0.01, `${k}: ${el} in ${b.y} + ${b.h}`); } });
     assert.ok(last > -32 && r.bands[0].y + r.bands[0].h < 50, 'too high or too low');
   }
+});
+
+for (const id of ['wiz', 'cartography']) test(`every type and every link of data/schemas/${id}.json comes into the room, also a link from a type to itself`, () => {
+  const file = JSON.parse(readFileSync(new URL(`../../data/schemas/${id}.json`, import.meta.url), 'utf8')), schema = { categories: Object.fromEntries(Object.entries(file.types).map(([c, v]) => [c, { count: null, labels: [c], props: {}, area: v.area }])), links: file.links.map(([source, type, target]) => ({ source, type, target })) };
+  const m = readModel(schema, { nodes: 4000, edges: 8000 }), d = docOf(m, null, null, { name: 'wall' }), all = fullOf(schema), key = l => JSON.stringify([l.source.replace('model:', ''), l.type, l.target.replace('model:', '')]);
+  assert.deepEqual([...d.nodes.values()].map(n => n.category).sort(), Object.keys(file.types).sort()); assert.deepEqual([...d.raw.values()].map(key).sort(), file.links.map(l => JSON.stringify(l)).sort());
+  assert.deepEqual([all.types, all.links, all.loose], [d.nodes.size, d.raw.size, 0]); assert.ok(m.selfs.length > 20); assert.deepEqual([...m.nodes.values()].filter(n => n.lone).map(n => n.category).sort(), all.lone); if (id === 'wiz') assert.equal(all.lone.length, 70);
+});
+test('what is on show is told in words, and a link that cannot be drawn is counted', () => {
+  assert.deepEqual(shownLines({ nodes: 272, links: 1650 }, { types: 272, links: 1650 }), ['All 272 types', 'All 1,650 links']); assert.deepEqual(shownLines({ nodes: 41, links: 96 }, { types: 1106, links: 2957 }), ['41 of 1,106 types', '96 of 2,957 links']);
+  const f = fullOf(SCHEMA); assert.equal(f.loose, 1); assert.ok(f.lone.includes('Lonely')); assert.equal(f.types, NAMES.length); assert.deepEqual(fullOf(null), { types: 0, links: 0, lone: [], loose: 0 });
 });

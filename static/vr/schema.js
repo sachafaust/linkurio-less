@@ -13,27 +13,35 @@ export const idOf = name => `model:${name}`;
 export const isWhole = (doc, model) => doc.nodes.size === model.nodes.size;
 
 /**
- * { nodes: Map id -> node, links, near: Map id -> Set, total, left } of an answer of /api/schema. With more categories than `limit`
- * those with the most links and the most data stay; `first` names some that must be in.
+ * { nodes: Map id -> node, links, selfs: the links from a category to itself, near: Map id -> Set, total, left } of an answer of /api/schema. With more categories than `limit`
+ * those with the most links and the most data stay; `first` names some that must be in. lone: nothing in the schema links to it, also not outside this part.
  */
 export function readModel(schema, limit = { nodes: 600, edges: 1500 }, first = []) {
   const cats = schema?.categories || {}, all = Object.keys(cats), seen = new Set(), links = [], must = new Set(first);
   for (const l of schema?.links || []) { const k = JSON.stringify([l.source, l.type, l.target]); if (seen.has(k) || !Object.hasOwn(cats, l.source) || !Object.hasOwn(cats, l.target)) continue; seen.add(k); links.push(l); }
   const busy = new Map(all.map(c => [c, 0])); for (const l of links) { busy.set(l.source, busy.get(l.source) + 1); if (l.target !== l.source) busy.set(l.target, busy.get(l.target) + 1); if (first.includes(l.source)) must.add(l.target); if (first.includes(l.target)) must.add(l.source); }
   const rank = c => (first.includes(c) ? 2e9 : must.has(c) ? 1e9 : 0) + busy.get(c) * 1e3 + Math.log1p(cats[c].count || 0), kept = all.length <= limit.nodes ? all : [...all].sort((a, b) => rank(b) - rank(a) || (a < b ? -1 : 1)).slice(0, limit.nodes);
-  const nodes = new Map(), near = new Map(), out = []; let seq = 1;
-  for (const c of kept) { const v = cats[c], id = idOf(c); near.set(id, new Set()); nodes.set(id, { kind: 'node', id, labels: v.labels?.length ? v.labels : [c], category: c, props: {}, degree: 0, partial: false, seq: seq++, count: v.count ?? null, about: v.about || '', shared: v.shared || null, absent: v.area !== undefined && v.count === 0, area: v.area ?? null, fields: v.props || {}, loops: [] }); }
+  const nodes = new Map(), near = new Map(), out = [], selfs = [], tied = new Set((schema?.links || []).flatMap(l => [l.source, l.target])); let seq = 1;
+  for (const c of kept) { const v = cats[c], id = idOf(c); near.set(id, new Set()); nodes.set(id, { kind: 'node', id, labels: v.labels?.length ? v.labels : [c], category: c, props: {}, degree: 0, partial: false, seq: seq++, count: v.count ?? null, about: v.about || '', shared: v.shared || null, absent: v.area !== undefined && v.count === 0, area: v.area ?? null, lone: !tied.has(c), fields: v.props || {}, loops: [] }); }
   for (const l of links) {
-    const a = nodes.get(idOf(l.source)), b = nodes.get(idOf(l.target)); if (!a || !b) continue; if (a === b) { a.loops.push(l.type); continue; }
-    out.push({ id: `model:${JSON.stringify([l.source, l.type, l.target])}`, type: l.type, source: a.id, target: b.id, props: {} }); a.degree++; b.degree++; near.get(a.id).add(b.id); near.get(b.id).add(a.id);
+    const a = nodes.get(idOf(l.source)), b = nodes.get(idOf(l.target)); if (!a || !b) continue; const link = { id: `model:${JSON.stringify([l.source, l.type, l.target])}`, type: l.type, source: a.id, target: b.id, props: {} }; a.degree++; if (a === b) { a.loops.push(l.type); selfs.push(link); continue; }
+    out.push(link); b.degree++; near.get(a.id).add(b.id); near.get(b.id).add(a.id);
   }
-  return { nodes, links: out, near, most: limit.edges, first: new Set(first.map(idOf)), total: all.length, left: all.length - kept.length, types: new Set(links.map(l => l.type)).size };
+  return { nodes, links: out, selfs, near, most: limit.edges, first: new Set(first.map(idOf)), total: all.length, left: all.length - kept.length, types: new Set(links.map(l => l.type)).size };
 }
+
+/** What a schema names: { types, links, lone, loose }. lone: types without any link. loose: links that name a type which is not there, so they cannot be drawn. */
+export function fullOf(schema) {
+  const cats = schema?.categories || {}, seen = new Set(), tied = new Set(); let loose = 0; for (const l of schema?.links || []) { const k = JSON.stringify([l.source, l.type, l.target]); if (seen.has(k)) continue; if (!Object.hasOwn(cats, l.source) || !Object.hasOwn(cats, l.target)) { loose++; continue; } seen.add(k); tied.add(l.source).add(l.target); }
+  const all = Object.keys(cats); return { types: all.length, links: seen.size, lone: all.filter(c => !tied.has(c)).sort(), loose };
+}
+/** The two lines in the bar: how much of the schema is drawn. on: what the picture counted, all: fullOf(). */
+export function shownLines(on, all) { const n = x => x.toLocaleString('en-US'), line = (a, b, w) => (a >= b ? `All ${n(b)} ${w}` : `${n(a)} of ${n(b)} ${w}`); return [line(on.nodes, all.types, 'types'), line(on.links, all.links, 'links')]; }
 
 /** A document with these categories of the model, or all of them. at: Map id -> place. */
 export function docOf(model, ids, at, layout) {
   const doc = emptyDoc(); for (const [id, n] of model.nodes) if (!ids || ids.has(id)) { doc.nodes.set(id, n); doc.pos.set(id, at?.get(id) || [0, 0, 0]); }
-  let links = model.links.filter(l => doc.nodes.has(l.source) && doc.nodes.has(l.target)); // the cards name every link; only the picture has a limit, and then each category keeps one
+  let links = [...model.links, ...model.selfs].filter(l => doc.nodes.has(l.source) && doc.nodes.has(l.target)); // the cards name every link; only the picture has a limit, and then each category keeps one
   if (links.length > model.most) { const has = new Set(), best = [], rest = []; for (const l of links) { const own = model.first.has(l.source) || model.first.has(l.target); if (own || !has.has(l.source) || !has.has(l.target)) { has.add(l.source); has.add(l.target); if (own) best.unshift(l); else best.push(l); } else rest.push(l); } links = best.concat(rest).slice(0, model.most); }
   for (const l of links) doc.raw.set(l.id, l); doc.next = model.nodes.size + 1; return { ...doc, layout: { ...doc.layout, root: null, ...layout } };
 }

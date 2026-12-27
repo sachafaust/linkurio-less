@@ -130,6 +130,9 @@ class FakeNeo4j:
         match = re.match(r"MATCH \(n:`([^`]+)`\) RETURN n LIMIT 30", query)
         if match:
             return [{"n": FakeNode([match.group(1)], dict(self.props))}]
+        match = re.match(r"MATCH \(n:`([^`]+)`\) WITH labels\(n\)", query)
+        if match:       # one of the AWS accounts is a rare kind, that the first 30 did not show
+            return [{"ls": [match.group(1)]}] + ([{"ls": ["AWSAccount", "AWSRareAccountKind"]}] if match.group(1) == "AWSAccount" else [])
         if re.match(r"MATCH \(a\)-\[r:`([^`]+)`\]->\(b\)", query):
             names = sorted(self.labels)
             return [{"la": [names[0]], "lb": [names[-1]]}]
