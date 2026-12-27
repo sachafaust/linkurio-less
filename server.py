@@ -2142,8 +2142,10 @@ class Handler(BaseHTTPRequestHandler):
         if os.environ.get("QUIET") != "1":
             sys.stderr.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), line))
 
-    def _send(self, code, body: bytes, ctype="application/json"):
+    def _send(self, code, body: bytes, ctype="application/json", extra=()):
         self.send_response(code)
+        for name, value in extra:
+            self.send_header(name, value)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -2271,7 +2273,20 @@ class Handler(BaseHTTPRequestHandler):
             path = STATIC / "index.html"
         if not str(path).startswith(str(STATIC)) or not path.is_file():
             return self._send(404, b"not found", "text/plain")
-        self._send(200, path.read_bytes(), mimetypes.guess_type(str(path))[0] or "application/octet-stream")
+        self._send_file(path)
+
+    def _send_file(self, path):
+        """A static file, or the one part of it that Range asks for. Safari plays no video without that, and no browser can jump in one."""
+        data, ctype = path.read_bytes(), mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+        size, whole = len(data), [("Accept-Ranges", "bytes")]
+        m = re.fullmatch(r"bytes=([0-9]{0,18})-([0-9]{0,18})", (self.headers.get("Range") or "").strip())
+        if not m or not (m[1] or m[2]) or (m[1] and m[2] and int(m[2]) < int(m[1])):
+            return self._send(200, data, ctype, whole)  # no range, several, or one that means nothing: the whole file
+        first = int(m[1]) if m[1] else max(0, size - int(m[2]))
+        last = min(int(m[2]), size - 1) if m[1] and m[2] else size - 1
+        if first >= size:
+            return self._send(416, b"", ctype, [*whole, ("Content-Range", f"bytes */{size}")])
+        return self._send(206, data[first:last + 1], ctype, [*whole, ("Content-Range", f"bytes {first}-{last}/{size}")])
 
     def do_POST(self):
         if self._refuse_cross_site():

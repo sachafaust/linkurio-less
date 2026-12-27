@@ -76,6 +76,16 @@ body.rp-open #righttb { right: 352px; }
 @media (prefers-reduced-motion: reduce) { .land-spin { animation: none; } }
 .land.is-booting .land-act { opacity: .45; pointer-events: none; }
 .land.is-booting .land-act:hover { border-color: var(--line); background: var(--card); }
+/* VR: it stands out, and it stays dark in both themes, like the picture on it */
+.land-vr { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding-right: 14px; overflow: hidden; border: 1px solid #14b8a6; border-radius: 4px; background: linear-gradient(100deg, #0b1518, #0d3b38); color: #fff; text-decoration: none; }
+.land-vr:hover { border-color: #2dd4bf; box-shadow: 0 0 0 1px #2dd4bf, 0 0 18px #14b8a666; }
+.land-vr:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.land-vr img { display: block; flex: none; width: 168px; height: 94px; object-fit: cover; }
+.land-vr > span:not(.land-vr-go) { flex: 1; min-width: 0; padding: 8px 0; }
+.land-vr b { display: block; font-size: 16px; font-weight: 500; }
+.land-vr small { display: block; margin-top: 2px; color: #c4d6d5; font-size: 12px; line-height: 1.35; }
+.land-vr-go { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 4px; background: #0f766e; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.land-vr-go i { width: 16px; height: 16px; }
 .land-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
 .land-act { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
 .land-act:hover { border-color: var(--primary); background: var(--hover); }
@@ -105,6 +115,10 @@ details.conn-more summary { cursor: pointer; color: var(--muted); font-size: 13p
   .land { padding: 18px 16px 12px; }
   .land-grid { grid-template-columns: 1fr; }
   .land-stats b { font-size: 16px; }
+  .land-vr { flex-wrap: wrap; gap: 0 12px; padding: 0 0 12px; }
+  .land-vr img { width: 100%; height: auto; aspect-ratio: 21 / 9; }
+  .land-vr > span:not(.land-vr-go) { flex-basis: 100%; padding: 10px 12px; }
+  .land-vr-go { margin-left: 12px; }
 }
 /* search */
 #search { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 420px; z-index: 6; }

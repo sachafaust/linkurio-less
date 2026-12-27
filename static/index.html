@@ -31,6 +31,11 @@
         <span><b>Initializing…</b><small class="hidden" id="land-wait-note">Reading the data schema. The first time can take a minute. This machine keeps the result for the next start.</small></span>
       </p>
       <div class="land-cache hidden" id="land-cache" role="status"></div>
+      <a class="land-vr" id="land-vr" href="/vr-guide.html" target="_blank" rel="noopener">
+        <img src="/media/vr-demo-small.jpg" alt="" width="480" height="270">
+        <span><b>Step inside your graph</b><small>Hold it in your hands, trace a path, send a shockwave through it. Watch the 35-second demo, then try it here in 3D or on a Meta Quest.</small></span>
+        <span class="land-vr-go"><i data-icon="Cube"></i>View in VR</span>
+      </a>
       <div class="land-grid">
         <button class="land-act" data-act="focus-search"><i data-icon="Magnify"></i><span><b>Search</b><small>Find a node or relationship and place it on the canvas.</small></span></button>
         <button class="land-act" data-act="explore-queries"><i data-icon="CodeBraces"></i><span><b>Queries</b><small>Open a saved query and add its result.</small></span></button>
@@ -42,7 +47,6 @@
         <button class="land-help" data-act="connection-neo4j"><i data-icon="DatabaseOutline"></i><span data-neo-label>Add Neo4j</span></button>
         <button class="land-help" data-act="connection-graphql"><i data-icon="GraphOutline"></i><span data-gql-label>Add Wiz</span></button>
         <button class="land-help" data-act="diagnostics"><i data-icon="FileDocumentOutline"></i>Diagnostics</button>
-        <a class="land-help" id="land-vr" href="/vr-guide.html" target="_blank" rel="noopener"><i data-icon="Cube"></i>View in VR</a>
         <button class="land-help" data-act="help"><i data-icon="HelpCircleOutline"></i>Help and shortcuts</button>
       </div>
     </div>

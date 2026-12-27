@@ -2,6 +2,29 @@
 
 <img src="static/logo.jpg" alt="linkurio-less" width="460">
 
+**Explore your cloud graph in the browser, or step inside it in VR.**
+
+[![Demo of the graph in VR on a Meta Quest: shelves of the data schema, the powers on a glove, a path between two nodes, a black hole, the graph as a globe between two hands, and a shockwave](docs/vr-demo.webp)](static/media/vr-demo.mp4)
+
+**[▶ Watch the 35-second demo, with sound](static/media/vr-demo.mp4)** · [Try it in VR or 3D](#in-3d-and-vr-if-you-want-it)
+
+## Your graph in VR
+
+Put on a Meta Quest and your data stands around you. Your bare hands are enough, and controllers work too.
+
+| | |
+|---|---|
+| **Stand inside the data schema** | All of Cartography (over 1,000 types) or Wiz on a wall around you, or on shelves: identity, compute, network, storage. |
+| **Snow globe** | Hold the whole graph between your hands. Spin it, shrink it to a marble, open your arms and it fills the view. |
+| **Web shooter** | Shoot two nodes and see the path between them, with everything else dimmed. |
+| **Shockwave** | Punch a node and watch what it reaches, hop by hop. |
+| **Black hole** | Make a fist, and every node of one kind flies to you. |
+| **Powers on your wrist** | Look at the back of your hand for these and more, and for the layouts. |
+
+It only reads: nothing you do in VR changes the database. No headset? The same graph opens [in 3D in any browser](#in-3d-and-vr-if-you-want-it), or in an emulated Quest.
+
+## The explorer
+
 Read-only graph explorer for any Neo4j database. The page is a Linkurious-style workspace: search, expand, filter, layout, and a Cypher editor. `server.py` serves that page and a JSON API, and runs each read in a Neo4j READ transaction. Cartography is the bundled sample graph, the default styles (`data/cartography_styles.json`), and the built-in queries (`data/cartography-queries.json`).
 
 A GraphQL endpoint is a separate source on the same page. Wiz is the first adapter. See [GraphQL source](#graphql-source).
@@ -81,7 +104,7 @@ When `GRAPHQL_ENDPOINT` is unset, the same command starts container `gx-graphql`
 
 ## In 3D and VR, if you want it
 
-The 2D page is the explorer. 3D and VR are optional, and nothing of them loads until you ask. **View in VR** on the start page, in the main menu, and in the command palette opens the guide, `static/vr-guide.html`, in a new tab: http://127.0.0.1:8744/vr-guide.html while the explorer runs. It has the set-up with a check for each step, the controls, and what to do when something does not work.
+The 2D page is the explorer. 3D and VR are optional, and nothing of them loads until you ask. **View in VR** on the start page, in the main menu, and in the command palette opens the guide with the [demo](static/media/vr-demo.mp4), `static/vr-guide.html`, in a new tab: http://127.0.0.1:8744/vr-guide.html while the explorer runs. It has the set-up with a check for each step, the controls, and what to do when something does not work.
 
 - **Only a browser.** Open `/vr-next.html`. It is the graph in 3D, with a mouse or a finger. It does not take over the 2D canvas.
 - **No headset.** An emulated Quest 2 in Chrome. H lists the keys.
@@ -350,7 +373,8 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `schema_cache.py` | the saved data schemas in `.cache/` |
 | `static/app.js` | UI |
 | `static/render.js` | Canvas2D renderer |
-| `static/vr-guide.html` | the guide to 3D and VR: what you need, set-up, controls, and fixes |
+| `static/vr-guide.html` | the guide to 3D and VR: the demo, what you need, set-up, controls, and fixes |
+| `static/media/`, `docs/vr-demo.webp` | the demo video with its pictures, and the moving preview in this file |
 | `static/vr-next.html`, `static/vr/main.js` | the 3D and VR page: state, frame loop, and `run()`, the one place where a command is carried out |
 | `static/vr/input.js`, `hands.js`, `flat.js`, `emulate.js` | one table of gestures; controllers and hands; mouse and keyboard; the emulated headset |
 | `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |

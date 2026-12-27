@@ -50,6 +50,20 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; }
 q, .says { font-weight: 500; }
 summary { cursor: pointer; }
 #setup > summary h2 { display: inline; }
+.demo { margin-top: 24px; overflow: hidden; border: 1px solid #14b8a6; border-radius: 6px; background: linear-gradient(160deg, #0b1518, #0d3b38); color: #fff; }
+.demo video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0b1518; }
+.film { position: relative; }
+#play { position: absolute; inset: 0; margin: auto; width: 88px; height: 88px; border: 2px solid #2dd4bf; border-radius: 50%; background: #0b1518cc; cursor: pointer; }
+#play:hover { background: #0f766e; }
+#play::before { content: ""; position: absolute; left: 34px; top: 24px; border: solid transparent; border-width: 18px 0 18px 28px; border-left-color: #fff; }
+.demo ul { list-style: none; margin: 0; padding: 8px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.demo li button { display: flex; gap: 10px; width: 100%; height: 100%; min-height: 48px; padding: 10px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; line-height: 1.3; text-align: left; cursor: pointer; }
+.demo li button:hover { background: #ffffff14; }
+.demo li button[aria-current] { background: #14b8a63d; }
+.demo :focus-visible { outline-color: #2dd4bf; outline-offset: -3px; }
+.demo .at { color: #5eead4; font-size: 14px; font-variant-numeric: tabular-nums; }
+.demo b { display: block; font-size: 15px; font-weight: 500; }
+.demo small { display: block; margin-top: 2px; color: #c4d6d5; font-size: 13px; }
 .steps { list-style: none; counter-reset: s; margin: 16px 0 0; padding: 0 20px; }
 .steps > li { counter-increment: s; position: relative; padding: 18px 0 18px 48px; }
 .steps > li + li { border-top: 1px solid var(--line); }
@@ -78,10 +92,10 @@ th { font-weight: 500; }
 .trouble details > div > :first-child { margin-top: 0; }
 h3.group { margin-top: 24px; }
 #live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 860px) { .pick li, .three { grid-template-columns: 1fr; } .pads { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .demo ul { grid-template-columns: 1fr 1fr; } .pick li, .three { grid-template-columns: 1fr; } .pads { grid-template-columns: 1fr; } }
 @media (max-width: 620px) {
   header div, main { padding-inline: 14px; } main { padding-block: 24px 40px; } h1 { font-size: 28px; }
-  .steps { padding: 0 14px; } .steps > li { padding-left: 42px; }
+  .demo ul { grid-template-columns: 1fr; } .steps { padding: 0 14px; } .steps > li { padding-left: 42px; }
   thead { display: none; } table, tbody, tr, th, td { display: block; } tr { padding: 10px 0; } tbody tr:first-child { border-top: 0; } th, td { padding: 2px 14px; } td::before { content: attr(data-by) ": "; color: var(--muted); }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
@@ -95,8 +109,8 @@ theme(); addEventListener('storage', theme);
 <body>
 <header><div><b>linkurio-less</b><a href="/">Back to the 2D explorer</a></div></header>
 <main>
-<h1>Your graph in 3D and VR</h1>
-<p class="lead">This is an extra. The 2D explorer does not need it, and nothing here runs until you start it.</p>
+<h1>Step inside your graph</h1>
+<p class="lead">Your data schema stands around you, and your graph fits between your hands. Use your bare hands or the controllers on a Meta Quest, or a mouse in this browser.</p>
 
 <section id="ready" hidden>
   <div class="card">
@@ -112,6 +126,23 @@ theme(); addEventListener('storage', theme);
     <p>The headset only allows VR on a secure page. On your setup that is <code>http://localhost:8744</code>, through the USB cable. A plain <code>http</code> address on your network does not count. Start the launcher on the computer, and it opens the right page for you.</p>
     <div class="row"><a class="btn" href="#setup">Connect with the cable</a></div>
   </div>
+</section>
+
+<section id="demo" aria-label="Demo">
+  <div class="demo">
+    <div class="film"><video id="film" controls playsinline preload="none" poster="/media/vr-demo.jpg" width="1280" height="720" aria-label="Demo of the graph in VR on a Meta Quest, 35 seconds, with sound"><source src="/media/vr-demo.mp4" type="video/mp4">This browser does not play the video. <a href="/media/vr-demo.mp4">Download it</a> instead.</video><button type="button" id="play" aria-label="Play the demo"></button></div>
+    <ul aria-label="Parts of the demo">
+      <li><button type="button" data-at="0"><span class="at">0:00</span><span><b>Data schema</b><small>Every type of your cloud on a wall around you</small></span></button></li>
+      <li><button type="button" data-at="3.5"><span class="at">0:03</span><span><b>Layers</b><small>Identity, compute, network and storage on shelves</small></span></button></li>
+      <li><button type="button" data-at="7"><span class="at">0:07</span><span><b>Queries</b><small>Run a saved query and see its result in the room</small></span></button></li>
+      <li><button type="button" data-at="10.5"><span class="at">0:10</span><span><b>Powers on your wrist</b><small>Look at the back of your hand to pick one</small></span></button></li>
+      <li><button type="button" data-at="14"><span class="at">0:14</span><span><b>Web shooter</b><small>The path between two nodes, and nothing else</small></span></button></li>
+      <li><button type="button" data-at="19.2"><span class="at">0:19</span><span><b>Black hole</b><small>Make a fist, and all nodes of one kind come to you</small></span></button></li>
+      <li><button type="button" data-at="22.75"><span class="at">0:22</span><span><b>Snow globe</b><small>The whole graph between your hands</small></span></button></li>
+      <li><button type="button" data-at="26.2"><span class="at">0:26</span><span><b>Shockwave</b><small>Punch a node to see what it reaches, hop by hop</small></span></button></li>
+    </ul>
+  </div>
+  <p class="quiet">Recorded on a Quest with sample data. VR is an extra: the 2D explorer does not need it, and nothing here runs until you start it.</p>
 </section>
 
 <section id="pick">
@@ -323,6 +354,16 @@ for (const box of document.querySelectorAll('.cmd')) {
     b.textContent = ok ? 'Copied' : 'Selected'; $('#live').textContent = ok ? 'Copied' : 'Selected. Copy it with the keyboard.'; setTimeout(() => { b.textContent = 'Copy'; $('#live').textContent = ''; }, 2000);
   };
 }
+
+// The parts of the demo. One press plays it from there.
+const film = $('#film'), parts = [...document.querySelectorAll('[data-at]')];
+for (const b of parts) b.onclick = () => {
+  const go = () => { film.currentTime = +b.dataset.at + 0.05; film.play().catch(() => { /* the controls are there */ }); };
+  if (film.readyState) go(); else { film.addEventListener('loadedmetadata', go, { once: true }); film.load(); }
+};
+$('#play').onclick = () => { film.focus(); film.play().catch(() => { /* the controls are there */ }); };
+film.onplay = () => show('#play', false);
+film.ontimeupdate = () => { const now = parts.findLast(b => +b.dataset.at <= film.currentTime); for (const b of parts) if (b === now) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
 
 // A browser that can start VR sees that first. This asks; it starts nothing.
 (async () => {
