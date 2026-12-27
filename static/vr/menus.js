@@ -141,7 +141,7 @@ function node(env, target) {
     item('focus', 'Focus on neighbors', 'CrosshairsGps', cmd('focus.neighbors', { ids: apiIds })),
     item('hide', 'Hide', 'EyeOff', cmd('hide', { ids: members })),
     item('bring', 'Bring closer', 'Magnify', cmd('bring', { id })),
-    item('pocket', 'Keep in a pocket', 'BriefcaseOutline', cmd('pocket.put', { id }), off(env.pockets || !G.doc.nodes.has(id), env.pockets || 'A pocket keeps a single node of your graph')),
+    (env.kept?.(id) ?? -1) >= 0 ? item('pocket', 'Take out of the pocket', 'BriefcaseOutline', cmd('pocket.empty', { i: env.kept(id) })) : item('pocket', 'Keep in a pocket', 'BriefcaseOutline', cmd('pocket.put', { id }), off(env.pockets || !G.doc.nodes.has(id), env.pockets || 'A pocket keeps a single node of your graph')),
     item('collapse', 'Collapse this hub', 'ArrowCollapseAll', cmd('hub.collapse', { id }), off(!neighborFacts(G, [id]).total, 'No neighbors on the canvas')),
     item('root', 'Set as root', 'SitemapOutline', cmd('layout.root', { id })),
   ])];
