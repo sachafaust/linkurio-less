@@ -1,0 +1,27 @@
+{
+ "returns": {"nodes": 6, "links": 4},
+ "nodes": {
+  "production": {"type": "AWSAccount", "props": {"id": "9001", "name": "springfield-production", "inscope": true, "foreign": false}},
+  "org": {"type": "GitHubOrganization", "props": {"id": "https://github.com/springfield-sample", "username": "springfield-sample", "name": "Springfield Sample"}},
+  "shop": {"type": "GitHubRepository", "props": {"id": "https://github.com/springfield-sample/shop", "name": "shop", "fullname": "springfield-sample/shop", "url": "https://github.com/springfield-sample/shop", "private": true, "defaultbranch": "main"}},
+  "infra": {"type": "GitHubRepository", "props": {"id": "https://github.com/springfield-sample/infrastructure", "name": "infrastructure", "fullname": "springfield-sample/infrastructure", "url": "https://github.com/springfield-sample/infrastructure", "private": true, "defaultbranch": "main"}},
+  "website": {"type": "GitHubRepository", "props": {"id": "https://github.com/springfield-sample/website", "name": "website", "fullname": "springfield-sample/website", "url": "https://github.com/springfield-sample/website", "private": false, "defaultbranch": "main"}},
+  "docs": {"type": "GitHubRepository", "props": {"id": "https://github.com/springfield-sample/docs", "name": "docs", "fullname": "springfield-sample/docs", "url": "https://github.com/springfield-sample/docs", "private": false, "defaultbranch": "main"}},
+  "deploy": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/deploy", "arn": "arn:aws:iam::9001:role/deploy", "name": "deploy", "path": "/"}},
+  "terraform": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/terraform", "arn": "arn:aws:iam::9001:role/terraform", "name": "terraform", "path": "/"}},
+  "publish": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/publish-website", "arn": "arn:aws:iam::9001:role/publish-website", "name": "publish-website", "path": "/"}}
+ },
+ "links": [
+  ["production", "RESOURCE", "deploy"],
+  ["production", "RESOURCE", "terraform"],
+  ["production", "RESOURCE", "publish"],
+  ["shop", "OWNER", "org"],
+  ["infra", "OWNER", "org"],
+  ["website", "OWNER", "org"],
+  ["docs", "OWNER", "org"],
+  ["shop", "ASSUMED_ROLE_WITH_WEB_IDENTITY", "deploy"],
+  ["infra", "ASSUMED_ROLE_WITH_WEB_IDENTITY", "terraform"],
+  ["infra", "ASSUMED_ROLE_WITH_WEB_IDENTITY", "deploy"],
+  ["website", "ASSUMED_ROLE_WITH_WEB_IDENTITY", "publish"]
+ ]
+}

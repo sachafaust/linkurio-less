@@ -5114,30 +5114,32 @@ def test_docker_fixture():
           _hide_fixture(blob)[:300])
     schema = source.schema()
     categories = schema.get("categories") or {}
-    owner = ((categories.get("Widget") or {}).get("props") or {}).get("owner")
+    rules = ((categories.get("FIREWALL") or {}).get("props") or {}).get("contains")
     check("fixture data schema comes from introspection",
-          "Widget" in categories and owner == "-> Widget",
+          "FIREWALL" in categories and rules == "-> NETWORK_SECURITY_RULE",
           _hide_fixture(sorted(categories)))
-    found = source.search(q="alpha", limit=5)
+    found = source.search(q="sample-web-sg", limit=5)
     nodes = found.get("nodes") or []
-    check("fixture search returns alpha",
-          bool(nodes) and nodes[0]["id"] == "alpha-1" and nodes[0]["partial"] is True,
+    group = "firewall/sample-web-sg"
+    check("fixture search returns the security group",
+          group in [node["id"] for node in nodes] and all(node["partial"] is True for node in nodes),
           _hide_fixture(nodes[:1]))
-    first = source.expand(["alpha-1"], [], limit=1)
-    second = source.expand(["alpha-1"], ["alpha-1", "beta-2"], limit=1)
+    first = source.expand([group], [], limit=1)
+    near = [node["id"] for node in first.get("nodes") or []]
+    second = source.expand([group], [group, *near], limit=1)
+    after = [node["id"] for node in second.get("nodes") or []]
     check("fixture expand pages neighbors",
-          [node["id"] for node in first.get("nodes") or []] == ["beta-2"]
-          and first.get("more") is True
-          and first["edges"][0]["type"] == "related"
-          and first["edges"][0]["id"] == "alpha-1:related:beta-2"
-          and [node["id"] for node in second.get("nodes") or []] == ["gamma-3"],
+          len(near) == 1 and first.get("more") is True and group in first["edges"][0]["id"]
+          and len(after) == 1 and after != near,
           _hide_fixture({"first": first.get("nodes"), "second": second.get("nodes"), "more": first.get("more")}))
-    details = source.nodes(["alpha-1"])
+    details = source.nodes([group])
     props = ((details.get("nodes") or [{}])[0]).get("props") or {}
     check("fixture node load returns properties",
-          props.get("region") == "example-region" and props.get("note") == "full"
-          and details["nodes"][0]["partial"] is False,
+          props.get("nativeType") == "securityGroup" and details["nodes"][0]["partial"] is False,
           _hide_fixture(props))
+    for query in json.loads((ROOT / "data" / "wiz-queries.json").read_text()):
+        drawn = source.run_document(query["graphql"], query["variables"])
+        check(f"fixture answers the built-in query {query['id']}", len(drawn["nodes"]) > 3, len(drawn["nodes"]))
     refused = False
     try:
         source.cypher("MATCH (n) RETURN n")

@@ -1,0 +1,29 @@
+{
+ "returns": {"nodes": 7, "links": 5},
+ "nodes": {
+  "production": {"type": "AWSAccount", "props": {"id": "9001", "name": "springfield-production", "inscope": true, "foreign": false}},
+  "staging": {"type": "AWSAccount", "props": {"id": "9002", "name": "springfield-staging", "inscope": true, "foreign": false}},
+  "vendor": {"type": "AWSAccount", "props": {"id": "9101", "name": "monitoring-vendor", "inscope": false, "foreign": true}},
+  "auditor": {"type": "AWSAccount", "props": {"id": "9102", "name": "outside-auditor", "inscope": false, "foreign": true}},
+  "vendorroot": {"type": "AWSRootPrincipal", "props": {"id": "arn:aws:iam::9101:root", "arn": "arn:aws:iam::9101:root"}},
+  "auditorroot": {"type": "AWSRootPrincipal", "props": {"id": "arn:aws:iam::9102:root", "arn": "arn:aws:iam::9102:root"}},
+  "stagingroot": {"type": "AWSRootPrincipal", "props": {"id": "arn:aws:iam::9002:root", "arn": "arn:aws:iam::9002:root"}},
+  "metrics": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/vendor-metrics", "arn": "arn:aws:iam::9001:role/vendor-metrics", "name": "vendor-metrics", "path": "/"}},
+  "billing": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/vendor-billing", "arn": "arn:aws:iam::9001:role/vendor-billing", "name": "vendor-billing", "path": "/"}},
+  "audit": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/external-audit", "arn": "arn:aws:iam::9001:role/external-audit", "name": "external-audit", "path": "/"}},
+  "shared": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/staging-read", "arn": "arn:aws:iam::9001:role/staging-read", "name": "staging-read", "path": "/"}}
+ },
+ "links": [
+  ["production", "RESOURCE", "metrics"],
+  ["production", "RESOURCE", "billing"],
+  ["production", "RESOURCE", "audit"],
+  ["production", "RESOURCE", "shared"],
+  ["vendor", "RESOURCE", "vendorroot"],
+  ["auditor", "RESOURCE", "auditorroot"],
+  ["staging", "RESOURCE", "stagingroot"],
+  ["metrics", "TRUSTS_AWS_PRINCIPAL", "vendorroot"],
+  ["billing", "TRUSTS_AWS_PRINCIPAL", "vendorroot"],
+  ["audit", "TRUSTS_AWS_PRINCIPAL", "auditorroot"],
+  ["shared", "TRUSTS_AWS_PRINCIPAL", "stagingroot"]
+ ]
+}

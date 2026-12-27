@@ -1,0 +1,19 @@
+{
+ "returns": {"nodes": 6, "links": 4},
+ "nodes": {
+  "production": {"type": "AWSAccount", "props": {"id": "9001", "name": "springfield-production", "inscope": true, "foreign": false}},
+  "staging": {"type": "AWSAccount", "props": {"id": "9002", "name": "springfield-staging", "inscope": true, "foreign": false}},
+  "web1": {"type": "AWSEC2Instance", "props": {"id": "i-sample-web-1", "instanceid": "i-sample-web-1", "_ont_name": "web-1", "region": "us-east-1", "state": "running", "instancetype": "t3.large", "exposed_internet": true, "publicipaddress": "203.0.113.10", "exposed_internet_type": ["direct"]}},
+  "web2": {"type": "AWSEC2Instance", "props": {"id": "i-sample-web-2", "instanceid": "i-sample-web-2", "_ont_name": "web-2", "region": "us-east-1", "state": "running", "instancetype": "t3.large", "exposed_internet": true, "publicipaddress": "203.0.113.11", "exposed_internet_type": ["direct"]}},
+  "bastion": {"type": "AWSEC2Instance", "props": {"id": "i-sample-bastion", "instanceid": "i-sample-bastion", "_ont_name": "bastion", "region": "us-east-1", "state": "running", "instancetype": "t3.micro", "exposed_internet": true, "publicipaddress": "203.0.113.12", "exposed_internet_type": ["direct"]}},
+  "preview": {"type": "AWSEC2Instance", "props": {"id": "i-sample-preview", "instanceid": "i-sample-preview", "_ont_name": "preview", "region": "us-east-1", "state": "running", "instancetype": "t3.large", "exposed_internet": true, "publicipaddress": "203.0.113.60", "exposed_internet_type": ["direct"]}},
+  "jobs": {"type": "AWSEC2Instance", "props": {"id": "i-sample-jobs", "instanceid": "i-sample-jobs", "_ont_name": "jobs", "region": "us-east-1", "state": "running", "instancetype": "m5.xlarge", "exposed_internet": false}}
+ },
+ "links": [
+  ["production", "RESOURCE", "web1"],
+  ["production", "RESOURCE", "web2"],
+  ["production", "RESOURCE", "bastion"],
+  ["production", "RESOURCE", "jobs"],
+  ["staging", "RESOURCE", "preview"]
+ ]
+}

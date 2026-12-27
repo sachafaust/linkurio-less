@@ -1,0 +1,17 @@
+{
+ "returns": {"nodes": 5, "links": 3},
+ "nodes": {
+  "production": {"type": "AWSAccount", "props": {"id": "9001", "name": "springfield-production", "inscope": true, "foreign": false}},
+  "staging": {"type": "AWSAccount", "props": {"id": "9002", "name": "springfield-staging", "inscope": true, "foreign": false}},
+  "receipts": {"type": "AWSS3Bucket", "props": {"id": "springfield-sample-receipts", "name": "springfield-sample-receipts", "arn": "arn:aws:s3:::springfield-sample-receipts", "region": "us-east-1", "anonymous_access": true, "anonymous_actions": ["s3:GetObject", "s3:ListBucket"]}},
+  "website": {"type": "AWSS3Bucket", "props": {"id": "springfield-sample-website", "name": "springfield-sample-website", "arn": "arn:aws:s3:::springfield-sample-website", "region": "us-east-1", "anonymous_access": true, "anonymous_actions": ["s3:GetObject", "s3:ListBucket"]}},
+  "uploads": {"type": "AWSS3Bucket", "props": {"id": "springfield-sample-staging-uploads", "name": "springfield-sample-staging-uploads", "arn": "arn:aws:s3:::springfield-sample-staging-uploads", "region": "us-east-1", "anonymous_access": true, "anonymous_actions": ["s3:GetObject", "s3:ListBucket"]}},
+  "audit": {"type": "AWSS3Bucket", "props": {"id": "springfield-sample-audit-logs", "name": "springfield-sample-audit-logs", "arn": "arn:aws:s3:::springfield-sample-audit-logs", "region": "us-east-1", "anonymous_access": false}}
+ },
+ "links": [
+  ["production", "RESOURCE", "receipts"],
+  ["production", "RESOURCE", "website"],
+  ["production", "RESOURCE", "audit"],
+  ["staging", "RESOURCE", "uploads"]
+ ]
+}

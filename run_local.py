@@ -8,10 +8,10 @@ What it does, in order:
   2. creates .venv/ in this folder and installs requirements.txt (+ requirements-tests.txt with --with-tests/--test)
   3. starts Neo4j 5.26 community in Docker: container "gx-neo4j", volume "gx-neo4j-data", ports bound to
      127.0.0.1 only, test password "tinkerlab-test"; reuses the container if it already exists.
-     Also starts container "gx-graphql" (a small Wiz-shaped fixture on 127.0.0.1:8791) when
+     Also starts container "gx-graphql" (a made-up Wiz-shaped estate on 127.0.0.1:8791) when
      GRAPHQL_ENDPOINT is unset, so the page has a GraphQL source beside Neo4j.
-  4. loads data (wipes the database first):
-       default        the Cartography fixture snapshot (data/cartography-fixtures.json.gz, 6,939 nodes / 11,054 rels,
+  4. loads data (wipes the database first), each time with the sample data of the built-in queries (data/query-samples):
+       default        the Cartography fixture snapshot (data/cartography-fixtures.json.gz, 6,996 nodes / 11,130 rels,
                       real Cartography schema, produced from Cartography's own demo seeds + test fixtures)
        --synthetic N  the synthetic Cartography-shaped generator, about N nodes (optional; the UI tests use the fixture snapshot)
        --both         fixtures + synthetic estate in one database
@@ -64,6 +64,8 @@ GQL_CONTAINER = "gx-graphql"
 GQL_IMAGE = "python:3.12-alpine"
 GQL_PORT = 8791
 GQL_CLIENT_ID = "gx-graphql"
+# What tools/wiz_sample.py needs. The container sees these files and nothing else of this folder, so no .env.
+GQL_FILES = ("tools/wiz_sample.py", "tools/graphql_fixture.py", "graphql_source.py", "schema_cache.py", "diagnostics.py", "query_samples.py", "data/query-samples")
 GQL_CLIENT_SECRET = "tinkerlab-graphql"  # test-only secret for the local fixture
 GQL_ACCESS = "tinkerlab-access"
 SYNTH_UNIT = 1099           # nodes in one copy of the synthetic estate
@@ -296,22 +298,22 @@ def _graphql_container_ok(port):
     status, ports = inspect_container(GQL_CONTAINER)
     if not status:
         return False
-    mounted = docker("inspect", "-f", "{{range .Mounts}}{{.Destination}} {{end}}", GQL_CONTAINER, check=False)
+    mounted = docker("inspect", "-f", "{{range .Mounts}}{{.Source}}:{{.Destination}} {{end}}", GQL_CONTAINER, check=False)
     host_port = ports.get("8791/tcp")
-    return host_port == str(port) and "/fixture.py" in (mounted.stdout or "")
+    return host_port == str(port) and f"{HERE}/tools/wiz_sample.py:/app/" in (mounted.stdout or "")      # another checkout has its own files
 
 
 def start_graphql_fixture(port=GQL_PORT):
     """Start or reuse gx-graphql and return its GraphQL URL.
 
     The container is stateless. A container created with a different port or
-    without the fixture script is replaced. Neo4j is left alone.
+    from the files of another folder is replaced. Neo4j is left alone.
     """
     if not docker_daemon():
         raise RuntimeError("Docker is not running, so the GraphQL fixture container cannot start.")
-    script = HERE / "tools" / "graphql_fixture.py"
-    if not script.is_file():
-        raise RuntimeError(f"missing GraphQL fixture script: {script}")
+    for name in GQL_FILES:
+        if not (HERE / name).exists():
+            raise RuntimeError(f"missing GraphQL fixture file: {HERE / name}")
     status, _ports = inspect_container(GQL_CONTAINER)
     if port_in_use(port) and status is None:
         raise RuntimeError(
@@ -324,8 +326,8 @@ def start_graphql_fixture(port=GQL_PORT):
         started = docker(
             "run", "-d", "--name", GQL_CONTAINER,
             "-p", f"127.0.0.1:{port}:8791",
-            "-v", f"{script}:/fixture.py:ro",
-            GQL_IMAGE, "python", "/fixture.py", "--host", "0.0.0.0", "--port", "8791",
+            *(x for name in GQL_FILES for x in ("-v", f"{HERE / name}:/app/{name}:ro")),
+            GQL_IMAGE, "python", "/app/tools/wiz_sample.py", "--host", "0.0.0.0", "--port", "8791",
             check=False)
         if started.returncode != 0:
             detail = (started.stderr or started.stdout or "").strip()[:400]

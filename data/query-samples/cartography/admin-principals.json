@@ -1,0 +1,26 @@
+{
+ "returns": {"nodes": 5, "links": 4},
+ "nodes": {
+  "production": {"type": "AWSAccount", "props": {"id": "9001", "name": "springfield-production", "inscope": true, "foreign": false}},
+  "admin": {"type": "AWSManagedPolicy", "props": {"id": "arn:aws:iam::aws:policy/AdministratorAccess", "arn": "arn:aws:iam::aws:policy/AdministratorAccess", "name": "AdministratorAccess", "type": "managed"}},
+  "readonly": {"type": "AWSManagedPolicy", "props": {"id": "arn:aws:iam::aws:policy/ReadOnlyAccess", "arn": "arn:aws:iam::aws:policy/ReadOnlyAccess", "name": "ReadOnlyAccess", "type": "managed"}},
+  "apu": {"type": "AWSUser", "props": {"id": "arn:aws:iam::9001:user/apu", "arn": "arn:aws:iam::9001:user/apu", "name": "apu", "path": "/"}},
+  "lisa": {"type": "AWSUser", "props": {"id": "arn:aws:iam::9001:user/lisa", "arn": "arn:aws:iam::9001:user/lisa", "name": "lisa", "path": "/"}},
+  "ops": {"type": "AWSGroup", "props": {"id": "arn:aws:iam::9001:group/cloud-admins", "arn": "arn:aws:iam::9001:group/cloud-admins", "name": "cloud-admins", "path": "/"}},
+  "deploy": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/deploy", "arn": "arn:aws:iam::9001:role/deploy", "name": "deploy", "path": "/"}},
+  "breakglass": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/break-glass", "arn": "arn:aws:iam::9001:role/break-glass", "name": "break-glass", "path": "/"}}
+ },
+ "links": [
+  ["production", "RESOURCE", "apu"],
+  ["production", "RESOURCE", "lisa"],
+  ["production", "RESOURCE", "ops"],
+  ["production", "RESOURCE", "deploy"],
+  ["production", "RESOURCE", "breakglass"],
+  ["apu", "MEMBER_AWS_GROUP", "ops"],
+  ["apu", "POLICY", "admin"],
+  ["ops", "POLICY", "admin"],
+  ["deploy", "POLICY", "admin"],
+  ["breakglass", "POLICY", "admin"],
+  ["lisa", "POLICY", "readonly"]
+ ]
+}

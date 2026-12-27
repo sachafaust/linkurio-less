@@ -86,9 +86,9 @@ git clone https://github.com/sachafaust/linkurio-less.git && cd linkurio-less
 python3 run_local.py
 ```
 
-That creates `.venv/`, starts container `gx-neo4j` on 127.0.0.1 (bolt 7687, browser 7474, password `tinkerlab-test`), wipes it, loads the Cartography fixture snapshot (6,939 nodes / 11,054 relationships), and opens http://127.0.0.1:8744. Ctrl+C stops the explorer. Neo4j keeps running.
+That creates `.venv/`, starts container `gx-neo4j` on 127.0.0.1 (bolt 7687, browser 7474, password `tinkerlab-test`), wipes it, loads the Cartography fixture snapshot with the [sample data of the built-in queries](#built-in-queries) (6,996 nodes / 11,130 relationships), and opens http://127.0.0.1:8744. Ctrl+C stops the explorer. Neo4j keeps running.
 
-When `GRAPHQL_ENDPOINT` is unset, the same command starts container `gx-graphql` on 127.0.0.1:8791. That fixture is a small Wiz-shaped graph. The test client is `gx-graphql` and the test secret is `tinkerlab-graphql`. Pick **Wiz fixture** on the page. The fixture has no volume.
+When `GRAPHQL_ENDPOINT` is unset, the same command starts container `gx-graphql` on 127.0.0.1:8791. That fixture is a made-up Wiz-shaped estate, and it answers every built-in Wiz query. The test client is `gx-graphql` and the test secret is `tinkerlab-graphql`. Pick **Wiz fixture** on the page. The fixture has no volume.
 
 `docker-compose.yml` is the same two containers without the seed step. `docker compose up -d neo4j graphql`, then `seed_cartography.py --wipe --fixtures`, then `server.py` with `GRAPHQL_ENDPOINT=http://127.0.0.1:8791/graphql` and `GRAPHQL_AUTH_URL=http://127.0.0.1:8791/oauth/token`. The comments at the top of that file are the exact command. `python3 run_local.py --status` prints both containers and whether the explorer port is up.
 
@@ -215,6 +215,20 @@ python3 -m venv .venv
 `HOST`, `PORT`, and `QUIET` change the listener. The server answers a request whose Host header names localhost, an IP address, or the `HOST` address. `GX_ALLOWED_HOSTS` adds host names, separated by commas. A POST, PUT, or DELETE must send `Content-Type: application/json`, and its Origin, when present, must be the explorer itself. So a page on another site cannot save queries or start a rebuild. `GX_ENV` points at a different env file. `SEARCH_FULLTEXT_INDEX` names a full-text index. Without one, search scans at most 200,000 nodes. `python3 tools/create_fulltext_index.py --yes` creates `gx_search`.
 
 The first launch writes a canvas working set to `gx.local.json` from CPU and RAM. The first browser open adds the GPU. Canvas budget in the status bar edits nodes, edges, neighbors per expand, and rows per query. Save writes the file for the next launch. The file is gitignored. `GX_CONFIG` points somewhere else. `MAX_NODES`, `MAX_EDGES`, `EXPAND_LIMIT`, and `CYPHER_ROW_LIMIT` fix the ceiling when you want one.
+
+## Built-in queries
+
+**Queries** lists the built-in searches of the connected source: `data/cartography-queries.json` for a Cartography graph and `data/wiz-queries.json` for Wiz. Every one of them returns something on the sample data that `python3 run_local.py` loads.
+
+A built-in query comes with its schema expectations and its data. To add one:
+
+1. **The query.** An entry with an `id`, a `name` and `tags` in `data/<source>-queries.json`.
+2. **What it expects.** `expects` in the same entry: `types` lists each type or label with the properties that the query filters on, and `links` lists the relationships it follows, as `[from, relationship, to]`. All of them must be in the shipped schema of the source (`data/schemas/<source>.json`).
+3. **Its data.** `data/query-samples/<source>/<id>.json`: made-up `nodes` and `links` that make the query return something, at least one node that it must leave out, and in `returns` how many nodes and links it draws from them. Use invented names, account ids such as `9001`, and addresses from `203.0.113.0/24`.
+
+`python3 tests/test_query_samples.py` fails when one of the three is missing, when a name is not in the schema, when the query uses a name that `expects` leaves out, or when the query does not draw exactly what `returns` says. It runs the Cypher queries in a Neo4j container of its own.
+
+To add the sample data to a local database without wiping it: `.venv/bin/python seed_cartography.py --samples`.
 
 ## GraphQL source
 
@@ -391,20 +405,22 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `tools/quest.py` | opens the VR page on a connected Meta Quest, or with `--emulate` in Chrome |
 | `run_local.py` | venv, Docker Neo4j, GraphQL fixture, sample load, server |
 | `docker-compose.yml` | the same two containers, without seeding or starting the explorer |
-| `tools/graphql_fixture.py` | Wiz-shaped fixture served by container `gx-graphql` |
-| `tools/wiz_sample.py` | larger made-up Wiz estate, the placeholder that `tools/quest.py` shows without a Wiz connection |
+| `tools/graphql_fixture.py` | the Wiz-shaped API under that estate: sign-in, paging, and four entities for the mocked tests |
+| `tools/wiz_sample.py` | the made-up Wiz estate, served by container `gx-graphql`, and by `tools/quest.py` when there is no Wiz connection |
 | `data/cartography_styles.json` | families, category color, icon, caption, and Wiz entity types |
 | `data/schemas/` | the schemas of the supported sources, see [Schemas](#schemas) |
 | `known_schema.py` | joins such a schema with the model of the connected database |
 | `tools/export_schema.py` | writes the files in `data/schemas/` |
 | `data/cartography-queries.json` | Neo4j Cypher library |
 | `data/wiz-queries.json` | Wiz graph-search library |
+| `data/query-samples/`, `query_samples.py` | the sample data of each built-in query, and what loads it, see [Built-in queries](#built-in-queries) |
 | `docs/screenshots/` | Curated UI captures. The suite writes gitignored `tests/screenshots/` |
 | `docs/compare/` | Linkurious comparison sheets |
 | `tests/test_budget.py` | working-set math and a tiny read-only server check |
 | `tests/test_graphql.py` | mocked GraphQL API, paging, the source switch, a headed tenant page, and the Docker fixture |
 | `tests/test_neo4j_env.py` | credential loading |
 | `tests/test_queries.py` | the saved-query store: source keys, validation, built-ins, file safety, import and export |
+| `tests/test_query_samples.py` | the standard for built-in queries: expectations, sample data, and each query run on its sample |
 | `tests/test_disk_cache.py` | the schema cache: restart reuse, refresh, key isolation, no host or secret on disk, the cache API, and a headed page |
 | `tests/test_known_schema.py` | the files in `data/schemas/`, how they join a database, and the Wiz export |
 | `tests/test_privacy.py` | the privacy scan of every tracked file. It must pass before a push |
