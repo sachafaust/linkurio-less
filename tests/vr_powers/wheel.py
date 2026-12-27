@@ -40,7 +40,7 @@ def use(b, url, hand):
         opened(pg)
         D.shot(pg, f"wheel-open-{who}")
         s = D.js(pg, WHEEL)
-        expect(s["labels"] == ["Search", "Undo", "Layouts", "Filters", "Focus", "Reset view", "Data model", "Settings"] and s["at"] == -1, s)
+        expect(s["labels"] == ["Search", "Undo", "Layouts", "Filters", "Focus", "Reset view", "Data schema", "Settings"] and s["at"] == -1, s)
         ups, seen = s["uploads"], []
         for k in range(8):
             a = math.radians(k * 45)

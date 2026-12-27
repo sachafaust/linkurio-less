@@ -20,8 +20,8 @@ const BASE_PREFS = {
 /** Settings with a range: [as it was made, least, most]. */
 export const PREF_RANGES = { turnSpeed: [1, 0.3, 2.5], moveSpeed: [1, 0.3, 2.5], holdMs: [600, 300, 1200], panelHeight: [0, -10, 10], panelSize: [1, 0.8, 1.25], panelDist: [1, 0.8, 1.3], panelSee: [0, 0, 0.7], labelSize: [1, 0.7, 1.6], volume: [1, 0, 2] };
 /** Lists of shortcuts: [names, how many]. The names are those of shortcuts.js. */
-export const PREF_LISTS = { wheelKeys: [['search', 'undo', 'layouts', 'filters', 'focus', 'home', 'model', 'settings'], 8], wristKeys: [['undo', 'filters', 'powers', 'home'], 4] };
-const OLD_WRIST = 'undo search home settings', PREFS_REV = 2; // the wrist keys as they were made before the layouts stood on the wrist. Who never chose others gets the new ones, once
+export const PREF_LISTS = { wheelKeys: [['search', 'undo', 'layouts', 'filters', 'focus', 'home', 'model', 'settings'], 8], wristKeys: [['search', 'filters', 'home', 'photo'], 4] };
+const OLD_WRIST = ['undo search home settings', 'undo filters powers home'], PREFS_REV = 3; // the wrist keys as they were made before Undo, the layouts and the powers all stood on the other wrist. Who never chose others gets the new ones, once
 
 const OK = Object.freeze({ ok: true });
 const MESSAGES = {
@@ -48,7 +48,7 @@ function cleanPrefs(saved) {
   }
   for (const [k, [made, least, most]] of Object.entries(PREF_RANGES)) out[k] = Number.isFinite(saved?.[k]) ? Math.min(most, Math.max(least, saved[k])) : made;
   for (const [k, [made, many]] of Object.entries(PREF_LISTS)) out[k] = Array.isArray(saved?.[k]) && saved[k].length === many && saved[k].every(x => typeof x === 'string' && x.length < 40) ? [...saved[k]] : [...made];
-  if (saved && saved.rev !== PREFS_REV && out.wristKeys.join(' ') === OLD_WRIST) out.wristKeys = [...PREF_LISTS.wristKeys[0]]; out.rev = PREFS_REV;
+  if (saved && saved.rev !== PREFS_REV && OLD_WRIST.includes(out.wristKeys.join(' '))) out.wristKeys = [...PREF_LISTS.wristKeys[0]]; out.rev = PREFS_REV;
   if (saved?.selPanel === 'closed') out.selPanel = 'closed';
   if (saved?.mainHand === 'left') out.mainHand = 'left';
   if (saved?.blade === 'sword') out.blade = 'sword';

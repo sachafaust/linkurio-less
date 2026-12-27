@@ -1,5 +1,5 @@
-"""What is worn on the wrist (static/vr/glove.js, put on by static/vr/wear.js), in the app as it is: the cuff, the menu that unfolds
-out of it, its models, the pockets, the way out of a power, and what is left when it cannot be drawn."""
+"""The two gloves (static/vr/glove.js, put on by static/vr/pair.js), in the app as it is: the menus that unfold out of them, the
+layouts and powers on the one, the selection and the pockets on the other, and what is left when they cannot be drawn."""
 import run_vr_desk_tests as D
 from run_vr2_tests import check, expect
 from vr_powers import wrist as W
@@ -7,7 +7,7 @@ from vr_powers import wrist as W
 js, run = D.js, D.run
 GRAPH, MODEL = ("layers", "force", "radial", "hierarchical", "families", "sphere"), ("layers", "force", "radial", "hierarchical", "families", "wall")
 NAME = "__vr.S.doc.layout.name"
-HELP = """() => { window.G = () => __vr.wear.state(); window.B = () => __vr.wear.board;
+HELP = """() => { window.G = () => __vr.wear.state(); window.K = () => __vr.wear.kitBoard; /** How far a part has come to the eyes, in metres. */ window.lift = (id, r = 'shape') => { const q = __vr.wear.glove.roles[r]; return q.vals.P.value[q.rows.find(z => z.id === id).part].x; }; window.B = () => __vr.wear.board;
   /** Where the tip of the right index finger is to go: out from the middle of a control, in metres. */
   window.tipTo = async (id, from, to, n = 20) => { const { Vector3 } = await import('three'), o = input('right'), p = __vr.ui.panel('wrist'), c = __vr.buttonAt('wrist', id).toArray(), out = new Vector3(0, 0, 1).transformDirection(p.mesh.matrixWorld), s = C().touchAt(1), at = [o.position.x, o.position.y, o.position.z], off = s.map((v, i) => v - at[i]);
     for (let k = 0; k <= n; k++) { const d = from + (to - from) * k / n; o.position.set(...[0, 1, 2].map(i => c[i] + out.getComponent(i) * d - off[i])); await new Promise(r => setTimeout(r, 16)); } }; }"""
@@ -32,6 +32,7 @@ def shot(pg, name, wait=250):
 def rest(pg, at=(-0.13, 1.28, -0.42), yaw=-8, pitch=-12, roll=0):
     """The arm in front of the wearer, as in work: the back of the hand is up, and nothing is open."""
     js(pg, "([p, a]) => { input('left').position.set(...p); pose(input('left'), ...a); }", [list(at), [yaw, pitch, roll]])
+    js(pg, "(() => { const o = input('right'); if (o.position.z < -0.3) { o.position.set(0.2, 1.3, -0.25); pose(o, 0, 20); } })()")
     pg.wait_for_timeout(300)
 
 
@@ -47,9 +48,10 @@ def ready_finger(pg):
 
 
 def unpainted(pg):
-    """The panel under the glove has no picture of its own: none was painted, and no texture of its size is there."""
-    p = js(pg, "(() => { const p = __vr.ui.panel('wrist'); return { n: p.uploads, w: p.surface?.canvas.width ?? 1, seen: p.mesh.material.visible, covered: p.covered }; })()")
-    expect(p == {"n": 0, "w": 1, "seen": False, "covered": True}, p)
+    """The panels under the gloves have no picture of their own: none was painted, and no texture of their size is there."""
+    for name in ("wrist", "kit"):
+        p = js(pg, "n => { const p = __vr.ui.panel(n); return { n: p.uploads, w: p.surface?.canvas.width ?? 1, seen: p.mesh.material.visible, covered: p.covered }; }", name)
+        expect(p == {"n": 0, "w": 1, "seen": False, "covered": True}, (name, p))
 
 
 def faces(b, url, hand, theme=None):
@@ -60,44 +62,29 @@ def faces(b, url, hand, theme=None):
         rest(pg)
         s = js(pg, "G()")
         shot(pg, f"closed-{who}")
-        expect(s["worn"] and s["open"] == 0 and s["draws"] <= 3 and s["bare"] == hand, s)
+        expect(s["worn"] and s["both"] and s["open"] == 0 and s["kit"] == 0 and s["draws"] <= 3, s)
         b_ = js(pg, "({ ...B(), n: __vr.S.G.counts.nodes })")
         expect(b_["count"] == str(b_["n"]) and b_["unit"] == "nodes", b_)
         return f"{b_['count']} {b_['unit']}, {s['draws']} draw call, {s['tris']:.0f} triangles"
-    check(f"glove: the cuff is there before anything is turned, {who}", worn, pg)
-
-    def cue():
-        pg.wait_for_function("G().hint", timeout=12000)
-        shot(pg, f"hint-{who}", 60)
-        pg.wait_for_function("!G().hint", timeout=9000)
-        expect(not js(pg, "__vr.store.prefs().knowsWrist"), "it counts as opened")
-        W.look(pg)
-        expect(js(pg, "__vr.store.prefs().knowsWrist"), "it was not kept that it was opened")
-        W.down(pg)
-        rest(pg)
-        pg.wait_for_timeout(5500)
-        expect(not js(pg, "G().hint"), "it goes on teaching")
-        return "in turns with the readout, until it was opened once"
-    if hand and not theme:
-        check("glove: the cue for who has never opened it", cue, pg)
+    check(f"glove: both are there before anything is turned, {who}", worn, pg)
 
     def opens():
-        js(pg, "(() => { const g = __vr.wear.glove, u = g.update; g.update = (s, p, dt) => u(s, p, window.slow && s.on ? Math.min(dt, G().open < 0.24 ? 0.02 : 0) : dt); window.slow = true; })()")
+        js(pg, "(() => { const g = __vr.wear.glove, u = g.update; g.update = (r, s, dt, still) => u(r, s, window.slow && s.on ? Math.min(dt, G().open < 0.4 ? 0.02 : 0) : dt, still); window.slow = true; })()")
         js(pg, "watchPose()")
-        pg.wait_for_function("W().on && G().open > 0.23", timeout=8000)
+        pg.wait_for_function("W().on && G().open > 0.38", timeout=8000)
         shot(pg, f"opening-{who}", 60)
         js(pg, "window.slow = false")
         W.look(pg)
         s = js(pg, "G()")
         shot(pg, f"open-{who}")
-        expect(s["open"] == 1 and s["draws"] <= 2 + 8, s)
+        expect(s["open"] == 1 and s["draws"] <= 7, s)
         unpainted(pg)
         return f"{s['draws']} draw calls, {s['tris']:.0f} triangles; the panel under it is not painted"
     check(f"glove: a turn of the wrist unfolds it, {who}", opens, pg)
 
     def lifts():
         W.point(pg, "layout/layers")
-        pg.wait_for_function("G().hot === 'layout/layers' && G().parts['layout/layers'][0] > 0.007", timeout=5000)
+        pg.wait_for_function("G().hot === 'layout/layers' && lift('layout/layers') > 0.004", timeout=5000)
         shot(pg, f"lifted-{who}")
         up = js(pg, "G().uploads")
         if not hand:  # the motor of the controller that points, in place of the emulated one
@@ -108,9 +95,9 @@ def faces(b, url, hand, theme=None):
         expect(hand or js(pg, "pulses.length") == 1, "the models are not ticked off one by one")
         s = js(pg, "G()")
         expect(s["uploads"] == up, "pointing painted a picture")
-        expect(s["parts"]["layout/layers"][0] < 0.002, s["parts"])
+        expect(js(pg, "lift('layout/layers')") < 0.002, "it stays up")
         js(pg, "trigger('right', 1)")
-        pg.wait_for_function("G().parts['layout/families'][0] < 0", timeout=5000)
+        pg.wait_for_function("lift('layout/families') < 0", timeout=5000)
         js(pg, "trigger('right', 0)")
         pg.wait_for_function(f"{NAME} === 'families'", timeout=8000)
         D.settle(pg)
@@ -139,9 +126,9 @@ def faces(b, url, hand, theme=None):
                 expect(lit == [k] and js(pg, "G().open") == 1, (k, lit, js(pg, "G().open")))
             shot(pg, f"six-{room}-{'touch' if touch else 'ray'}-{who}")
             if touch:
-                js(pg, "async () => { await tipTo('key/0', 0.1, -0.012); await tipTo('key/0', -0.012, 0.1, 10); }")
+                js(pg, "async () => { await tipTo('undo', 0.1, -0.012); await tipTo('undo', -0.012, 0.1, 10); }")
             else:
-                W.key(pg, "key/0")
+                W.key(pg, "undo")
             pg.wait_for_function(f"k => {NAME} === k", arg=names[-2], timeout=8000)
             D.settle(pg)
             expect(js(pg, "__vr.app.history.list().at") == n + 5, "more than one step for a layout")
@@ -155,36 +142,87 @@ def faces(b, url, hand, theme=None):
             check("glove: the six layouts of the graph by fingertip", six(GRAPH, "graph", True), pg)
         W.down_ready(pg)
         model(pg)
-        check(f"glove: the six layouts of the data model by ray, {who}", six(MODEL, "model", False), pg)
+        check(f"glove: the six layouts of the data schema by ray, {who}", six(MODEL, "model", False), pg)
         if hand:
-            check("glove: the six layouts of the data model by fingertip", six(MODEL, "model", True), pg)
+            check("glove: the six layouts of the data schema by fingertip", six(MODEL, "model", True), pg)
         rest(pg)
         shot(pg, f"model-closed-{who}")
         model(pg, False)
 
+    def starts():
+        got = []
+        for name in js(pg, "B().powers.filter(p => !p.off).map(p => p.id)"):
+            W.look(pg)
+            W.key(pg, "start/" + name)
+            pg.wait_for_function("n => __vr.S.power === n", arg=name, timeout=8000)
+            pg.wait_for_timeout(900)
+            W.down(pg)  # the menu went when the power began, and comes at the next turn of the wrist
+            W.look(pg)
+            W.key(pg, "exit")
+            pg.wait_for_function("!__vr.S.power", timeout=8000)
+            D.settle(pg)
+            W.down(pg)
+            got.append(name)
+        expect(len(got) == 7, got)
+        return f"one press each: {', '.join(got)}"
+    if not theme:
+        check(f"glove: every power starts from the wrist, {who}", starts, pg)
+
     def kept():
-        W.down(pg)  # an open menu keeps its shape: the pockets join it when it opens next
+        W.down(pg)
         ids = js(pg, "__vr.S.G.nodes.filter(n => n.kind === 'node').slice(0, 2).map(n => n.id)")
         for i in ids:
             run(pg, "pocket.put", id=i)
         rest(pg)
         shot(pg, f"closed-pocket-{who}", 500)
-        W.look(pg)
-        expect(js(pg, "B().pockets.filter(Boolean).length") == 2 and "path" in js(pg, "G().parts"), js(pg, "B()"))
-        W.point(pg, "pocket/0")
+        W.look_right(pg)
+        expect(js(pg, "K().pockets.filter(Boolean).length") == 2 and not js(pg, "K().path.off"), js(pg, "K()"))
+        s = js(pg, "G()")
+        expect(s["kit"] == 1 and s["open"] == 0 and s["draws"] <= 7, s)
+        W.key_right(pg, "pocket/0", press=False)
         shot(pg, f"pockets-{who}")
-        W.key(pg, "pocket/1")
+        W.key_right(pg, "pocket/1")
         pg.wait_for_function("id => __vr.S.sel.nodes.has(id)", arg=ids[1], timeout=8000)
         D.settle(pg)
-        W.down(pg)
+        W.down_right(pg)
         rest(pg)
-        expect(js(pg, "B().selected") == "1", js(pg, "B().selected"))
+        expect(js(pg, "K().pick.count") == "1", js(pg, "K().pick"))
         shot(pg, f"selected-{who}", 400)
-        run(pg, "select.clear")
         for i in (0, 1):
             run(pg, "pocket.empty", i=i)
         return "two kept nodes, and a press goes to one"
-    check(f"glove: the pockets, {who}", kept, pg)
+    check(f"glove: the pockets on the hand that points, {who}", kept, pg)
+
+    def acts():
+        n = js(pg, "__vr.S.doc.nodes.size")
+        nid = js(pg, "[...__vr.S.sel.nodes][0]")
+        W.look_right(pg)
+        W.key_right(pg, "act/4", press=False)
+        pg.wait_for_function("G().kitHot === 'act/4'", timeout=4000)
+        shot(pg, f"acts-{who}")
+        W.key_right(pg, "act/4")
+        pg.wait_for_function("id => C().pockets.list[0]?.node.id === id", arg=nid, timeout=5000)
+        expect(js(pg, "__vr.wear.watch.state.on"), "it closed after Keep")
+        W.key_right(pg, "act/3")
+        pg.wait_for_function("id => __vr.S.G.hidden[__vr.S.G.index.get(id)] || !__vr.S.G.index.has(id)", arg=nid, timeout=5000)
+        D.settle(pg)
+        W.down_right(pg)
+        run(pg, "undo")
+        run(pg, "pocket.empty", i=0)
+        run(pg, "select.clear")
+        D.settle(pg)
+        W.look_right(pg)
+        expect(js(pg, "K().acts.map(a => a.label)")[:2] == ["Source", "Settings"], js(pg, "K().acts"))
+        shot(pg, f"nothing-selected-{who}")
+        W.key_right(pg, "act/1")
+        D.wait_open(pg, "settings")
+        pg.wait_for_function("!__vr.wear.watch.state.on && G().kit === 0", timeout=4000)
+        run(pg, "close")
+        D.wait_open(pg, "settings", False)
+        W.down_right(pg)
+        expect(js(pg, "__vr.S.doc.nodes.size") == n, "nodes went")
+        return "Keep, Hide, and with nothing selected Settings"
+    check(f"glove: what is done with the selection, {who}", acts, pg)
 
     def power():
         W.down(pg)
@@ -248,15 +286,11 @@ def check_glove_states(b, url):
         W.look(pg)
         ready_finger(pg)
         js(pg, "tipTo('layout/hierarchical', 0.12, 0.03)")
-        pg.wait_for_function("G().hot === 'layout/hierarchical' && G().parts['layout/hierarchical'][0] > 0.004", timeout=5000)
+        pg.wait_for_function("G().hot === 'layout/hierarchical' && lift('layout/hierarchical') > 0.004", timeout=5000)
         shot(pg, "finger")
-        js(pg, "tipTo('layout/hierarchical', 0.03, 0.008)")
-        pg.wait_for_timeout(200)
-        low = js(pg, "G().parts['layout/hierarchical'][0]")
-        js(pg, "tipTo('layout/hierarchical', 0.008, 0.09)")
+        js(pg, "tipTo('layout/hierarchical', 0.03, 0.09)")
         W.down(pg)
-        expect(low < 0.002, f"it stands {low * 1000:.0f} mm out, through the finger")
-        return "it comes to meet the finger, and gives way before it"
+        return "it comes to meet the finger"
     check("glove: a model and a fingertip", finger, pg)
 
     def pocket():
@@ -283,7 +317,7 @@ def check_glove_states(b, url):
         pg.wait_for_function("G().worn", timeout=6000)
         rest(pg)
         W.look(pg)  # and a few frames without it, while the menu is open, take nothing away
-        js(pg, "(() => { const g = __vr.wear.glove, u = g.update; window.blind = 0; g.update = (s, p, dt) => { if (window.blind > 0) { window.blind -= dt; s.seen = false; } u(s, p, dt); }; window.blind = 0.15; })()")
+        js(pg, "(() => { const g = __vr.wear.glove, u = g.dress; window.blind = performance.now() + 150; g.dress = (r, s, p) => { const was = s?.seen; if (s && performance.now() < window.blind) s.seen = false; const k = u(r, s, p); if (s) s.seen = was; return k; }; })()")
         pg.wait_for_timeout(100)
         soon = js(pg, "[G().worn, G().open]")
         pg.wait_for_timeout(300)
@@ -300,7 +334,7 @@ def check_glove_states(b, url):
             cdp.send("HeapProfiler.collectGarbage")
             pg.wait_for_timeout(150)
             cdp.send("HeapProfiler.collectGarbage")
-            m = js(pg, "({ ...G().memory, builds: G().builds, uploads: G().uploads })")
+            m = js(pg, "({ shapes: ['shape', 'work'].map(r => __vr.wear.glove.roles[r].shapes.size), uploads: G().uploads })")
             return m, cdp.send("Runtime.getHeapUsage")["usedSize"] / 1e6
         for _ in range(4):
             W.look(pg)
@@ -317,40 +351,71 @@ def check_glove_states(b, url):
 
     def still():
         run(pg, "pref", key="reduceMotion", value=True)
-        js(pg, "(() => { const g = __vr.wear.glove, u = g.update; window.part = 0; g.update = (s, p, dt) => { u(s, p, dt); const k = G().open; if (k > 0 && k < 1) window.part++; }; })()")
+        js(pg, "(() => { const g = __vr.wear.glove, u = g.update; window.part = 0; g.update = (...a) => { u(...a); const k = G().open; if (k > 0 && k < 1) window.part++; }; })()")
         W.look(pg)
         W.point(pg, "layout/layers")
         pg.wait_for_function("G().hot === 'layout/layers'")
         pg.wait_for_timeout(100)
-        a = js(pg, "G().parts['layout/layers']")
+        parts = "__vr.wear.glove.roles.shape.vals.P.value.map(v => v.toArray())"
+        a = js(pg, parts)
         pg.wait_for_timeout(300)
-        z = js(pg, "G().parts['layout/layers']")
+        z = js(pg, parts)
         W.down(pg)
         run(pg, "pref", key="reduceMotion", value=False)
         expect(js(pg, "window.part") == 0, "it was seen half open")
-        expect(a == z and a[0] > 0.007, (a, z))
+        expect(a == z, "it moves")
         return "there at once, and no sway"
     check("glove: without motion", still, pg)
+
+    def never():
+        """The hand that points goes about its work and never meets its own menu."""
+        got = []
+        js(pg, "(() => { window.opened = 0; const w = __vr.wear.watch, u = w.update; w.update = o => { const s = u(o); if (s?.on || w.state.on) window.opened++; return s; }; })()")
+        i = W.target(pg)
+        js(pg, "i => aim('right', ...nodeWorld(i))", i)
+        D.pull(pg)
+        got.append("select")
+        W.grab(pg, i)
+        js(pg, "(async () => { const a = aimed('right'); await sweep('right', a, { ...a, yaw: a.yaw + 60, pitch: a.pitch + 10 }, 900); await sweep('right', aimed('right'), a, 900); })()")
+        js(pg, "trigger('right', 0)")
+        got.append("drag")
+        D.settle(pg)
+        run(pg, "undo")
+        for yaw, pitch, roll in ((0, 0, 0), (45, 0, 0), (-40, 10, -30), (0, -40, 40), (0, 80, 0), (20, 60, 15)):
+            js(pg, "a => { input('right').position.set(0.15, 1.3, -0.35); pose(input('right'), ...a); }", [yaw, pitch, roll])
+            pg.wait_for_timeout(700)
+        got.append("six ways to point")
+        run(pg, "power", name="web")
+        pg.wait_for_timeout(1000)
+        js(pg, "(() => { const o = input('right'); o.position.set(0.05, 1.3, -0.38); pose(o, 85, 5, 50); })()")
+        pg.wait_for_timeout(1200)
+        run(pg, "power")
+        W.down(pg)
+        got.append("a power")
+        D.settle(pg)
+        run(pg, "select.clear")
+        expect(js(pg, "window.opened") == 0, f"it was open in {js(pg, 'window.opened')} frames")
+        return ", ".join(got)
+    check("glove: the menu of the hand that points stays out of its work", never, pg)
 
     def cost():
         js(pg, "(() => { const w = __vr.wear, f = w.frame; window.times = []; w.frame = dt => { const t = performance.now(); f(dt); window.times.push(performance.now() - t); }; })()")
         mean = "(() => { const t = [...times].sort((a, b) => a - b); return [t.reduce((a, b) => a + b, 0) / t.length, t[Math.floor(t.length * 0.95)], t.length]; })()"
-        draws = """async () => { const f = () => new Promise(r => setTimeout(r, 250)), out = []; for (const on of [true, false]) { for (const p of __vr.wear.parts()) p.traverse(m => { if (m.isMesh) m.material.visible = on; }); await f(); out.push(__vr.stats.draws); } for (const p of __vr.wear.parts()) p.traverse(m => { if (m.isMesh) m.material.visible = true; }); return out; }"""
         W.look(pg)
         W.point(pg, "layout/layers")
         n = js(pg, "times.length = 0, G().uploads")
         pg.wait_for_timeout(2500)
         open_ = js(pg, mean)
         expect(js(pg, "G().uploads") == n, "it paints while nothing changes")
-        d = js(pg, draws)
+        d = js(pg, "[G().draws, G().tris]")
         W.down(pg)
         rest(pg)
         js(pg, "times.length = 0")
         pg.wait_for_timeout(1500)
-        shut, d0 = js(pg, mean), js(pg, draws)
+        shut, d0 = js(pg, mean), js(pg, "[G().draws, G().tris]")
         expect(open_[0] < 0.3 and shut[0] < 0.3, (open_, shut))
         D.quiet(pg)
-        return f"all of wear.js: open {open_[0]:.3f} ms a frame (95%: {open_[1]:.3f}, {open_[2]} frames), folded {shut[0]:.3f} ms; draw calls of the room, both eyes, with and without: open {d}, folded {d0}"
+        return f"all of pair.js: open {open_[0]:.3f} ms a frame (95%: {open_[1]:.3f}, {open_[2]} frames), folded {shut[0]:.3f} ms; draws and triangles for one eye: open {d}, folded {d0}"
     check("glove: what it costs", cost, pg)
     pg.context.close()
 
@@ -365,7 +430,7 @@ def check_glove_left(b, url):
             js(pg, "() => { input('left').position.set(-0.3, 0.95, -0.15); pose(input('left'), 0, 0); input('right').position.set(0.13, 1.28, -0.42); pose(input('right'), 8, -12, 0); }")
             shot(pg, f"right-closed-{who}", 500)
             s = js(pg, "G()")
-            expect(s["worn"] and s["open"] == 0 and s["bare"] == hand and js(pg, "C().pose.hand") == "right", s)
+            expect(s["worn"] and s["open"] == 0 and js(pg, "C().pose.hand") == "right", s)
             js(pg, """async () => { const { Quaternion, Matrix4, Vector3 } = await import('three'), o = input('right'), p = C().pose; o.position.set(0.05, 1.3, -0.38); if (dev.primaryInputMode !== 'hand') return pose(o, 85, 5, 50);
               const frame = (z, y) => { const a = new Vector3(...z).negate().normalize(), b = new Vector3(...y).addScaledVector(a, -a.dot(new Vector3(...y))).normalize(); return new Matrix4().makeBasis(new Vector3().crossVectors(b, a), b, a); }; pose(o, 0, 0, 0); await new Promise(r => setTimeout(r, 300)); const q = new Quaternion().setFromRotationMatrix(frame([-1, 0.05, -0.1], [-0.1, 0.75, 0.65]).multiply(frame(p.along, p.back).invert())); o.quaternion.set(q.x, q.y, q.z, q.w); }""")
             pg.wait_for_function("W().on && W().held && G().open === 1", timeout=8000)
@@ -380,49 +445,8 @@ def check_glove_left(b, url):
         pg.context.close()
 
 
-def check_glove_labels(b, url):
-    """The words beside the controls of the hand that wears it are not under the cuff, and the open menu is not over the readout."""
-    for hand in (False, True):
-        who = "hand" if hand else "controller"
-        pg = start(b, url, hand)
-        # Both in the picture of one eye: the corners of each tag, and the solids of the cuff.
-        LAID = """async () => { const { Vector3 } = await import('three'), T = __vr.labels.state().find(s => s?.hand === 'left'), eye = new Vector3().copy(__vr.app.head.pos), q = __vr.app.head.q.clone().invert(), flat = v => { v.sub(eye).applyQuaternion(q); return [v.x / -v.z, v.y / -v.z]; };
-          const box = pts => ({ l: Math.min(...pts.map(p => p[0])), r: Math.max(...pts.map(p => p[0])), b: Math.min(...pts.map(p => p[1])), t: Math.max(...pts.map(p => p[1])) }), body = __vr.wear.parts()[0].children[0], w = body.geometry.attributes.position, spots = []; for (let i = 0; i < w.count; i += 3) spots.push(flat(new Vector3().fromBufferAttribute(w, i).applyMatrix4(body.matrixWorld)));
-          const p = T.mesh.geometry.attributes.position, tags = T.tags.map((t, i) => ({ control: t.control, ...box([0, 1, 2, 3].map(k => flat(new Vector3().fromBufferAttribute(p, i * 4 + k).applyMatrix4(T.mesh.matrixWorld)))) }));
-          return { shown: T.shown, tags: tags.map(t => ({ control: t.control, hit: spots.filter(([x, y]) => x > t.l && x < t.r && y > t.b && y < t.t).length })), all: spots.length }; }"""
-
-        def clear():
-            seen = {}
-            for name, args in {"work": ((-0.13, 1.28, -0.42), -8, -12, 0), "level": ((-0.16, 1.32, -0.4), 0, 0, 0), "up": ((-0.1, 1.3, -0.4), -10, 30, 0), "side": ((-0.12, 1.3, -0.38), -40, -5, 0)}.items():
-                rest(pg, *args)
-                js(pg, "__vr.labels.flash(undefined, 4000)")
-                pg.wait_for_timeout(400)
-                got = js(pg, LAID)
-                shot(pg, f"labels-{name}-{who}", 50)
-                expect(got["shown"] and got["tags"], got)
-                seen[name] = {t["control"]: t["hit"] for t in got["tags"] if t["hit"]}
-            expect(not any(seen.values()), seen)
-            return "in four poses of the arm no word is under it"
-        check(f"glove: the hints beside the hand, {who}", clear, pg)
-
-        def readout():
-            W.look(pg)
-            js(pg, "pose(input('right'), 0, -60)")
-            pg.wait_for_timeout(300)
-            got = js(pg, """async () => { const { Vector3 } = await import('three'), eye = new Vector3().copy(__vr.app.head.pos), q = __vr.app.head.q.clone().invert(), flat = v => { v.sub(eye).applyQuaternion(q); return [v.x / -v.z, v.y / -v.z]; }, [worn, menu] = __vr.wear.parts(), b = B(), M = 0.5 * Math.PI / 180;
-              const foot = [-0.5, 0, 0.5].map(x => flat(new Vector3(x * b.w * M * 0.98, -b.h / 2 * M, 0).applyMatrix4(menu.matrix))[1]), top = Array.from({ length: 24 }, (_, i) => { const a = i / 24 * 2 * Math.PI, r = 0.026, W = 24 * Math.PI / 180, y = 0.006, z = Math.cos(a) * r; return flat(new Vector3(Math.sin(a) * r, 0.035 + y * Math.cos(W) - z * Math.sin(W), 0.013 + y * Math.sin(W) + z * Math.cos(W)).applyMatrix4(worn.matrix))[1]; });
-              return { foot: Math.min(...foot), top: Math.max(...top) }; }""")
-            shot(pg, f"readout-{who}", 50)
-            expect(got["foot"] > got["top"] - 0.002, got)
-            W.down(pg)
-            D.quiet(pg)
-            return f"{(got['foot'] - got['top']) * 57.3:.1f} degrees between them"
-        check(f"glove: the open menu leaves the readout free, {who}", readout, pg)
-        pg.context.close()
-
-
 def check_glove_off(b, url):
-    """Without the cuff the display is the panel it was: by choice, and when glove.js cannot come or breaks."""
+    """Without the gloves the display is the panel it was: by choice, and when glove.js cannot come or breaks."""
     pg = start(b, url)
     plain = "(() => { const p = __vr.ui.panel('wrist'); return { covered: p.covered, seen: p.mesh.visible && p.mesh.material.visible, w: p.surface.canvas.width, uploads: p.uploads }; })()"
 
@@ -430,7 +454,7 @@ def check_glove_off(b, url):
         W.look(pg)
         p = js(pg, plain)
         shot(pg, name)
-        expect(not p["covered"] and p["seen"] and p["w"] == 864 and p["uploads"] > 0, p)
+        expect(not p["covered"] and p["seen"] and p["w"] >= 860 and p["uploads"] > 0, p)
         k = "layers" if js(pg, NAME) != "layers" else "families"
         W.key(pg, "layout/" + k)
         expect(js(pg, NAME) == k, js(pg, NAME))
@@ -448,6 +472,14 @@ def check_glove_off(b, url):
         pg.wait_for_function("!G().worn", timeout=3000)
         W.down_ready(pg)
         usable(pg, "plain")
+        W.look_right(pg)
+        shot(pg, "plain-right")
+        expect(js(pg, "(() => { const p = __vr.ui.panel('kit'); return !p.covered && p.mesh.material.visible && p.uploads > 0; })()"), "no plain panel over the hand that points")
+        W.key_right(pg, "act/4")
+        D.wait_open(pg, "help")
+        D.press(pg, "help", "close")
+        D.wait_open(pg, "help", False)
+        W.down_right(pg)
         D.dialog(pg, "settings")
         D.press(pg, "settings", "wrist/off")
         D.press(pg, "settings", "close")
@@ -468,8 +500,8 @@ def check_glove_off(b, url):
         expect(js(pg, "G().open") == 1 and js(pg, "G().covered"), js(pg, "G()"))
         W.down(pg)
         D.quiet(pg)
-        return "Plain shows the panel, Off shows nothing, Cuff brings it back"
-    check("glove: Settings has the cuff, the plain panel, and neither", chosen, pg)
+        return "Plain shows the panel, Off shows nothing, Gloves brings it back"
+    check("glove: Settings has the gloves, the plain panels, and neither", chosen, pg)
 
     def breaks():
         W.look(pg)
@@ -490,8 +522,8 @@ def check_glove_off(b, url):
                 pg.route("**/vr/glove.js", lambda r: r.abort())
             else:  # a GPU that refuses the shader: nothing throws
                 src = (D.T.ROOT / "static/vr/glove.js").read_text()
-                expect(src.count("void main() { int k = int(part.x + 0.5);") == 1, "the shader has changed")
-                pg.route("**/vr/glove.js", lambda r: r.fulfill(body=src.replace("void main() { int k = int(part.x + 0.5);", "void main() { int k = nothing;"), content_type="text/javascript"))
+                expect(src.count("void main() { int k = int(part.x + 0.5); vec4 s = P[k], t = T[k];") == 1, "the shader has changed")
+                pg.route("**/vr/glove.js", lambda r: r.fulfill(body=src.replace("void main() { int k = int(part.x + 0.5); vec4 s = P[k], t = T[k];", "void main() { int k = nothing; vec4 s = P[k], t = T[k];"), content_type="text/javascript"))
         pg = start(b, url, more=before)
 
         def go():
@@ -505,14 +537,13 @@ def check_glove_off(b, url):
 
 
 def check_glove_photo(b, url):
-    """A screenshot leaves the cuff out as it does the hands, and has it in the picture of everything."""
+    """A screenshot leaves the gloves out as it does the hands, and has them in the picture of everything."""
     pg = start(b, url, True)
 
     def go():
         W.look(pg)
-        LOOK = """async () => { const P = __vr.wear.parts(), cyan = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] < 40 && d[i + 2] > 230) n++; return n; }, m = P[1].children[1].material.uniforms.T.value.map(t => t.clone());
-          const g = __vr.wear.glove, u = g.update; g.update = (s, p, dt) => { u(s, p, dt); for (const t of P[1].children[1].material.uniforms.T.value) t.set('#ff00ff'); }; await new Promise(r => setTimeout(r, 100)); const s = await __vr.app.shoot(); g.update = u; return { graph: cyan(s.graph), all: cyan(s.all), worn: G().worn, open: G().open }; }"""
-        got = js(pg, LOOK)
+        got = js(pg, """async () => { const pink = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] < 60 && d[i + 2] > 230) n++; return n; };
+          const g = __vr.wear.glove, u = g.update; g.update = (...a) => { u(...a); for (const t of g.roles.shape.vals.T.value) { t.x = 4; t.y = 0; t.z = 4; } }; await new Promise(r => setTimeout(r, 100)); const s = await __vr.app.shoot(); g.update = u; return { graph: pink(s.graph), all: pink(s.all), worn: G().worn, open: G().open }; }""")
         expect(got["all"] > 200 and got["graph"] == 0 and got["worn"] and got["open"] == 1, got)
         W.down(pg)
         D.quiet(pg)

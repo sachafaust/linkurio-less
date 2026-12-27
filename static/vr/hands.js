@@ -24,11 +24,11 @@ export function createHands({ scene, xr, input, labels, hit, near, poke, coming 
     dot.add(new THREE.Mesh(coreGeo, dotMat)); beam.renderOrder = FRONT; dot.renderOrder = dot.children[0].renderOrder = FRONT + 4; ring.renderOrder = FRONT + 5; for (const x of [beam, dot, dot.children[0], ring]) { x.frustumCulled = false; x.visible = x === dot.children[0]; } o.add(beam);
     const inst = geo => { const x = new THREE.InstancedMesh(geo, lit(0xcfc6b4), BONES); x.frustumCulled = false; x.count = 0; x.visible = false; x.renderOrder = FRONT + 1; return x; }, joints = inst(new THREE.IcosahedronGeometry(1, 1)), bones = inst(new THREE.CylinderGeometry(1, 1, 1, 8, 1, true));
     scene.add(o, grip, hand, joints, bones, dot, ring);
-    const s = { i, o, grip, hand, beam, dot, ring, joints, bones, source: null, body: null, fill: 0, busy: false, hit: null, ray: null, seen: false, idle: 0, home: null };
+    const s = { i, o, grip, hand, beam, dot, ring, joints, bones, source: null, body: null, fill: 0, busy: false, hit: null, ray: null, seen: false, idle: 0, home: null, gloved: false };
     o.addEventListener('connected', e => {
       s.source = e.data; const bare = !!e.data.hand; if (s.body) { grip.remove(s.body); s.body = null; }
       if (!bare) { s.body = controllerModel(e.data.handedness); s.body.traverse(x => { if (x.isMesh) { x.renderOrder = FRONT + 1; x.material.transparent = true; } }); grip.add(s.body); }
-      const src = s.source, tie = () => { if (s.source !== src) return; const at = bare ? hand.joints?.wrist : grip; if (!at) return void setTimeout(tie, 50); labels.attach(i, { id: i, kind: bare ? 'hand' : 'controller', hand: src.handedness, at, body: bare ? undefined : s.body }); }; tie(); coming(s);
+      const src = s.source, tie = () => { if (s.source !== src) return; const at = bare ? hand.joints?.wrist : grip; if (!at) return void setTimeout(tie, 50); labels.attach(i, { id: i, kind: bare ? 'hand' : 'controller', hand: src.handedness, at, body: bare ? undefined : s.body, gloved: () => s.gloved }); }; tie(); coming(s);
     });
     o.addEventListener('disconnected', () => { s.source = null; labels.detach(i); hide(s); if (s.body) { grip.remove(s.body); s.body = null; } });
     for (const type of ['selectstart', 'select', 'selectend', 'squeezestart', 'squeezeend']) o.addEventListener(type, () => input.push({ type, source: i, t: performance.now() }));
@@ -51,6 +51,7 @@ export function createHands({ scene, xr, input, labels, hit, near, poke, coming 
   }
 
   function drawHand(s) {
+    if (s.gloved) { s.joints.visible = s.bones.visible = false; return; } // glove.js draws a whole hand in its place
     let j = 0, b = 0, prev = null; const wrist = s.hand.joints?.wrist;
     for (const name in s.hand.joints || {}) {
       const joint = s.hand.joints[name]; if (!joint.visible || j >= BONES) { prev = null; continue; } const r = joint.jointRadius || 0.008, p = at(joint, v); s.joints.setMatrixAt(j++, m4.makeScale(r, r, r).setPosition(p));
@@ -61,9 +62,9 @@ export function createHands({ scene, xr, input, labels, hit, near, poke, coming 
   /** shown(s): the hit to end the ray at, which for a held node is that node. hide(s): this body stands in front of something that is read. */
   function draw(dt, { head, dark, scale, shown, hidden, near: byHand }) {
     for (const s of slots) {
-      if (!s.source || !s.seen) { hide(s); continue; } const bare = !!s.source.hand; if (bare) drawHand(s); else if (s.body) { s.body.scale.setScalar(scale); s.body.visible = !hidden(s); }
+      if (!s.source || !s.seen) { hide(s); continue; } const bare = !!s.source.hand; if (bare) drawHand(s); else if (s.body) { s.body.scale.setScalar(scale); s.body.visible = !hidden(s) && !s.gloved; }
       const h = shown(s), dist = h?.dist || 0, on = dist > 0 && h.on !== 'empty', reach = byHand(s); s.idle = on || s.busy ? 0 : s.idle + dt;
-      s.beam.visible = !reach && at(s.o, v).distanceTo(head.pos) >= 0.2; s.beam.scale.set(1, on ? dist : 1.4, 1); s.beam.material.uniforms.tint.value.set(dark ? 0xffffff : 0x4a525b); s.beam.material.uniforms.power.value += ((s.idle > 0.6 ? 0.3 : 1) - s.beam.material.uniforms.power.value) * Math.min(1, dt * 8);
+      s.beam.visible = !reach && at(s.o, v).distanceTo(head.pos) >= 0.2; s.beam.scale.set(1, 1, on ? dist : 1.4); s.beam.material.uniforms.tint.value.set(dark ? 0xffffff : 0x4a525b); s.beam.material.uniforms.power.value += ((s.idle > 0.6 ? 0.3 : 1) - s.beam.material.uniforms.power.value) * Math.min(1, dt * 8);
       s.dot.visible = on; if (!on) { s.ring.visible = false; continue; }
       const p = v.fromArray(s.ray.o).addScaledVector(w.fromArray(s.ray.d), Math.max(0.02, dist - 0.004)); if (reach) p.fromArray(h.point); const k = Math.max(0.4, p.distanceTo(head.pos));
       s.dot.position.copy(p); s.dot.scale.setScalar((s.busy ? 0.0042 : 0.0058) * k); s.dot.lookAt(head.pos); s.dot.material.color.set(h.control || h.on !== 'panel' ? dark ? 0x2dd4bf : 0x148f8a : dark ? 0xffffff : 0x4a525b);

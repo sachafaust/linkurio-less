@@ -11,8 +11,11 @@ export const WATCH = {
   near: 0.25, far: 0.75, waistM: 0.62,        // metres from the head, and below the eyes
   lookDeg: 42, lostDeg: 50, lostMs: 400,      // the head turns only part of the way to a wrist
   steadyMs: 300, steadyMS: 0.08, idleMs: 1200, againM: 0.24, againMs: 400,
-  least: 0.4, most: 0.66, inViewDeg: 24, gap: 0.075,                   // gap: clear of the cuff and its readout
+  least: 0.4, most: 0.66, inViewDeg: 24, gap: 0.075,                   // gap: clear of the hand
+  sideDeg: 38, quietMs: 0,                                             // how far to the side its edge may stand; how long after the hand did something it may open
 };
+/** The wrist of the hand that points. That hand is up and turns about all day, so it asks for more: it lies across the body, the eyes are on it, for longer, and it has done nothing just before. An upright controller does not count: that is how one holds the globe or a frame. */
+export const TOOL = { ...WATCH, openMs: 320, lookDeg: 40, openDeg: 32, steep: 2, quietMs: 600, gap: 0.085 };
 /** Which way is right for a wearer who looks along `look`, level. */
 export const rightOf = look => { const l = Math.hypot(look[0], look[2]); return l < 1e-3 ? [1, 0, 0] : [-look[2] / l, 0, look[0] / l]; };
 /**
@@ -28,26 +31,27 @@ export function wellHeld(o, T = WATCH) { const d = len(sub(o.at, o.eye)); return
 
 /**
  * createWatch().update(o) each frame gives { on, held, at, eye }: at = the middle of the display, eye = where it faces. The same object each time.
- * o: as for faces(), and { t, dt, seen, half: half its height in metres, block: it may not be there, busy: it may not open now,
+ * o: as for faces(), and { t, dt, seen, half: half its height in metres, wide: half its width in degrees, block: it may not be there, busy: it may not open now,
  *   ask: a node waits for a pocket, so it opens in any pose, close: the other hand or its ray is near, used: somebody points at it or touches it }
  */
 export function createWatch(T = WATCH) {
-  const out = { on: false, held: false, at: [0, 0, 0], eye: [0, 0, 0] }; let since = null, armed = true, still = null, last = null, speed = 0, used = 0, lost = null, apart = null, asked = false;
+  const out = { on: false, held: false, at: [0, 0, 0], eye: [0, 0, 0] }; let quiet = -1e9, since = null, armed = true, still = null, last = null, speed = 0, used = 0, lost = null, apart = null, asked = false;
   const off = again => { out.on = out.held = false; since = still = lost = apart = null; armed = again; return out; };
   /** Above the wrist, not too near the face, and never out of view when it opens by itself. */
   function goal(o) {
     let d = sub(add(o.at, [0, 1, 0], o.half + T.gap + (o.face ? 0.035 : 0)), o.eye), l = clamp(len(d), T.least, T.most); d = unit(d);
     if (o.ask) { const a = between(o.look, d); if (a > T.inViewDeg) { const k = Math.sin(T.inViewDeg * RAD), side = unit(add(d, o.look, -dot(d, o.look))); d = unit(add([0, 1, 2].map(i => o.look[i] * Math.cos(T.inViewDeg * RAD)), side, k)); } }
+    if (o.wide) { const flat = Math.hypot(d[0], d[2]), at = Math.atan2(d[0], -d[2]), front = Math.atan2(o.look[0], -o.look[2]), off = Math.atan2(Math.sin(at - front), Math.cos(at - front)), most = Math.max(6, T.sideDeg - o.wide) * RAD, a = front + clamp(off, -most, most); d = [Math.sin(a) * flat, d[1], -Math.cos(a) * flat]; } // a wide menu over a wrist at the side would end where nobody can see it
     return add(o.eye, d, l);
   }
   return {
     get state() { return out; }, close: () => off(false),
     update(o) {
-      const { t } = o, dt = Math.max(o.dt, 1e-3); if (o.block) return off(false); // what took its place ends: the wrist has to be turned again
+      const { t } = o, dt = Math.max(o.dt, 1e-3); if (o.busy) quiet = t; if (o.block) return off(false); // what took its place ends: the wrist has to be turned again
       if (o.seen) { if (last) speed += (len(sub(o.at, last)) / dt - speed) * Math.min(1, dt * 14); last = [...o.at]; } else last = null;
       const good = o.seen && wellHeld(o, T) && faces(o, T.openDeg, T); if (!o.seen || !faces(o, T.keepDeg, T, 0.5)) armed = true;
       if (!out.on) {
-        if (o.ask ? !o.seen : !good || !armed || o.busy) { since = null; return out; } since ??= t; if (!o.ask && t - since < T.openMs) return out;
+        if (o.ask ? !o.seen : !good || !armed || o.busy || t - quiet < T.quietMs) { since = null; return out; } since ??= t; if (!o.ask && t - since < T.openMs) return out;
         out.on = true; out.held = false; out.at = goal(o); out.eye = [...o.eye]; used = t; still = lost = apart = null; asked = !!o.ask; return out;
       }
       const facing = o.seen && faces(o, T.keepDeg, T, 0.5) && o.eye[1] - o.at[1] <= T.waistM + 0.05; if (facing || o.used || o.ask || asked) used = t; asked = !!o.ask;

@@ -29,7 +29,8 @@ const FACE = [0, 0.72, -0.694];        // the way the buttons look out of the fa
 export const controlSpot = (control, hand) => { const [x, y, z] = SPOTS[control]; return [hand === 'left' ? -x : x, y, z]; };
 
 /** A plain Touch controller, buttons where the real ones are, as one mesh. Add it to the grip space. */
-export function controllerModel(hand = 'right') {
+export function controllerModel(hand = 'right', fine = 1) { // fine: fewer sides where glove.js has a hand in front of it
+  const N = n => Math.max(6, Math.round(n * fine));
   const pos = [], nor = [], col = [], up = new THREE.Vector3(...FACE), tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up), v = new THREE.Vector3(), c = new THREE.Color();
   const add = (geo, color, at, q) => {
     const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, n = g.attributes.normal; c.set(color);
@@ -41,12 +42,12 @@ export function controllerModel(hand = 'right') {
   };
   const on = (p, lift) => p.map((k, i) => k + FACE[i] * lift), lying = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), across = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 + 0.25, 0, 0));
   const spot = k => controlSpot(k, hand), mid = [0, 0.0005, -0.0215], ring = tilt.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
-  add(new THREE.CapsuleGeometry(0.0155, 0.07, 4, 12), 0x343a41, [0, -0.012, 0.028], lying);
-  add(new THREE.CylinderGeometry(0.0215, 0.0185, 0.014, 22), 0x23272c, on(mid, -0.007), tilt);
-  add(new THREE.TorusGeometry(0.044, 0.0042, 8, 36), 0x4a525b, [0, 0.004, -0.038], ring);
-  for (const k of ['primary', 'secondary']) add(new THREE.CylinderGeometry(0.0046, 0.0046, 0.005, 14), 0xf3ead7, on(spot(k), 0.0005), tilt);
-  add(new THREE.CylinderGeometry(0.0035, 0.0045, 0.008, 12), 0x4a525b, on(spot('stick'), 0.002), tilt); add(new THREE.CylinderGeometry(0.0074, 0.0066, 0.004, 18), 0xd9d0bd, on(spot('stick'), 0.008), tilt);
-  add(new THREE.CapsuleGeometry(0.0062, 0.011, 3, 10), 0xd9d0bd, spot('trigger'), across); add(new THREE.SphereGeometry(0.0072, 10, 8), 0xd9d0bd, spot('grip'));
+  add(new THREE.CapsuleGeometry(0.0155, 0.07, Math.ceil(4 * fine), N(12)), 0x343a41, [0, -0.012, 0.028], lying);
+  add(new THREE.CylinderGeometry(0.0215, 0.0185, 0.014, N(22)), 0x23272c, on(mid, -0.007), tilt);
+  add(new THREE.TorusGeometry(0.044, 0.0042, N(8), fine < 1 ? 28 : 36), 0x4a525b, [0, 0.004, -0.038], ring);
+  for (const k of ['primary', 'secondary']) add(new THREE.CylinderGeometry(0.0046, 0.0046, 0.005, N(14)), 0xf3ead7, on(spot(k), 0.0005), tilt);
+  add(new THREE.CylinderGeometry(0.0035, 0.0045, 0.008, N(12)), 0x4a525b, on(spot('stick'), 0.002), tilt); add(new THREE.CylinderGeometry(0.0074, 0.0066, 0.004, N(18)), 0xd9d0bd, on(spot('stick'), 0.008), tilt);
+  add(new THREE.CapsuleGeometry(0.0062, 0.011, Math.ceil(3 * fine), N(10)), 0xd9d0bd, spot('trigger'), across); add(new THREE.SphereGeometry(0.0072, N(10), N(8)), 0xd9d0bd, spot('grip'));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); m.name = 'controller-' + hand; return m;
 }
@@ -165,7 +166,7 @@ export function createLabels({ scene, input, theme = 'dark', tune = {} }) {
       for (const s of slots) {
         if (!s) continue; const mine = call && (!call.hand || call.hand === s.hand) ? call.control : null; const { set } = s; s.at.getWorldPosition(v); a.copy(v).sub(head.pos); const far = a.length(), angle = f.set(0, 0, -1).applyQuaternion(head.quat).angleTo(a);
         s.near = s.near ? angle < T.leaveDeg * RAD && far < T.leaveM : angle < T.lookDeg * RAD && far < T.lookM;
-        const there = seen(s.at) && (!s.body || s.body.visible); s.wanted = there && on !== false && s.hand !== skip && (on === true || open || first || s.near || now < s.until || mine !== null || s.mods === true);
+        const there = seen(s.at) && (!s.body || s.body.visible || s.gloved?.()); s.wanted = there && on !== false && s.hand !== skip && (on === true || open || first || s.near || now < s.until || mine !== null || s.mods === true);
         if (there && (fresh || now - s.words >= T.wordsMs)) { // describe() makes objects, so not on every frame
           s.words = now; const tags = input.describe(ctx, s.id); s.mods = tags.some(t => t.held && (t.control === 'primary' || t.control === 'secondary')); if (tags.length && (s.wanted || s.mods || set.alpha > 0)) set.set(s.kind, s.hand, tags, look, mine);
         }
@@ -327,7 +328,7 @@ export function helpContent({ kind = 'controller', prefs = {}, status = null, wa
   return {
     title: 'Help', about: ABOUT,
     tabs: [{ id: 'shortcuts', label: 'Shortcuts' }, { id: 'controller', label: 'Controllers' }, { id: 'hand', label: 'Hands' }, { id: 'connection', label: 'Connection' }], open: kind === 'hand' ? 'hand' : 'controller',
-    shortcuts: shortcutRows(main), moves: HAND_MOVES(main).filter(q => (wheel || q[0] !== 'Quick wheel') && (prefs.fetch !== false || q[0] !== 'Fetch') && (prefs.wrist !== false || q[0] !== `Your ${other(main)} wrist`)), map: maps.get(key), mapOf: k => { const id = `${k}|${main}|${wall}|${wheel}`; if (!maps.has(id)) maps.set(id, inputMap(k, main, wall, wheel)); return maps.get(id); },
+    shortcuts: shortcutRows(main), moves: HAND_MOVES(main).filter(q => (wheel || q[0] !== 'Quick wheel') && (prefs.fetch !== false || q[0] !== 'Fetch') && (prefs.wrist !== false || !q[0].endsWith(' wrist'))), map: maps.get(key), mapOf: k => { const id = `${k}|${main}|${wall}|${wheel}`; if (!maps.has(id)) maps.set(id, inputMap(k, main, wall, wheel)); return maps.get(id); },
     hand: { label: 'Main hand', value: main, options: ['left', 'right'].map(h => ({ id: h, label: cap1(h), on: h === main, run: { cmd: 'pref', args: { key: 'mainHand', value: h } } })) },
     switches: [flip('mirror', 'Mirror the panels', prefs.mirror), flip('single', 'Use one controller', prefs.single), flip('sound', 'Sound', prefs.sound !== false), flip('haptics', 'Haptics', prefs.haptics !== false), flip('reduceMotion', 'Reduce motion', prefs.reduceMotion)],
     actions: [{ id: 'coach', label: prefs.coached ? 'Repeat the lesson' : 'Learn in 8 steps', run: { cmd: 'help.coach', args: { do: 'start' } } }],
@@ -344,7 +345,8 @@ export const HAND_MOVES = main => [
   ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
   ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand slowly toward you. It stays where you let go.'],
   ['Fetch', 'Pinch a node that is far away and pull it a little toward you, quickly. It comes to your hand. Let go: it flies home. Let go at your other wrist: it stays in a pocket.'],
-  [`Your ${other(main)} wrist`, `Look at its back, as at a watch: six layouts, four keys and your pockets. During a power it shows a large Exit. Press with the ${main} hand.`],
+  [`Your ${other(main)} wrist`, `Turn it to you, as to read a watch: six layouts, seven powers and Undo. During a power it shows a large Exit. Press with the ${main} hand.`],
+  [`Your ${main} wrist`, `Hold it across your body and look at its back for a moment: what is selected, your pockets and four keys. Press with the ${other(main)} hand.`],
   ['Move a panel', 'Pinch the bar at its upper edge, or any part of the card of a category that is no button, and move it.'],
   ['Select several', `Hold a pinch on empty space with the ${other(main)} hand and pinch nodes with the ${main} one. Or press Add below the graph.`],
   ['Draw a loop', 'Press Lasso or Edge lasso below the graph, then pinch and draw.'],

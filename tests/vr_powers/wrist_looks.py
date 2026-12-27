@@ -3,7 +3,7 @@ import base64
 
 import run_vr_desk_tests as D
 from run_vr2_tests import check, expect
-from vr_powers.wrist import down, key, look, point, shot, start
+from vr_powers.wrist import down, down_right, key, key_right, look, look_right, point, shot, start
 
 js, run = D.js, D.run
 GRAPH, MODEL = ("sphere", "layers", "radial", "hierarchical", "families", "force"), ("layers", "force", "radial", "hierarchical", "families", "wall")
@@ -11,12 +11,11 @@ NAME, STEPS = "__vr.S.doc.layout.name", "__vr.app.history.list().at"
 POS = "() => { const G = __vr.S.G, s = __vr.S.rest || __vr.S.pos; return Array.from(s.slice(0, G.nodes.length * 3)).map(v => +v.toFixed(3)); }"
 
 
-def close_up(pg, name, theme=True):
-    """The menu by itself, dark and light, as the glass of the cuff is painted."""
-    for t in ("dark", "light") if theme else ("dark",):
-        js(pg, "t => (document.body.classList.contains('light') ? 'light' : 'dark') === t || __vr.run({ cmd: 'theme' })", t)
+def close_up(pg, name, role="shape"):
+    """The words and signs of a menu by themselves, as they are painted."""
+    for t in ("dark",):
         pg.wait_for_timeout(350)
-        url = js(pg, "() => { const c = __vr.wear.glove?.pictures()[0]; return c ? c.toDataURL() : null; }")
+        url = js(pg, "r => __vr.wear.glove?.roles[r].sheet.toDataURL() || null", role)
         if url:
             (D.T.SHOTS / f"wrist-face-{name}-{t}.png").write_bytes(base64.b64decode(url.split(",")[1]))
 
@@ -44,7 +43,7 @@ def looks(b, url, hand):
             expect(js(pg, STEPS) == n + 6, (n, js(pg, STEPS)))
             shot(pg, f"looks-{room}-{who}")
             was = js(pg, POS)
-            key(pg, "key/0")
+            key(pg, "undo")
             D.settle(pg)
             expect(js(pg, NAME) == names[-2] and js(pg, POS) != was, "Undo did not bring the picture before")
             down(pg)
@@ -81,9 +80,9 @@ def looks(b, url, hand):
         key(pg, "layout/families")
         pg.wait_for_timeout(200)
         expect(js(pg, "__vr.S.looking") == "families", js(pg, "__vr.S.looking"))
-        close_up(pg, f"working-{who}", False)
+        close_up(pg, f"working-{who}")
         shot(pg, f"working-{who}")
-        key(pg, "key/0")
+        key(pg, "undo")
         pg.wait_for_timeout(300)
         expect(js(pg, "__vr.S.looking") is None and js(pg, NAME) == name and js(pg, STEPS) == n, (js(pg, "__vr.S.looking"), js(pg, NAME), js(pg, STEPS), n))
         pg.wait_for_timeout(1700)
@@ -128,14 +127,14 @@ def check_faces(b, url):
         ids = js(pg, "__vr.S.G.nodes.filter(n => n.kind === 'node').slice(0, 3).map(n => n.id)")
         for i in ids[:2]:
             run(pg, "pocket.put", id=i)
-        look(pg)
-        close_up(pg, "pockets")
+        look_right(pg)
+        close_up(pg, "pockets", "work")
         shot(pg, "face-pockets")
         run(pg, "pocket.put", id=ids[2])
-        key(pg, "path")
-        close_up(pg, "choose", False)
-        key(pg, "path")
-        down(pg)
+        key_right(pg, "path")
+        close_up(pg, "choose", "work")
+        key_right(pg, "path")
+        down_right(pg)
         model(pg)
         look(pg)
         close_up(pg, "model")
@@ -159,7 +158,7 @@ def check_faces(b, url):
         run(pg, "panel", name="layout")
         D.quiet(pg)
         return "nothing is painted for pointing"
-    check("wrist: its faces, dark and light", faces, pg)
+    check("wrist: its faces", faces, pg)
     pg.context.close()
 
 
@@ -178,7 +177,7 @@ def leaving(b, url, hand):
             n = js(pg, "__vr.ui.panel('wrist').list.zones.map(z => z.id)")
             expect("exit" in n and not any(z.startswith("layout") for z in n), n)
             shot(pg, f"exit-{name}-{who}")
-            close_up(pg, f"power-{name}", name in ("globe", "blade"))
+            close_up(pg, f"power-{name}")
             key(pg, "exit")
             pg.wait_for_function("!__vr.S.power", timeout=5000)
             pg.wait_for_timeout(400)
