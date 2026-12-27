@@ -4,6 +4,7 @@
 //
 //   const glove = createGlove({ scene, theme, icons, reduceMotion: () => prefs.reduceMotion, tick: id => cue('target'), opened: () => ..., ready: tex => renderer.initTexture(tex) });
 //   glove.update(state, pose, dt)   each frame, after carry.frame() and with the hands of this frame
+//   glove.prepare(plan)             a plan that will be needed: its shapes are built and sent to the GPU while the menu is folded, one a frame
 //   glove.setTheme(theme), glove.dispose(), glove.parts() (what a clean screenshot leaves out), glove.state() (for tests)
 //   glove.pick(ray, out), glove.touch(point, out)   the zone that a ray or a fingertip is over, for a page without ui.js
 //
@@ -23,18 +24,8 @@
 //   pockets: [null or { label, color, icon, letter, here, chosen }], holding, target, replaces, power: null or { label, icon, tools: [{ id, label, icon, on, off }] } }
 //
 // The zones of ui.js ARE the parts of the glove: a zone `layout/<id>` becomes a model, `key/<i>`, `path`, `power/<id>` a key, `pocket/<i>` a
-// socket, `exit` the large way out, each exactly where the zone is. So the panel 'wrist' stays, unseen, as what a ray, a trigger and a
-// finger meet, and this file draws on the same curve. To wire it in:
-//   1. createGlove() after createCarry(). In the frame loop, after carry.frame(): fill `state`, glove.update(state, carry.pose, dt).
-//      carry.frame() reads the pose only for the hand that wears it; seen = hands.wrist(id, carry.pose) came back true. Give false for a moment's
-//      loss as well: the glove itself waits a little before the cuff goes.
-//   2. glove.cover(ui.panel('wrist')) once the panel is there, and each frame if that is easier: it stops painting, and keeps its zones.
-//   3. board: { ...boardOf(ui.panel('wrist'), face, { looks: ids of the six, row: are there kept nodes, tools: ids }), place, count, ... } made in refreshUi(), which runs when something has
-//      changed. looks and the rest say what the panel will hold when it opens. Call glove.prepare(boardPlan(face, ...)) once for each face.
-//   4. hot: hands.slot(other).hit when it is on the panel 'wrist', its .control. tip: hands.joint(other, 'index-finger-tip', v).
-//   5. ...glove.parts() to the list of what photograph() hides. setTheme where the wheel gets its theme.
-//   6. WATCH.gap in wrist.js from 0.04 to 0.075, so that the menu stands clear of the cuff.
-// tests/vr_powers/glove.py does all this from outside, against the panel as it was. For each eye: one draw call for the cuff, three for the menu.
+// socket, `exit` the large way out, each exactly where the zone is. So the panel 'wrist' stays, covered, as what a ray, a trigger and a
+// finger meet, and this file draws on the same curve. wear.js does all of the wiring. For each eye: one draw call for the cuff, three for the menu.
 import * as THREE from 'three';
 import { FONT, fit, inkOn, wrap } from './panels/_kit.js';
 
@@ -220,7 +211,7 @@ export function createGlove({ scene, theme = 'dark', icons = {}, reduceMotion = 
     // Six degrees across at arm's length are about 120 pixels of the headset: nothing under 40 of the 256 here can be read, so it says a number and one word.
     if (bad) { text(q, '!', mid, 72, 100, LOOK.warn, { weight: 700 }); text(q, 'Not', mid, 146, 42, LOOK.ink, { weight: 600 }); text(q, 'connected', mid, 190, 42, LOOK.ink, { weight: 600, most: 208 }); }
     else if (b.power) { icon(q, b.power.icon, mid, 72, 92, LOOK.warn); small(b.power.label, 150, 46, 236, '#ffffff', 600); text(q, 'running', mid, 202, 40, LOOK.warn); }
-    else { const picked = b.selected, big = String(picked || b.count); text(q, big, mid, 98, big.length > 5 ? 72 : big.length > 4 ? 88 : 116, picked ? LOOK.teal : '#ffffff', { weight: 700, most: 236 }); small(b.busy || (picked ? 'selected' : b.unit), 174, 42, 216, b.busy ? LOOK.teal : LOOK.ink, 500);
+    else { const picked = b.selected, big = String(picked || b.count); text(q, big, mid, 98, big.length > 5 ? 72 : big.length > 4 ? 88 : 116, picked ? LOOK.teal : '#ffffff', { weight: 700, most: 236 }); small(b.busy ? `${b.busy.split(' ')[0].replace(/…$/, '')}…` : (picked ? 'selected' : b.unit), 174, 42, 216, b.busy ? LOOK.teal : LOOK.ink, 500);
       for (let i = 0; i < 3; i++) { const p = b.pockets?.[i], x = mid + (i - 1) * 42, y = i === 1 ? 226 : 219; q.beginPath(); q.arc(x, y, p ? 15 : 10, 0, TAU); if (p) { q.fillStyle = p.here === false ? '#565c67' : p.color; q.fill(); q.lineWidth = 4; q.strokeStyle = LOOK.ink; } else { q.lineWidth = 3; q.strokeStyle = '#3d4a50'; } q.stroke(); } }
     face.tex.needsUpdate = true; uploads++;
   }
@@ -237,6 +228,9 @@ export function createGlove({ scene, theme = 'dark', icons = {}, reduceMotion = 
       if (kind === 'look') { const q = next.looks?.find(s => s.id === name) || {}; t.set(q.on ? LOOK.teal : LOOK.dim); at.w = q.off ? 0.22 : q.on ? 1.5 : 1.05; at.y = q.on ? 1.04 : 0.94; } else if (kind === 'pocket') { const p = next.pockets?.[+name], lit = next.target === +name || p?.chosen; t.set(lit ? LOOK.teal : p && p.here !== false ? p.color : LOOK.line); at.w = lit ? 1.5 : p ? 1 : next.holding ? 0.9 : 0.6; at.x = p ? 0.3 : 0; if (next.holding && !lit && !p) t.set(LOOK.dim); } }
     for (const q of rows) q.off = isOff(q.id); const words = theme + JSON.stringify({ ...next, selected: 0 }); if (words !== sheetKey) { sheetKey = words; stale = 0; } paintFace();
   }
+
+  /** Draws the shapes of a plan once, too small to be seen, so that the frame in which the menu opens has no shader to make and nothing to send. */
+  let warming = false; const todo = []; function warm(plan) { const r = shapes(plan); warming = true; glass.geometry = r.print; solids.geometry = r.solid; menu.matrix.makeScale(1e-6, 1e-6, 1e-6); arm.matrix.copy(menu.matrix); menu.matrixWorldNeedsUpdate = arm.matrixWorldNeedsUpdate = true; menu.visible = arm.visible = true; }
 
   // ----- where it is -----
   const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), at = new THREE.Vector3(), eye = new THREE.Vector3(), head = new THREE.Vector3(0, 1.6, 0), v = new THREE.Vector3(), w = new THREE.Vector3(), m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), size = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), root = new THREE.Vector3(), stand = new THREE.Vector3(), q2 = new THREE.Quaternion(), inv = new THREE.Matrix4(), spot = { zone: null, id: null, x: 0, y: 0, depth: 0, dist: 0 };
@@ -278,19 +272,18 @@ export function createGlove({ scene, theme = 'dark', icons = {}, reduceMotion = 
     update(state, pose, dt) {
       clock += dt; const still = !!reduceMotion(); if (state.board && state.board !== board) show(state.board); if (!board) return; if (state.head) head.fromArray(state.head);
       seen = !!state.seen && !!pose; if (seen) { wear(pose, still || lost > HOLD ? 1 : 1 - Math.exp(-dt * 12)); lost = 0; } else lost += dt; worn.visible = lost <= HOLD; // it stays where it was while the tracking drops a few frames, and starts level when the hand comes back
-       if (state.on && !wasOn && !openedOnce) { openedOnce = true; opened(); } wasOn = !!state.on; k = unfold(k, wasOn, dt, still);
+      if (state.on && !wasOn && !openedOnce && !board.holding) { openedOnce = true; opened(); } wasOn = !!state.on; k = unfold(k, wasOn, dt, still);
       if (seen && !state.on) hintAt += dt; const wantHint = !!state.hint && !openedOnce && !state.on && hintAt > 2 && hintAt % 9 > 4 ; if (wantHint !== hintOn) { hintOn = wantHint; paintFace(); } // in turns with what it shows, so that neither is missed
       const breath = state.hint && !openedOnce && !still ? 0.95 + 0.55 * Math.sin(clock * 3) : state.on ? 1.5 : 1.05; wornV.P.value[1].w = breath; menuV.P.value[1].w = 1.3; // half a breath a second
-      if (stale >= 0) { stale += dt; if (k > 0 || state.on || stale > CALM) { stale = -1; paintSheet(); } } // while it is folded away the glass is painted once things have come to rest
-      if (k === 0) { if (menu.visible) { menu.visible = arm.visible = false; hot = null; } return; } place(state); point(state, dt, still);
+      if (stale >= 0 && (seen || k > 0 || state.on)) { stale += dt; if (k > 0 || state.on || stale > CALM) { stale = -1; paintSheet(); } } // while it is folded away the glass is painted once things have come to rest
+      if (warming && (k > 0 || !todo.length)) { warming = menu.visible = arm.visible = false; if (shape) { glass.geometry = shape.print; solids.geometry = shape.solid; } }
+      if (k === 0) { if (todo.length) warm(todo.shift()); else if (menu.visible) { menu.visible = arm.visible = false; hot = null; } return; } place(state); point(state, dt, still);
     },
-    /** Makes a panel of ui.js unseen. Its zones go on catching rays, triggers and fingers, and nothing is painted for it. */
-    cover(panel) { if (!panel?.mesh || panel.mesh.material.visible === false) return; panel.mesh.material.visible = false; },
-    /** Builds the shapes of a plan ahead, so that no frame waits for them. */
-    prepare(plan) { shapes(plan); }, pick, touch, parts: () => [worn, menu, arm],
-    setTheme(t) { if (t === theme) return; theme = t; C = LOOK[t] || LOOK.dark; shells.forEach(s => s.dispose()); shells[0] = cuff(C, false); shells[1] = cuff(C, true); body.geometry = shells[bare ? 1 : 0]; const plans = made.map(q => q.plan).reverse(); made.forEach(drop); made = []; shape = null; sheetKey = ''; plans.forEach(shapes); if (board) show(board); },
+    prepare(plan) { todo.push(plan); }, get worn() { return worn.visible; }, pick, touch, parts: () => [worn, menu, arm],
+    setTheme(t) { if (t === theme) return; theme = t; C = LOOK[t] || LOOK.dark; shells.forEach(s => s.dispose()); shells[0] = cuff(C, false); shells[1] = cuff(C, true); body.geometry = shells[bare ? 1 : 0]; todo.push(...made.map(q => q.plan).reverse()); made.forEach(drop); made = []; shape = null; sheetKey = ''; if (board) show(board); },
     dispose() { made.forEach(drop); for (const m of [body, glass, solids, arm]) { m.geometry.dispose(); m.material.dispose(); m.removeFromParent(); } shells.forEach(s => s.dispose()); for (const s of [sheet, face]) { s.tex.dispose(); s.c.width = s.c.height = 0; } worn.removeFromParent(); menu.removeFromParent(); },
-    /** For tests. */
+    /** For tests: the two pictures, of the menu and of the readout, and what is on show. */
+    pictures: () => [sheet.c, face.c],
     state: () => ({ worn: worn.visible, open: k, hot, hint: hintOn, turned, uploads, builds, bare, draws: (worn.visible ? 1 : 0) + (menu.visible ? 2 : 0) + (arm.visible ? 1 : 0), tris: (worn.visible ? body.geometry.attributes.position.count / 3 : 0) + (menu.visible ? solids.geometry.attributes.position.count / 3 : 0), parts: Object.fromEntries([...parts].map(([id, p]) => [id, menuV.P.value[p].toArray()])) }),
   };
 }

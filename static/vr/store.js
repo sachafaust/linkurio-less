@@ -14,7 +14,7 @@ const BASE_PREFS = {
   pinOnDrag: false, incremental: false, selPanel: 'auto',
   follow: false, hideFiltered: false, reduceMotion: false, sound: true, haptics: true,
   mainHand: 'right', askedHand: false, mirror: false, single: false, low: null, minimap: false, coached: false,
-  toldFetch: false, wrist: true, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, quick wheel, flick to fetch, turning in steps
+  toldFetch: false, wrist: true, cuff: true, knowsWrist: false, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, as a cuff that is worn, opened once, quick wheel, flick to fetch, turning in steps
 };
 /** Settings with a range: [as it was made, least, most]. */
 export const PREF_RANGES = { turnSpeed: [1, 0.3, 2.5], moveSpeed: [1, 0.3, 2.5], holdMs: [600, 300, 1200], panelHeight: [0, -10, 10], panelSize: [1, 0.8, 1.25], panelDist: [1, 0.8, 1.3], panelSee: [0, 0, 0.7], labelSize: [1, 0.7, 1.6], volume: [1, 0, 2] };
