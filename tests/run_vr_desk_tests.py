@@ -1610,6 +1610,8 @@ def writes(b, url):
         run(pg, "panel", name="queries")  # the card of the start makes room for a window that is open
         settle(pg)
         expect(nodes(pg) == 0 and asked and "Read-only Wiz" in ops(pg, "landing"), ops(pg, "landing")[:200])
+        run(pg, "panel", name="queries")
+        settle(pg)
         quiet(pg)
         return said(pg)
     check("P-108 P-117 with the flag, answered by the test: switch the source", source, pg)
