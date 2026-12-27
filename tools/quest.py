@@ -56,6 +56,9 @@ PAGE = "/vr-next.html?quest=1"
 CHANGES = "&changes=1"      # tells the page to offer what --allow-changes lets through. The gate decides
 CONTAINER = "gx-neo4j"
 BODY_LIMIT = 1024 * 1024
+SHOT_LIMIT = 24 * 1024 * 1024   # a screenshot of 1920 pixels is 1 to 4 MB
+SHOTS = Path.home() / "Pictures" / "Linkurio-Less"
+SHOTS_KEPT = 1000            # a page that goes wrong cannot fill the disk
 STATIC_SUFFIXES = (".html", ".js", ".css", ".png", ".jpg", ".ttf")
 READ_GET = {"/api/status", "/api/sources", "/api/schema", "/api/cache", "/api/styles", "/api/queries", "/api/search"}
 READ_POST = {"/api/cypher", "/api/graphql", "/api/expand", "/api/neighbors", "/api/nodes", "/api/edges-between"}
@@ -130,11 +133,32 @@ def page_version(root=None):
     return hashlib.sha256(json.dumps(marks).encode()).hexdigest()[:16]
 
 
+def keep_shot(folder, data, now=None):
+    """Writes a screenshot under a name of our own and gives that name. None: the folder is full, or it cannot be written."""
+    folder, stem = Path(folder), time.strftime("screenshot-%Y-%m-%d-%H-%M-%S", time.localtime(now))
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        if sum(1 for _ in folder.glob("screenshot-*.png")) >= SHOTS_KEPT:
+            return None
+        for n in range(1, 100):
+            path = folder / f"{stem}{'' if n == 1 else f'-{n}'}.png"
+            try:
+                with open(path, "xb") as f:      # never over one that is there
+                    f.write(data)
+                return path.name
+            except FileExistsError:
+                continue
+    except OSError:
+        return None
+    return None
+
+
 class Gate(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     upstream = None      # port of our server.py
     seen = {}            # the last ping from the page
     changes = False      # --allow-changes
+    shots = SHOTS        # where screenshots go
 
     def log_message(self, *_):
         pass
@@ -162,8 +186,10 @@ class Gate(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         if host.rsplit(":", 1)[0] not in ("localhost", "127.0.0.1"):
             return self.refuse(403, "This address is not allowed.")
-        raw = self.headers.get("Content-Length") or "0"
-        if self.headers.get("Transfer-Encoding") or not raw.isdigit() or int(raw) > BODY_LIMIT:
+        raw, shot = self.headers.get("Content-Length") or "0", self.command == "POST" and self.path == "/quest/shot"
+        if shot and urlsplit(self.headers.get("Origin") or "").netloc.lower() != host:
+            return self.refuse(403, "A request from another site is refused.")
+        if self.headers.get("Transfer-Encoding") or not raw.isdigit() or int(raw) > (SHOT_LIMIT if shot else BODY_LIMIT):
             return self.refuse(413, "The request body is not accepted.")
         body = self.rfile.read(int(raw))
         if self.command == "POST" and self.path == "/quest/ping":
@@ -177,6 +203,14 @@ class Gate(BaseHTTPRequestHandler):
             if isinstance(ping, dict):
                 type(self).seen = {**ping, "at": time.time()}
             return self.answer(200, json.dumps({"version": page_version()}).encode())
+        if shot:
+            if self.headers.get("Content-Type") != "image/png" or not body.startswith(b"\x89PNG\r\n\x1a\n"):
+                return self.refuse(400, "Not a picture.")
+            name = keep_shot(self.shots, body)
+            if not name:
+                return self.refuse(507, f"The picture could not be written to {'/'.join(Path(self.shots).parts[-2:])}.")
+            say(f"Screenshot: {self.shots}/{name}")
+            return self.answer(200, json.dumps({"name": name, "folder": "/".join(Path(self.shots).parts[-2:])}).encode())
         if self.own():
             return None
         if not allowed(self.command, self.path, self.changes):
@@ -257,7 +291,7 @@ def serve_wiz_sample():
     """Starts the made-up estate on this machine and gives its settings for server.py."""
     sys.path.insert(0, str(ROOT / "tools"))
     import wiz_sample
-    # The same port each time, so that the server finds the data model it saved.
+    # The same port each time, so that the server finds the data schema it saved.
     server = LocalServer(("127.0.0.1", 0 if port_open("127.0.0.1", wiz_sample.PORT) else wiz_sample.PORT), wiz_sample.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return wiz_sample.env(server.server_port)
@@ -336,7 +370,7 @@ class Explorer:
         if self.wiz_settings is None:
             found = wiz_env(self.gate.changes)
             if found is None:
-                say("There is no Wiz connection on this machine, so the page gets the Wiz sample, which is made up.")
+                say("There is no Wiz connection on this machine, so Wiz shows placeholder data, which is made up.")
             else:
                 say("The page can switch to the connection saved on this machine.")
             self.wiz_settings = serve_wiz_sample() if found is None else found

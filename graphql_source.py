@@ -8,7 +8,7 @@ The GraphQL call sends that token as Authorization: Bearer and does not send
 the client id. Mutations are refused before that request is built.
 
 Wiz is the first adapter: graphSearch, entity id lookup, and cursor pages.
-A source with no adapter still exposes the data model from
+A source with no adapter still exposes the data schema from
 introspection and does not invent an instance query.
 """
 from __future__ import annotations
@@ -3051,7 +3051,7 @@ class WizAdapter:
 class GenericAdapter:
     """Introspection only. Instance search is not invented for an unknown API."""
 
-    message = "This GraphQL source has no instance adapter. The data model comes from introspection."
+    message = "This GraphQL source has no instance adapter. The data schema comes from introspection."
 
     def search(self, *args, **kwargs):
         raise ValueError(self.message)
@@ -3224,7 +3224,7 @@ class GraphQLSource:
         return out
 
     def schema(self, refresh=False, full=False):
-        """The data model and the search hints.
+        """The data schema and the search hints.
 
         A Wiz tenant returns the light model by default. It reads only the
         shape probe, so the search fields are set and labels, types,

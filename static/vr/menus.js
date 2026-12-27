@@ -141,6 +141,7 @@ function node(env, target) {
     item('focus', 'Focus on neighbors', 'CrosshairsGps', cmd('focus.neighbors', { ids: apiIds })),
     item('hide', 'Hide', 'EyeOff', cmd('hide', { ids: members })),
     item('bring', 'Bring closer', 'Magnify', cmd('bring', { id })),
+    (env.kept?.(id) ?? -1) >= 0 ? item('pocket', 'Take out of the pocket', 'BriefcaseOutline', cmd('pocket.empty', { i: env.kept(id) })) : item('pocket', 'Keep in a pocket', 'BriefcaseOutline', cmd('pocket.put', { id }), off(env.pockets || !G.doc.nodes.has(id), env.pockets || 'A pocket keeps a single node of your graph')),
     item('collapse', 'Collapse this hub', 'ArrowCollapseAll', cmd('hub.collapse', { id }), off(!neighborFacts(G, [id]).total, 'No neighbors on the canvas')),
     item('root', 'Set as root', 'SitemapOutline', cmd('layout.root', { id })),
   ])];
@@ -186,8 +187,8 @@ function main(env) {
     ...(sources.length < 2 ? [] : [sep(2), item('source', 'Data source', 'DatabaseOutline',
       sources.map(s => item('source/' + s.id, `${s.id === S.source?.id ? '✓ ' : ''}${s.label}`, null, cmd('source.switch', { id: s.id }), gated(env, 'source'))))]),
     sep(3),
-    item('data-model', 'Understand your data model', 'DatabaseOutline', cmd('model.open')),
-    item('refresh-model', 'Refresh data model', 'Refresh', cmd('cache.refresh'), gated(env, 'cacheRefresh')),
+    item('data-model', 'Understand your data schema', 'DatabaseOutline', cmd('model.open')),
+    item('refresh-model', 'Refresh data schema', 'Refresh', cmd('cache.refresh'), gated(env, 'cacheRefresh')),
     ...settings(env),
     item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')),
     item('help', 'Keyboard shortcuts & help', 'KeyboardOutline', cmd('help')),
@@ -196,6 +197,8 @@ function main(env) {
       item('hand', 'Handedness', 'SwapHorizontal', cmd('pref', { key: 'mainHand', value: left ? 'right' : 'left' }), { right: left ? 'Left' : 'Right', keep: true }),
       // null follows the source: low for hands, high for controllers.
       item('low', 'Low layout', null, cmd('pref', { key: 'low', value: !prefs.low }), { right: prefs.low == null ? 'Auto' : prefs.low ? 'On' : 'Off', keep: true }),
+      item('powers', 'Powers…', 'AutoFix', cmd('dialog', { name: 'powers' })),
+      item('shot', 'Take a screenshot', 'Camera', cmd('shot.take')),
       item('panels-back', 'Put panels back', 'Refresh', cmd('panels.back')),
       flip('sound', 'Sound', 'sound'), flip('haptics', 'Haptics', 'haptics'), flip('reduce-motion', 'Reduce motion', 'reduceMotion'),
     ]),
@@ -217,21 +220,22 @@ function selectionExpand(env) {
   return ids.length ? [item('expand', 'Expand', 'ArrowExpandAll', loadNeighbors(ids))] : [];
 }
 
-// ---------- the menus of the data model room ----------
-const modelNode = ({ G, sel }, target) => {
-  const ids = nodesFor(G, sel, target.id), wall = G.doc.layout.name === 'wall', pinned = allPinned(G, ids);
+// ---------- the menus of the data schema room ----------
+const isMoved = (a, b) => !!a && !!b && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.02;
+const modelNode = ({ G, sel, home }, target) => {
+  const ids = nodesFor(G, sel, target.id), wall = G.doc.layout.name === 'wall', away = ids.some(id => isMoved(G.doc.pos.get(id), home?.get(id)));
   return [
     item('expand', 'Open what it links to', 'ArrowExpandAll', cmd('model.expand', { ids })),
+    away ? item('put', 'Put it back', 'ArrowCollapseAll', cmd('model.put', { ids })) : item('pull', 'Pull it out', 'SelectionDrag', cmd('model.pull', { ids })),
     item('bring', 'Bring here', 'CrosshairsGps', cmd('centre', { ids: [target.id] })),
     item('select', 'Select its neighbors', 'Select', cmd('select.neighbors', { ids }), { right: String(neighborFacts(G, ids).total) }),
-    sep(1), item('pin', pinned ? 'Unpin' : 'Pin', 'PinOutline', cmd('pin', { ids, on: !pinned })),
-    item('away', 'Put away', 'MinusCircleOutline', cmd('model.remove', { ids }), off(wall, 'The wall always shows the whole model')),
+    ...(wall ? [] : [sep(1), item('away', 'Put away', 'MinusCircleOutline', cmd('model.remove', { ids }))]),
   ];
 };
 const modelBack = env => [
-  item('find', 'Find a category', 'Magnify', cmd('model.find')), item('whole', 'Around you: the whole model', 'Earth', cmd('model.whole')), item('fit', 'Fit', 'ArrowExpandAll', cmd('fit')), sep(1),
-  item('about', 'About this data model…', 'DatabaseOutline', cmd('dialog', { name: 'model-about' })), item('refresh-model', 'Refresh data model', 'Refresh', cmd('cache.refresh', { what: 'model' }), gated(env, 'cacheRefresh')),
-  item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')), item('help', 'Help', 'HelpCircleOutline', cmd('help')), sep(2), item('back', 'Back to your graph', 'ArrowLeft', cmd('model.close')),
+  item('find', 'Find a category', 'Magnify', cmd('model.find')), item('whole', 'Around you: the whole schema', 'Earth', cmd('model.whole')), item('fit', 'Fit', 'ArrowExpandAll', cmd('fit')), sep(1),
+  item('about', 'About this data schema…', 'DatabaseOutline', cmd('dialog', { name: 'model-about' })), item('refresh-model', 'Refresh data schema', 'Refresh', cmd('cache.refresh', { what: 'model' }), gated(env, 'cacheRefresh')),
+  item('settings', 'Settings…', 'Cog', cmd('dialog', { name: 'settings' })), item('theme', env.theme === 'dark' ? 'Light theme' : 'Dark theme', 'ThemeLightDark', cmd('theme')), item('shot', 'Take a screenshot', 'Camera', cmd('shot.take')), item('help', 'Help', 'HelpCircleOutline', cmd('help')), sep(2), item('back', 'Back to your graph', 'ArrowLeft', cmd('model.close')),
 ];
 const modelEdge = ({ G }, target) => { const c = G.curves[G.curveIndex.get(target.id)]; return c ? [item('ends', 'Select source and target', 'Select', cmd('select.add', { nodes: [G.nodes[c.a].id, G.nodes[c.b].id] }))] : []; };
 const MODEL = { node: modelNode, edge: modelEdge };
@@ -292,8 +296,8 @@ export function commandList(env) {
     row('Help', '?', cmd('help')),
     row('Queries', null, cmd('panel', { name: 'queries' })),
     row('Cypher', null, cmd('cypher.open'), cypherOff(env)),
-    row('Data model', null, cmd('model.open')),
-    row('Refresh data model', null, cmd('cache.refresh'), gated(env, 'cacheRefresh')),
+    row('Data schema', null, cmd('model.open')),
+    row('Refresh data schema', null, cmd('cache.refresh'), gated(env, 'cacheRefresh')),
     row('Toggle focus', null, cmd('focus.toggle')),
     row('Toggle theme', null, cmd('theme')),
     ...(env.S.queries || []).map(q => ({ label: q.name, hint: 'Query', vr: false, ...queryRun(env, q) })),

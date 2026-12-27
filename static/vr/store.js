@@ -14,7 +14,15 @@ const BASE_PREFS = {
   pinOnDrag: false, incremental: false, selPanel: 'auto',
   follow: false, hideFiltered: false, reduceMotion: false, sound: true, haptics: true,
   mainHand: 'right', askedHand: false, mirror: false, single: false, low: null, minimap: false, coached: false,
+  toldFetch: false, wrist: true, cuff: true, knowsWrist: false, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, as a cuff that is worn, opened once, quick wheel, flick to fetch, turning in steps
+  start: 'normal', // how far away the graph and the data schema stand at first: 'near', 'normal' or 'far'
+  blade: 'pointer', // the light blade: 'pointer' along the ray, or 'sword' out of the fist or the top of the handle
 };
+/** Settings with a range: [as it was made, least, most]. */
+export const PREF_RANGES = { turnSpeed: [1, 0.3, 2.5], moveSpeed: [1, 0.3, 2.5], holdMs: [600, 300, 1200], panelHeight: [0, -10, 10], panelSize: [1, 0.8, 1.25], panelDist: [1, 0.8, 1.3], panelSee: [0, 0, 0.7], labelSize: [1, 0.7, 1.6], volume: [1, 0, 2] };
+/** Lists of shortcuts: [names, how many]. The names are those of shortcuts.js. */
+export const PREF_LISTS = { wheelKeys: [['search', 'undo', 'layouts', 'filters', 'focus', 'home', 'model', 'settings'], 8], wristKeys: [['search', 'filters', 'home', 'photo'], 4] };
+const OLD_WRIST = ['undo search home settings', 'undo filters powers home'], PREFS_REV = 3; // the wrist keys as they were made before Undo, the layouts and the powers all stood on the other wrist. Who never chose others gets the new ones, once
 
 const OK = Object.freeze({ ok: true });
 const MESSAGES = {
@@ -39,8 +47,13 @@ function cleanPrefs(saved) {
     const v = isObject(saved) ? saved[k] : undefined;
     if (typeof BASE_PREFS[k] === 'boolean' ? typeof v === 'boolean' : k === 'low' && (v === null || typeof v === 'boolean')) out[k] = v;
   }
+  for (const [k, [made, least, most]] of Object.entries(PREF_RANGES)) out[k] = Number.isFinite(saved?.[k]) ? Math.min(most, Math.max(least, saved[k])) : made;
+  for (const [k, [made, many]] of Object.entries(PREF_LISTS)) out[k] = Array.isArray(saved?.[k]) && saved[k].length === many && saved[k].every(x => typeof x === 'string' && x.length < 40) ? [...saved[k]] : [...made];
+  if (saved && saved.rev !== PREFS_REV && OLD_WRIST.includes(out.wristKeys.join(' '))) out.wristKeys = [...PREF_LISTS.wristKeys[0]]; out.rev = PREFS_REV;
   if (saved?.selPanel === 'closed') out.selPanel = 'closed';
   if (saved?.mainHand === 'left') out.mainHand = 'left';
+  if (saved?.blade === 'sword') out.blade = 'sword';
+  if (saved?.start === 'near' || saved?.start === 'far') out.start = saved.start;
   return out;
 }
 function cleanCamera(c) {
@@ -86,8 +99,9 @@ export function exportQueries(list) {
 }
 
 // ---------- the store ------------------------------------------------------------------
+const tabBackend = () => ({ get: k => globalThis.sessionStorage?.getItem(k) ?? null, set: (k, v) => globalThis.sessionStorage?.setItem(k, v) });
 export function createStore({
-  backend = browserBackend(), now = () => new Date(),
+  backend = browserBackend(), tab = tabBackend(), now = () => new Date(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = t => clearTimeout(t),
 } = {}) {
   // ---- raw access. Nothing below this block may throw on storage ----
@@ -263,6 +277,8 @@ export function createStore({
       const nodes = c.nodes.filter(isReal), ids = new Set(nodes.map(n => n.id));
       return write('clip', { nodes, edges: c.edges.filter(e => ids.has(e.source) && ids.has(e.target)) });
     },
+    /** What the pockets on the wrist hold. It lives as long as this tab, not longer. */
+    pockets() { try { return parse(tab.get(PREFIX + 'pockets')); } catch { return null; } }, setPockets(list) { try { tab.set(PREFIX + 'pockets', JSON.stringify(list)); return OK; } catch (e) { return fail(why(e)); } },
     text: () => text, setText(s) { text = String(s ?? ''); },
     links,
     addLink(url, label) {
@@ -276,13 +292,15 @@ export function createStore({
       write('searches', [s, ...searches().filter(x => x.toLowerCase() !== s.toLowerCase())].slice(0, MAX_SEARCHES));
     },
 
-    prefs: () => cleanPrefs(read('prefs')),
+    prefs() { const { rev, ...prefs } = cleanPrefs(read('prefs')); return prefs; },
     setPref(key, value) {
-      if (!Object.hasOwn(BASE_PREFS, key)) throw new TypeError(`Unknown preference: ${key}`);
+      if (!Object.hasOwn(BASE_PREFS, key) && !Object.hasOwn(PREF_RANGES, key) && !Object.hasOwn(PREF_LISTS, key)) throw new TypeError(`Unknown preference: ${key}`);
       return write('prefs', cleanPrefs({ ...cleanPrefs(read('prefs')), [key]: value }));
     },
 
     exportGraph, toCsv, exportQueries,
+    /** Every setting as it was made, without what the wearer only answered once. */
+    madePrefs() { const { coached, askedHand, selPanel, mainHand, rev, ...made } = cleanPrefs({}); return made; },
     queue: () => [...exports],
     addExport({ name, type, data, note = '' }) {
       const blob = typeof data === 'string' ? new Blob([data], { type }) : data;

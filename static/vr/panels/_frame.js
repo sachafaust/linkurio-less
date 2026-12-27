@@ -7,28 +7,32 @@ const cmd = (name, args) => (args ? { cmd: name, args } : { cmd: name });
 const neo4j = m => m.S.source?.kind === 'neo4j', graphql = m => m.S.source?.kind === 'graphql';
 const BUSY = 'Still loading. Try again in a moment.';
 
-/** The data sources side by side, the one on show filled. More than two become one button with a list. Gives where it ends. */
-export function sourceKeys(l, m, x, most = 9) {
-  const { S } = m, all = S.sources || [], off = S.busy ? BUSY : null, wide = t => Math.min(most, Math.ceil(measure(t, Math.round(T.label * 36), 500) / 3.6 + 12) / 10);
-  const key = (id, text, w, on, o) => { if (on) l.box(x + 0.15, 0.9, w - 0.3, 3, { r: 0.35, fill: l.C.tealFill }); l.put(text, x + w / 2, 2.4, { size: T.label, weight: 500, align: 'center', color: on ? '#ffffff' : BAR.text, w: w - 0.8 }); l.zone(id, x, 0.4, w, 4, { off, ...o }); x += w; };
-  if (all.length > 2) { const w = wide(`${S.source?.label} ▾`); l.box(x, 0.75, w, 3.3, { r: 0.35, line: '#6d747d' }); key('source', `${S.source?.label} ▾`, w, false, { tip: 'Data source', do: () => ({ menu: sourceMenu(m), title: 'Data source' }) }); return x; }
-  l.box(x, 0.75, all.reduce((a, s) => a + wide(s.label), 0), 3.3, { r: 0.35, line: '#6d747d' }); for (const s of all) key('source/' + s.id, s.label, wide(s.label), s.id === S.source?.id, { tip: s.id === S.source?.id ? `${s.label} is on show` : `Go to ${s.label}`, do: cmd('source.switch', { id: s.id }) }); return x;
+/** What one looks at: the graph, or the data schema. The first thing in the bar of both rooms, at the same place. Gives where it ends. */
+export function modeKeys(l, m, x) {
+  const model = m.S.room === 'model', all = [['back', 'Graph', 6.4, !model, model ? cmd('model.close') : null, model ? 'Back to your graph' : 'Your graph is on show'], ['model', 'Data schema', 9.4, model, model ? null : cmd('model.open'), model ? 'The data schema is on show' : 'Every category and how they link, around you']]; l.box(x, 0.75, 15.8, 3.3, { r: 0.35, line: '#6d747d' });
+  for (const [id, text, w, on, does, tip] of all) { if (on) l.box(x + 0.15, 0.9, w - 0.3, 3, { r: 0.35, fill: l.C.tealFill }); l.put(text, x + w / 2, 2.4, { size: T.label, weight: 500, align: 'center', color: on ? '#ffffff' : BAR.text, w: w - 0.6 }); l.zone(id, x, 0.4, w, 4, { do: does, tip }); x += w; } return x;
+}
+/** Where the data comes from: one button that names it and opens the list. Gives where it ends. */
+export function sourceKey(l, m, x) {
+  const { S } = m, w = Math.min(12, Math.ceil(measure(S.source?.label || '', Math.round(T.label * 36), 500) / 3.6 + 52) / 10); l.box(x, 0.75, w, 3.3, { r: 0.35, line: '#6d747d' }); l.glyph('DatabaseOutline', x + 1.5, 2.4, 1.7, BAR.muted); l.put(S.source?.label || '', x + 2.7, 2.4, { size: T.label, weight: 500, color: BAR.text, w: w - 4.6 }); l.glyph('MenuDown', x + w - 1.1, 2.4, 1.8, BAR.muted);
+  l.zone('source', x, 0.4, w, 4, { off: S.busy ? BUSY : null, tip: 'Where the data comes from', do: () => ({ menu: sourceMenu(m), title: 'Data source' }) }); return x + w;
 }
 export const sourceMenu = m => (m.S.sources || []).map(s => ({ id: 'source/' + s.id, type: 'item', label: s.label, on: s.id === m.S.source?.id, run: cmd('source.switch', { id: s.id }), disabled: s.id !== m.S.source?.id && !!gate(m, 'source'), reason: gate(m, 'source') }));
 
 const top = {
-  name: 'top', slot: 'top', look: 'bar', size: [61.2, 4.8],
+  name: 'top', slot: 'top', look: 'bar', size: [67, 4.8],
   layout(l, m) {
-    const { S, history: h } = m, y = 0.7, s = 3.4, C = l.C; let x = 0.8; const icon = o => { l.iconKey({ bar: true, ...o }, x, y, s); x += s; };
+    const { S, history: h } = m, y = 0.7, s = 3.4, C = l.C; let x = modeKeys(l, m, 0.7) + 0.3; const icon = o => { l.iconKey({ bar: true, ...o }, x, y, s); x += s; };
     icon({ id: 'menu', icon: 'Menu', tip: 'Menu', do: { open: 'main' }, on: S.mode?.menu?.kind === 'main' });
     icon({ id: 'undo', icon: 'ArrowLeft', tip: 'Undo', do: cmd('undo'), off: S.busy ? BUSY : h?.canUndo ? null : 'Nothing to undo' });
     icon({ id: 'redo', icon: 'ArrowRight', tip: 'Redo', do: cmd('redo'), off: S.busy ? BUSY : h?.canRedo ? null : 'Nothing to redo' });
     if (neo4j(m)) icon({ id: 'cypher', icon: 'CodeBracesBox', tip: 'Code a query', do: cmd('cypher.open') });
+    icon({ id: 'shot', icon: 'Camera', tip: 'Take a screenshot. It counts to three first', do: cmd('shot.take') });
+    icon({ id: 'powers', icon: 'AutoFix', tip: 'Powers: special ways to handle the graph', on: !!S.power, do: cmd('dialog', { name: 'powers' }) });
     icon({ id: 'more', icon: 'DotsHorizontal', tip: 'More', do: { open: 'background' }, on: S.mode?.menu?.kind === 'background' });
-    const closed = S.prefs?.selPanel === 'closed' && (m.sel.nodes.size || m.sel.edges.size), fw = 5.6, right = l.pw - 0.8 - fw - (closed ? s : 0), several = (S.sources || []).length > 1, bx = several ? sourceKeys(l, m, 18.1) + 0.6 : Math.max(x + 6.5, 24), mw = 10.8, mx = right - 0.6 - mw, bw = mx - bx - 0.6;
+    const closed = S.prefs?.selPanel === 'closed' && (m.sel.nodes.size || m.sel.edges.size), fw = 5.6, right = l.pw - 0.8 - fw - (closed ? s : 0), several = (S.sources || []).length > 1, bx = several ? sourceKey(l, m, x + 0.4) + 0.6 : x + 7.5, bw = right - bx - 0.6;
     if (!several) l.put(S.view?.title || 'Untitled', x + 0.5, 2.4, { color: BAR.text, weight: 500, w: bx - x - 1.2 });
-    l.box(bx, 0.65, bw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put(bw < 15 ? 'Search' : bw < 22 ? 'Search by name or ARN' : 'Search by name, account, or ARN', bx + 0.9, 2.4, { color: '#757575', w: bw - 4 }); l.glyph('Magnify', bx + bw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', bx, 0.65, bw, 3.5, { do: cmd('search'), tip: 'Search' });
-    l.box(mx, 0.75, mw, 3.3, { r: 0.35, fill: C.tealFill }); l.glyph('Earth', mx + 1.7, 2.4, 1.8, '#ffffff'); l.put('Data model', mx + 3, 2.4, { size: T.label, weight: 500, color: '#ffffff', w: mw - 3.3 }); l.zone('model', mx, 0.4, mw, 4, { do: cmd('model.open'), tip: 'Explore the data model around you' }); // VR only: the 2D page has it as a window, in the menu
+    l.box(bx, 0.65, bw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put(['Search by name, account, or ARN', 'Search by name or ARN', 'Search by name'].find(t => measure(t, Math.round(T.body * 36), 400) / 36 <= bw - 4.1) || 'Search', bx + 0.9, 2.4, { color: '#757575', w: bw - 4 }); l.glyph('Magnify', bx + bw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', bx, 0.65, bw, 3.5, { do: cmd('search'), tip: 'Search' });
     const on = m.G.doc.result.on; if (on) l.box(right, 0.75, fw, 3.3, { r: 0.35, fill: C.coral }); else l.box(right, 0.75, fw, 3.3, { r: 0.35, line: '#6d747d' }); l.put('FOCUS', right + fw / 2, 2.4, { size: T.label, weight: 500, align: 'center', color: '#ffffff' }); l.zone('focus', right, 0.75, fw, 3.3, { do: cmd('focus.toggle'), tip: 'Dim everything outside the last query' });
     if (closed) { x = right + fw + 0.2; icon({ id: 'open-selection', icon: 'DockLeft', tip: 'Open selection panel', do: cmd('pref', { key: 'selPanel', value: 'auto' }) }); }
   },
@@ -37,9 +41,9 @@ const top = {
 const PANELS = [['filters', 'Filters', 'FilterVariant'], null, ['design', 'Design', 'PaletteOutline'], ['layout', 'Layout', 'GraphOutline'], null, ['nodegroup', 'Node grouping', 'SelectGroup', 'Groups'], ['edgegroup', 'Edge grouping', 'VectorLink', 'Edges'], null, ['queries', 'Queries', 'CodeBraces']];
 const DOCK = 5.2; // height of the row under the graph
 /** As wide as its name, so none is cut short. */
-const keyW = label => Math.max(3.1, Math.ceil(measure(label, Math.round(T.small * 36), 400) / 3.6 + 2) / 10);
+export const keyW = label => Math.max(3.1, Math.ceil(measure(label, Math.round(T.small * 36), 400) / 3.6 + 2) / 10);
 /** An icon over its name: how every button of the dock looks. */
-function barKey(l, o, x, w) {
+export function barKey(l, o, x, w) {
   const ink = o.off ? BAR.off : o.on ? '#ffffff' : BAR.text; if (o.on) l.box(x + 0.1, 0.55, w - 0.2, DOCK - 1.1, { r: 0.4, fill: l.C.tealFill }); l.glyph(o.icon, x + w / 2, 1.95, 1.9, ink); if (o.dot) l.box(x + w / 2 + 0.7, 0.85, 0.7, 0.7, { r: 0.35, fill: l.C.teal }); l.put(o.label, x + w / 2, 3.75, { size: T.small, color: ink, align: 'center', w: w - 0.1 }); l.zone(o.id, x, 0.4, w, DOCK - 0.8, o);
 }
 const toolbar = {
@@ -84,7 +88,7 @@ export function statusChips(m) {
   if (S.busy) out.push({ id: 'busy', text: S.busy.label || 'Laying out…', color: 'teal' });
   if (S.online === false) out.push({ id: 'conn', text: 'Cannot reach the data source', color: 'err', do: cmd('dialog', { name: 'connection' }) });
   else out.push({ id: 'conn', text: `${S.source?.label || 'No data source'} · read-only`, do: cmd('dialog', { name: 'connection' }), tip: 'Connection' });
-  const age = m.cacheText; if (age) out.push({ id: 'cache', text: age, tip: 'Saved data model. ' + (gate(m, 'cacheRefresh') || 'Press to refresh it.'), off: gate(m, 'cacheRefresh'), do: cmd('cache.refresh') });
+  const age = m.cacheText; if (age) out.push({ id: 'cache', text: age, tip: 'Saved data schema. ' + (gate(m, 'cacheRefresh') || 'Press to refresh it.'), off: gate(m, 'cacheRefresh'), do: cmd('cache.refresh') });
   return out;
 }
 /** The status chips of a model, folded into one short line until they are pointed at. What went wrong or is running shows at once. */

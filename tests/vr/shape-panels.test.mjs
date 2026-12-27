@@ -15,7 +15,7 @@ const press = (def, m, state, id) => { const z = of(dry(def, m, { state }), id);
 test('P-51 P-86 P-60 an empty canvas says so, and every control is high enough', () => {
   const m = createSample({ empty: true }).model();
   assert.match(words(dry(filters, m)), /No nodes in the visualization\./); assert.match(words(dry(filters, m, { state: { tab: 'edges', open: new Set() } })), /No edges in the visualization\./); assert.match(words(dry(edgegroup, m)), /No edges in the visualization\./);
-  assert.ok(of(dry(layout, m), 'run').off);
+  assert.ok(['sphere', 'layers', 'force', 'radial', 'hierarchical', 'families'].every(k => of(dry(layout, m), `layout/${k}`).off));
   for (const d of [filters, design, layout, nodegroup, edgegroup]) for (const z of dry(d, createSample().model()).zones) if (!z.move) assert.ok(z.h >= 3 * U - 2, `${d.name}: ${z.id}`);
 });
 test('P-89 choosing a fixed size ends the rule, and a color typed wrong is refused', async () => {

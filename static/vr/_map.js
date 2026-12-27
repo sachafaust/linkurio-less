@@ -1,4 +1,4 @@
-// Where the categories of a data model stand on a flat sheet, in units of its own. schema.js puts one such sheet in each district of its wall.
+// Where the categories of a data schema stand on a flat sheet, in units of its own. schema.js puts one such sheet in each district of its wall.
 
 /**
  * A generator, so that the page can give it a few milliseconds per frame. It yields while it works and returns

@@ -29,7 +29,7 @@ from graphql_source import graph_search_query  # noqa: E402
 PORT = 8792
 PATHS = 2000            # the most result paths one query makes
 
-# ---------- the data model: entity type -> properties, then who links to whom ------------------------------------
+# ---------- the data schema: entity type -> properties, then who links to whom ------------------------------------
 BASE = "cloudPlatform region nativeType status createdAt"
 TYPES = {
     "VIRTUAL_MACHINE": "instanceType operatingSystem accessibleFrom_internet:Boolean memoryGB:Int vCPUs:Int",
@@ -345,7 +345,7 @@ def env(port):
     """What server.py needs to use the sample."""
     base = f"http://127.0.0.1:{port}"
     return {"GRAPHQL_ENDPOINT": base + "/graphql", "GRAPHQL_AUTH_URL": base + "/oauth/token", "GRAPHQL_CLIENT_ID": fixture.CLIENT_ID,
-            "GRAPHQL_CLIENT_SECRET": fixture.CLIENT_SECRET, "GRAPHQL_ADAPTER": "wiz", "GRAPHQL_LABEL": "Wiz sample", "GRAPHQL_ID": "wiz",
+            "GRAPHQL_CLIENT_SECRET": fixture.CLIENT_SECRET, "GRAPHQL_ADAPTER": "wiz", "GRAPHQL_LABEL": "Wiz", "GRAPHQL_ID": "wiz",
             "GRAPHQL_TOKEN": "", "GRAPHQL_TOKEN_ENV": "GRAPHQL_TOKEN", "GRAPHQL_PROJECT_ID": "*"}    # nothing of a tenant that .env still holds
 
 

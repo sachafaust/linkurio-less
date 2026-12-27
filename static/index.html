@@ -28,14 +28,14 @@
       </div>
       <p class="land-wait hidden" id="land-wait" role="status">
         <span class="land-spin" aria-hidden="true"></span>
-        <span><b>Initializing…</b><small class="hidden" id="land-wait-note">Reading the data model. The first time can take a minute. This machine keeps the result for the next start.</small></span>
+        <span><b>Initializing…</b><small class="hidden" id="land-wait-note">Reading the data schema. The first time can take a minute. This machine keeps the result for the next start.</small></span>
       </p>
       <div class="land-cache hidden" id="land-cache" role="status"></div>
       <div class="land-grid">
         <button class="land-act" data-act="focus-search"><i data-icon="Magnify"></i><span><b>Search</b><small>Find a node or relationship and place it on the canvas.</small></span></button>
         <button class="land-act" data-act="explore-queries"><i data-icon="CodeBraces"></i><span><b>Queries</b><small>Open a saved query and add its result.</small></span></button>
         <button class="land-act" data-act="code-query" data-neo4j-only><i data-icon="CodeBracesBox"></i><span><b>Cypher</b><small id="land-cypher-note">Write one read-only statement.</small></span></button>
-        <button class="land-act" data-act="data-model"><i data-icon="DatabaseOutline"></i><span><b>Data model</b><small>See labels, relationships, and property types.</small></span></button>
+        <button class="land-act" data-act="data-model"><i data-icon="DatabaseOutline"></i><span><b>Data schema</b><small>See labels, relationships, and property types.</small></span></button>
       </div>
       <div id="land-views" class="land-list"></div>
       <div class="land-connect" id="land-connect">
@@ -89,7 +89,7 @@
   <aside id="leftpanel" class="hidden"></aside>
   <button class="card hidden" id="lp-tab" data-act="open-selpanel" data-dir="open" title="Open selection panel"><i data-icon="ChevronRight"></i></button>
 
-  <div id="statusbar"><span id="save-chip" class="chip warn"><i data-icon="AlertCircleOutline"></i>Not saved</span><span id="budget-chip" class="chip" data-act="budget" title="Working set on screen"></span><span id="layout-chip" class="chip hidden">Laying out…</span><span id="conn" class="chip"></span><span id="cache-chip" class="chip hidden" data-act="cache-refresh" title="Saved data model. Click to refresh it."></span><select id="source-bar" class="hidden" title="Data source"></select></div>
+  <div id="statusbar"><span id="save-chip" class="chip warn"><i data-icon="AlertCircleOutline"></i>Not saved</span><span id="budget-chip" class="chip" data-act="budget" title="Working set on screen"></span><span id="layout-chip" class="chip hidden">Laying out…</span><span id="conn" class="chip"></span><span id="cache-chip" class="chip hidden" data-act="cache-refresh" title="Saved data schema. Click to refresh it."></span><select id="source-bar" class="hidden" title="Data source"></select></div>
   <div id="legend" class="card hidden"></div>
   <div class="card toolbar" id="zoomctl">
     <button data-act="zoom-out" title="Zoom out (-)"><i data-icon="Minus"></i></button>

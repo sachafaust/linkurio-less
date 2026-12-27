@@ -1,4 +1,4 @@
-// The pure parts behind the panels of tests/run_vr_desk_tests.py: ages and connection lines, the data model map, picture sizes, query fields.
+// The pure parts behind the panels of tests/run_vr_desk_tests.py: ages and connection lines, the data schema map, picture sizes, query fields.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ageText, buildText, cacheItem, cacheLine, cacheText, chipText, connectionText, countText, wholeGraph } from '../../static/vr/panels/_server.js';
@@ -13,8 +13,8 @@ test('ages and build times read as on the 2D page', () => {
   assert.deepEqual([null, 0.04, 1.62, 12.4].map(buildText), ['?', '<0.1', '1.6', '12']);
 });
 test('the cache line counts on from the answer, in half minutes', () => {
-  const cache = { at: 0, view: { primary: 'schema', model: 'model', items: [{ what: 'schema', label: 'Neo4j data model', cached: true, age: 10, build_seconds: 1.6, on_disk: true, enabled: true }] } }, item = cacheItem(cache);
-  assert.equal(cacheItem(cache, 'model'), null); assert.equal(cacheLine(cache, item, 5000), 'Neo4j data model cached just now (built in 1.6 s)'); assert.equal(chipText(cache, item, 25000), 'Neo4j data model · 30 s');
+  const cache = { at: 0, view: { primary: 'schema', model: 'model', items: [{ what: 'schema', label: 'Neo4j data schema', cached: true, age: 10, build_seconds: 1.6, on_disk: true, enabled: true }] } }, item = cacheItem(cache);
+  assert.equal(cacheItem(cache, 'model'), null); assert.equal(cacheLine(cache, item, 5000), 'Neo4j data schema cached just now (built in 1.6 s)'); assert.equal(chipText(cache, item, 25000), 'Neo4j data schema · 30 s');
   assert.match(cacheText(cache, { ...item, on_disk: false, note: 'not saved: disk full' }, 0), /Kept in memory only, so each restart reads it again: disk full\./);
   assert.match(cacheText(cache, { ...item, error: 'boom' }, 0), /Last rebuild failed: boom$/); assert.equal(cacheLine(cache, { label: 'X', cached: false }), 'X not cached yet');
 });

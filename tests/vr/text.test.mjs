@@ -185,7 +185,7 @@ test('P-71 P-95 P-52 key rows: equal width, unique ids, one Enter and Close, Pas
   const icons = readFileSync(new URL('../../static/icons.js', import.meta.url), 'utf8');
   for (const k of T.keys('letters', { system: true }).flat()) if (k.icon) assert.ok(icons.includes(k.icon), k.icon);
 });
-test('P-95 labels, types and properties of the data model, filtered, quoted, each with a share', () => {
+test('P-95 labels, types and properties of the data schema, filtered, quoted, each with a share', () => {
   const schema = { labels: { AWSRole: 1, 'My Label': 1, 'odd`one': 1 }, categories: { AWSRole: { props: { name: 'str', arn: 'str' } } }, types: { TRUSTS_AWS_PRINCIPAL: 1, RESOURCE: 2 } };
   assert.deepEqual(T.tokens(schema, 'aws').map(t => [t.group, t.text]), [['label', 'AWSRole'], ['type', 'TRUSTS_AWS_PRINCIPAL']]);
   assert.deepEqual(T.tokens(schema, '').filter(t => t.group === 'label').map(t => t.text), ['AWSRole', '`My Label`', '`odd``one`']);

@@ -221,6 +221,22 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.send("POST", "/quest/ping", '{"visible": true, "nodes": 3}', Origin="http://localhost:8744"), 200)
         self.assertEqual(self.kind.seen["nodes"], 3)
 
+    def test_a_screenshot_goes_to_a_folder_and_nothing_else_does(self):
+        png, home = b"\x89PNG\r\n\x1a\n" + b"x" * (quest.BODY_LIMIT + 10), "http://localhost:8744"
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(self.kind, "shots", Path(d) / "a" / "b"):
+            sent = {"Content-Type": "image/png", "Origin": home}
+            self.assertEqual([self.send("POST", "/quest/shot", png, **sent) for _ in range(2)], [200, 200])
+            kept = list((Path(d) / "a" / "b").iterdir())
+            self.assertEqual(len(kept), 2, "the second one took the place of the first")
+            self.assertTrue(all(f.read_bytes() == png and f.name.startswith("screenshot-") for f in kept))
+            for body, headers, code in ((b"<html>", sent, 400), (png, {**sent, "Content-Type": "text/html"}, 400), (png, {"Content-Type": "image/png"}, 403),
+                                        (png, {**sent, "Origin": "http://evil.example"}, 403)):
+                self.assertEqual(self.send("POST", "/quest/shot", body[:2000], **headers), code)
+            self.assertEqual(self.send("POST", "/quest/shot/../../x.png", b"x", **sent), 403)
+            with mock.patch.object(quest, "SHOTS_KEPT", 2):
+                self.assertEqual(self.send("POST", "/quest/shot", png, **sent), 507)
+            self.assertEqual(len(list((Path(d) / "a" / "b").iterdir())), 2)
+
     def test_the_version_follows_the_files_of_the_page(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

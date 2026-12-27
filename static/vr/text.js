@@ -341,7 +341,7 @@ export function keys(layer, { kind = 'line', shift = false, clip = false, system
 }
 
 const quoted = name => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : '`' + name.replace(/`/g, '``') + '`';
-/** Labels, types and properties of the data model that hold the query. Each group gets a fair share of `max`. */
+/** Labels, types and properties of the data schema that hold the query. Each group gets a fair share of `max`. */
 export function tokens(schema, query, max = 40) {
   const cats = schema?.categories || {}, q = String(query || '').trim().toLowerCase();
   const props = new Set(Object.values(cats).flatMap(c => Object.keys(c?.props || {})));

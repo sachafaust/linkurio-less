@@ -1,5 +1,5 @@
 // The status bar at the lower left, and what its chips stand for: the save state, the working set, the connection, the
-// age of the saved data model, and the data source. Refreshing and switching go through the capability flag.
+// age of the saved data schema, and the data source. Refreshing and switching go through the capability flag.
 import { sourceMenu, statusChips, statusPanel } from './_frame.js';
 import { gate } from './_kit.js';
 import { cacheItem, cacheText, chipText, connectionText, failed, readCache, send } from './_server.js';
@@ -22,7 +22,7 @@ async function watch(app, names = []) {
     for (;;) { await sleep(1000); const c = await readCache(app), items = c?.view.items || []; for (const i of items) if (i.rebuilding) watch.names.add(i.what); if (c && !items.some(i => i.rebuilding)) break; }
     const done = (app.data.cache.view.items || []).filter(i => watch.names.has(i.what)), bad = done.find(i => i.error); watch.names.clear(); if (bad) { app.say({ text: `${bad.label || 'Schema'} refresh failed: ${failed(bad.error)}`, ms: 5000, error: true }); return; }
     app.S.schema = await app.api('/api/schema', null, { ms: 120000 }); if (app.S.room === 'model') await app.run({ cmd: 'model.reload' }); app.touch(); app.say(done.length === 1 ? `${done[0].label || 'Schema'} refreshed` : 'Schema refreshed');
-  } catch (e) { app.say({ text: `Could not refresh the data model: ${failed(e)}`, ms: 4000, error: true }); } finally { watching = false; }
+  } catch (e) { app.say({ text: `Could not refresh the data schema: ${failed(e)}`, ms: 4000, error: true }); } finally { watching = false; }
 }
 watch.names = new Set();
 
@@ -35,9 +35,9 @@ export default {
   },
   commands: {
     'view.autosave'(a, app) { if (!app.store.view.saved) return app.refuse('Save this visualization first'); app.store.setAutosave(!app.store.view.autosave); app.say(app.store.view.autosave ? 'Auto-save ON' : 'Auto-save OFF: modifications are not saved'); return true; },
-    async 'cache.refresh'(a, app) { if (!app.gate.cacheRefresh.ok) return app.refuse(app.gate.cacheRefresh.reason); const r = await send(app, 'POST', '/api/cache/refresh', { what: a.what || 'all' }); app.data.cache = { view: r.cache, at: Date.now() }; app.say('Refreshing the data model in the background'); void watch(app, r.started); return true; },
+    async 'cache.refresh'(a, app) { if (!app.gate.cacheRefresh.ok) return app.refuse(app.gate.cacheRefresh.reason); const r = await send(app, 'POST', '/api/cache/refresh', { what: a.what || 'all' }); app.data.cache = { view: r.cache, at: Date.now() }; app.say('Refreshing the data schema in the background'); void watch(app, r.started); return true; },
     async 'cache.clear'(a, app) { if (!app.gate.cacheRefresh.ok) return app.refuse(app.gate.cacheRefresh.reason); const r = await send(app, 'POST', '/api/cache/clear', {}); app.data.cache = { view: r.cache, at: Date.now() }; app.say({ text: 'Cleared the schema cache. The next read rebuilds it.', ms: 3500 }); return true; },
-    /** Goes to another source and back. Nothing is lost: main.js keeps the graph of each. In the data model it shows the model of the new one. bare: a saved view opens there next, so no scene. */
+    /** Goes to another source and back. Nothing is lost: main.js keeps the graph of each. In the data schema it shows the model of the new one. bare: a saved view opens there next, so no scene. */
     async 'source.switch'(a, app) {
       const { S } = app, to = (S.sources || []).find(s => s.id === a.id); if (a.id === S.source?.id) return true; if (!to) return app.refuse('This source is not here any more'); if (S.busy || app.ops.running) return app.refuse('Still loading. Try again in a moment.');
       app.setBusy(`Going to ${to.label}…`); try {

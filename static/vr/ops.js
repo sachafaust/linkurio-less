@@ -7,14 +7,15 @@
 import { addHubs, counts, derive, evict, facets, greyItems, hiddenCount, hubId, isRealId, merge, moveBy, nodeGrey, patchNodes, remove, resetFilters,
   setAllGroups, setCategory, setEdgeGroup, setFocus, setGone, setHub, setLayout, setPins, setPositions, setQueryResult, setRange, setRule, setType, setValue, toggleGroup } from './doc.js';
 import { EMPTY, inside, only } from './select.js';
+import { createChoice } from './choice.js';
+import { nameOfLook, ROOTED, STAR_MOST, STAR_OFF } from './panels/_looks.js';
 import { redact } from './text.js';
 
 const WAIT = 35000, QUERY_WAIT = 70000;          // ms. The server gives a read 30 s
 const PAUSE = 450;                               // ms without motion after the tap that may have started this
-const RADIAL_MAX = 1500, PREVIEW_ROWS = 20;
+const RADIAL_MAX = STAR_MOST, PREVIEW_ROWS = 20;
 const BUSY = 'Still loading. Try again in a moment.';
 const UNDO = { label: 'UNDO', run: { cmd: 'undo' } };
-const ROOTED = ['hierarchical', 'radial'];       // these remember their root, as in 2D
 
 class Stale extends Error {}                     // the answer is no longer wanted
 class Failed extends Error { constructor(e) { super(redact(e?.message || String(e))); this.reason = /headset can only read/i.test(this.message) ? 'gate' : e instanceof TypeError || ['AbortError', 'TimeoutError'].includes(e?.name) || /^No answer in time|explorer is starting/i.test(this.message) ? 'offline' : 'error'; } }
@@ -53,6 +54,7 @@ export function createOps(env) {
   const props = new Map();                       // node id -> { pending } | { error }
   let counted = null, countedSeq = 0;            // the last answer of /api/neighbors
   let previewing = null;
+  const choice = createChoice({ history, sel: () => env.sel(), show: id => env.looking?.(id) }); // the layout that was chosen last. The data schema uses it too
 
   // ---------- small helpers ----------
   const graphql = () => env.source()?.kind === 'graphql', kind = () => (graphql() ? 'graphql' : 'neo4j');
@@ -130,10 +132,10 @@ export function createOps(env) {
   }
 
   // ---------- layout ----------
-  /** The root of a layout: the saved one, a selected one, the most connected one. Only what is drawn. */
-  function rootOf() {
+  /** The root of a layout: the one asked for, the saved one, a selected one, the most connected one. Only what is drawn. */
+  function rootOf(first = null) {
     const G = env.G(), ok = id => { const i = G.index.get(id); return i !== undefined && !G.hidden[i]; }, saved = history.doc.layout.root;
-    if (saved !== null && ok(saved)) return saved;
+    if (first !== null && ok(first)) return first; if (saved !== null && ok(saved)) return saved;
     const chosen = [...env.sel().nodes].find(ok); if (chosen !== undefined) return chosen;
     const links = new Float64Array(G.nodes.length); for (const p of G.pairs) { links[p.a] += p.count; links[p.b] += p.count; }
     let best = -1; for (let i = 0; i < links.length; i++) if (!G.hidden[i] && (best < 0 || links[i] > links[best])) best = i;
@@ -157,6 +159,7 @@ export function createOps(env) {
   /** The layout the user chose. Radial has a limit, and an added node must not end in a refusal. */
   const arrangeAll = c => arrange(c, history.doc.layout.name === 'radial' && env.G().counts.shownNodes > RADIAL_MAX ? forced() : request(history.doc));
   async function relayout(label) {
+    if (choice.working) return yes(); // it is being laid out
     const doc = history.doc; if (!doc.nodes.size && !doc.hubs.size) return nothing();
     if (doc.layout.name === 'radial' && env.G().counts.shownNodes > RADIAL_MAX) return nothing(`Radial takes at most ${num(RADIAL_MAX)} nodes. Remove some, or choose another layout.`, 'refused');
     const at = history.list().at, place = await layOut(request(doc)); if (!place || history.list().at < at) return no('cancelled');
@@ -240,8 +243,8 @@ export function createOps(env) {
     let d = setGone(doc, ids, false); if (d.rule) for (const g of derive(d).groups) if (!g.open && ids.some(id => g.members.includes(id))) d = toggleGroup(d, g.id);
     return d;
   }
-  function goTo(edge, ids) {
-    env.setSel(edge === null ? only({ nodes: ids }, { kind: 'node', id: ids[0] }) : only({ edges: [edge] }, { kind: 'edge', id: edge }), 'search'); env.frame({ do: 'centre', ids });
+  function goTo(edge, ids, still = false) {
+    env.setSel(edge === null ? only({ nodes: ids }, { kind: 'node', id: ids[0] }) : only({ edges: [edge] }, { kind: 'edge', id: edge }), 'search'); if (!still) env.frame({ do: 'centre', ids });
     if (env.prefs().hideFiltered && ids.some(id => nodeGrey(history.doc, history.doc.nodes.get(id)))) say('Your filters hide this item');
   }
   /** The relationship on the canvas for a search row: itself, or on GraphQL the one that stands for its pair. */
@@ -389,22 +392,25 @@ export function createOps(env) {
     },
 
     // ---- search ----
-    async searchPick(what, item) {
+    /** at: put it there, and leave the view as it is. */
+    async searchPick(what, item, { at = null } = {}) {
       const node = what === 'node', held = node ? null : edgeFor(history.doc, item);
       if (node ? isRealId(history.doc, item.id) : held) {
-        const ids = node ? [item.id] : [held.source, held.target], c = commit(reveal(history.doc, ids), `showing ${node ? nameOf(item.id) : held.type}`);
-        goTo(held?.id ?? null, ids); return { ...yes(), changed: !!c };
+        const ids = node ? [item.id] : [held.source, held.target], c = commit(setPositions(reveal(history.doc, ids), new Map(node && at ? [[item.id, at]] : [])), `showing ${node ? nameOf(item.id) : held.type}`);
+        goTo(held?.id ?? null, ids, at); return { ...yes(), changed: !!c };
       }
       return run('Adding…', [], '', async me => {
-        const m = take(node ? { nodes: [item], edges: [] } : endsOf([item]), { at: env.viewCentre() }), e = node ? null : edgeFor(m.doc, item); if (m.refused) return full(me, m.fullText);
+        const m = take(node ? { nodes: [item], edges: [] } : endsOf([item]), { at: at || env.viewCentre() }), e = node ? null : edgeFor(m.doc, item); if (m.refused) return full(me, m.fullText);
         if (!node && !e) return m.trimmed ? full(me, m.fullText) : nothing('The ends of this edge are not known'); // both ends and the link, or nothing
         const ids = node ? [item.id] : [e.source, e.target], c = commit(reveal(m.doc, ids), `adding ${node ? env.style.nodeCaption(m.doc.nodes.get(item.id)) : e.type}`);
-        askDegrees(m.needDegree); goTo(e?.id ?? null, ids);
+        askDegrees(m.needDegree); goTo(e?.id ?? null, ids, at);
         const late = node ? await linkUp(me, c) : { note: null, error: false }, text = join(m.note, late.note, droppedText(m.dropped)) || null;
         if (text) say(text, { ms: 4500, ...(late.error ? { error: true, cue: 'refused' } : {}) });
         return yes(text, c.added, c.removed);
       });
     },
+    /** Out of Hide and out of closed groups, so that they are drawn. */
+    async reveal(ids) { return edit(d => reveal(d, ids), `showing ${who(ids)}`); },
     async searchAdd(what, items) {
       if (!items?.length) return nothing('Nothing selected');
       return run('Adding…', [], '', async me => {
@@ -481,6 +487,19 @@ export function createOps(env) {
       id ??= picked()[0] ?? null; if (id === null || !isRealId(history.doc, id)) return nothing('Select a node first');
       return edit(d => setLayout(d, { root: id }), `setting ${nameOf(id)} as root`);
     },
+    /** Chooses a picture and lays it out: one step. Star and Tree begin at root, or else at the selected node. */
+    async pickLayout({ name = history.doc.layout.name, orientation, root } = {}) {
+      if (!history.doc.nodes.size && !history.doc.hubs.size) return nothing('There are no nodes to lay out');
+      if (choice.bounced([name, orientation, root].join('|')) || choice.working === name && orientation === undefined && root === undefined) return yes();
+      if (name === 'radial' && env.G().counts.shownNodes > RADIAL_MAX) return nothing(STAR_OFF, 'refused');
+      const from = root === undefined ? picked()[0] ?? null : root;
+      const ok = await choice.make(name, `the ${nameOfLook(name)} layout`, d => setLayout(d, { name, orientation }), async token => {
+        const place = await layOut(request(history.doc, ROOTED.includes(name) ? { root: rootOf(from) } : {})); if (place) history.amend(token, place); return !!place;
+      });
+      return ok ? { ...yes(), changed: true } : no('cancelled');
+    },
+    /** For the data schema, whose layouts follow the same rules. */
+    choice,
     async runLayout() { return relayout('running the layout'); },
     async refreshLayout() { return relayout('refreshing the layout'); },
 
