@@ -1,7 +1,10 @@
 // Director's frame: the space between the hands is a window, and what is seen through it from the eyes shows another layer of the
 // data. Only colours change, and only inside. A picture of what the window shows goes the way of every screenshot (panels/shot.js).
 import { fmt } from '../text.js';
+import { groupsOf, hasModules, inSchema } from './_schema.js';
 
+/** In the data schema: what your data holds, which part of the source reads a type, its family, and how many links it has. */
+export const SCHEMA_LAYERS = [{ id: 'data', label: 'What your data holds' }, { id: 'module', label: 'Module' }, { id: 'category', label: 'Family' }, { id: 'links', label: 'Links' }], COUNTS = [[1, '1 to 9', '#4f8fe0'], [10, '10 to 99', '#45c1b8'], [100, '100 to 999', '#f3bd4d'], [1000, '1,000 or more', '#ef6a4a']];
 export const LAYERS = [{ id: 'exposure', label: 'Open to the internet' }, { id: 'owner', label: 'Owner' }, { id: 'category', label: 'Category' }, { id: 'links', label: 'Links' }];
 const OPEN = '#ef5350', SHUT = '#43b581', PLACES = ['#5aa9f0', '#ffb454', '#c58af9', '#4dd0b1', '#f2789f', '#b7d14b', '#e8845a', '#8fa3ff'], HEAT = [[1, '1 link', '#4f8fe0'], [2, '2 to 4', '#45c1b8'], [5, '5 to 14', '#f3bd4d'], [15, '15 or more', '#ef6a4a']];
 
@@ -27,11 +30,12 @@ export function owners(G, nameOf = id => id) {
   });
 }
 /** What a layer says: { of: the key of each node or -1, keys: [{ label, color }] }. */
-export function readLayer(id, G, { style, nameOf } = {}) {
+export function readLayer(id, G, { style, nameOf, groups = null } = {}) {
   const n = G.nodes.length, of = new Int16Array(n).fill(-1);
+  if (id === 'data') { G.nodes.forEach((d, i) => { for (let h = COUNTS.length - 1; h >= 0; h--) if (d.count >= COUNTS[h][0]) { of[i] = h; break; } }); return { of, keys: COUNTS.map(([, label, color]) => ({ label, color })) }; }
   if (id === 'exposure') { G.nodes.forEach((d, i) => { const all = (d.kind === 'group' ? d.members.map(m => G.doc.nodes.get(m)) : [d]).map(x => exposure(x?.props)), v = all.includes(true) ? true : all.includes(false) ? false : null; if (v !== null) of[i] = v ? 0 : 1; }); return { of, keys: [{ label: 'Open', color: OPEN }, { label: 'Not open', color: SHUT }] }; }
   if (id === 'links') { const k = new Int32Array(n); G.curves.forEach((c, j) => { if (G.curveHidden[j]) return; k[c.a] += c.count; if (c.b !== c.a) k[c.b] += c.count; }); for (let i = 0; i < n; i++) for (let h = HEAT.length - 1; h >= 0; h--) if (k[i] >= HEAT[h][0]) { of[i] = h; break; } return { of, keys: HEAT.map(([, label, color]) => ({ label, color })) }; }
-  const say = id === 'owner' ? owners(G, nameOf) : G.nodes.map(d => { const f = d.kind === 'group' && d.mixed ? null : style.familyOf(d.category); return f ? [f, f] : null; }), sum = new Map(); for (const s of say) if (s) { const x = sum.get(s[0]); if (x) x.n++; else sum.set(s[0], { n: 1, label: s[1] }); }
+  const say = id === 'module' ? G.nodes.map(d => { const k = groups.key(d); return [k, groups.label(k)]; }) : id === 'owner' ? owners(G, nameOf) : G.nodes.map(d => { const f = d.kind === 'group' && d.mixed ? null : style.familyOf(d.category); return f ? [f, f] : null; }), sum = new Map(); for (const s of say) if (s) { const x = sum.get(s[0]); if (x) x.n++; else sum.set(s[0], { n: 1, label: s[1] }); }
   const order = [...sum].sort((a, b) => b[1].n - a[1].n || (a[0] < b[0] ? -1 : 1)), at = new Map(order.map(([k], i) => [k, i])), fam = id === 'category' ? new Map(style.families(G).map(f => [f.id, f])) : null; say.forEach((s, i) => { if (s) of[i] = at.get(s[0]); });
   return { of, keys: order.map(([k, x], i) => ({ label: fmt(fam?.get(k)?.label || x.label), color: fam?.get(k)?.color || PLACES[i % PLACES.length] })) };
 }
@@ -54,8 +58,11 @@ const DEG = Math.PI / 180, PINCH = 0.02, APART = 0.04, SHOT = 300, TAB = [1024, 
 export default {
   name: 'lens', label: 'Director’s frame', icon: 'Select', line: 'Look at another layer through a frame between your hands.',
   how: { controller: 'Hold both controllers up at two corners, and look at the graph between them', hand: 'Hold up both hands like a film director, and look at the graph between them', mouse: 'Move the frame over the graph, and change the layer with the key below' },
+  schema: { line: 'See through a frame what your data holds, or which module reads a type.', needs: kit => (kit.S.G.nodes.length ? null : 'There is nothing on the wall yet'),
+    how: { controller: 'Hold both controllers up at two corners, and look at the wall between them. Tilt them for another layer', hand: 'Hold up both hands like a film director, and look at the wall between them. Tilt them for another layer', mouse: 'Move the frame over the wall, and change the layer with the key below' } },
   needs: kit => (kit.S.G.nodes.length ? null : 'There is nothing on the canvas yet'),
   start(kit) {
+    const wall = inSchema(kit), layers = !wall ? LAYERS : SCHEMA_LAYERS.filter(l => (l.id !== 'data' || kit.S.G.nodes.some(n => n.count != null)) && (l.id !== 'module' || hasModules(kit))), groups = wall ? groupsOf(kit, 'module') : null, thing = wall ? 'type' : 'node'; let cutDim = null; // links of a type that the frame puts out
     const { THREE, S } = kit, group = new THREE.Group(), accent = kit.theme === 'dark' ? 0x2dd4bf : 0x148f8a, made = [], mat = (color, opacity, more = {}) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...more });
     const add = (m, order) => { m.renderOrder = order; m.frustumCulled = false; made.push(m); group.add(m); return m; }, plane = new THREE.PlaneGeometry(1, 1);
     const glass = add(new THREE.Mesh(plane, mat(accent, 0.045)), 5), edge = add(new THREE.InstancedMesh(plane, mat(accent, 0.35), 4), 6), corners = add(new THREE.InstancedMesh(plane, mat(accent, 1), 8), 7);
@@ -87,23 +94,24 @@ export default {
     }
     const copy = () => ({ at: frame.at.clone(), right: frame.right.clone(), up: frame.up.clone(), w: frame.w, h: frame.h });
 
-    function flip(by, src) { at = (at + by + LAYERS.length) % LAYERS.length; layer = null; next = 0; kit.cue('hop', { src, hit: null }); }
+    function flip(by, src) { at = (at + by + layers.length) % layers.length; layer = null; next = 0; kit.cue('hop', { src, hit: null }); }
     /** Which nodes are seen through the window, and what the layer says about them. */
     function sees(now) {
       if (now < next) return; next = now + 85; if (G !== S.G || style !== kit.style.version) { G = S.G; style = kit.style.version; layer = null; }
-      const fresh = !layer; if (fresh) { layer = readLayer(LAYERS[at].id, G, { style: kit.style, nameOf: kit.nameOf }); } const n = G.nodes.length, D = c.subVectors(kit.head.pos, frame.at).dot(frame.back), x0 = -c.dot(frame.right), y0 = -c.dot(frame.up), was = inside, now2 = new Uint8Array(n); let changed = fresh || was?.length !== n;
+      const fresh = !layer; if (fresh) { layer = readLayer(layers[at].id, G, { style: kit.style, nameOf: kit.nameOf, groups }); } const n = G.nodes.length, D = c.subVectors(kit.head.pos, frame.at).dot(frame.back), x0 = -c.dot(frame.right), y0 = -c.dot(frame.up), was = inside, now2 = new Uint8Array(n); let changed = fresh || was?.length !== n;
       for (let i = 0; i < n; i++) { if (!G.hidden[i]) { kit.worldOf(i, d).sub(kit.head.pos); const z = -d.dot(frame.back); if (z > 0.05) { const k = D / z; now2[i] = Math.abs(d.dot(frame.right) * k - x0) < frame.w / 2 && Math.abs(d.dot(frame.up) * k - y0) < frame.h / 2 ? 1 : 0; } } if (!changed && now2[i] !== was[i]) changed = true; }
       if (!changed) return; inside = now2; tint = new Array(n).fill(null); dim = new Uint8Array(n); const sum = layer.keys.map(() => 0); let all = 0, says = 0;
       for (let i = 0; i < n; i++) if (inside[i]) { all++; const k = layer.of[i]; if (k < 0) dim[i] = 1; else { says++; sum[k]++; tint[i] = layer.keys[k].color; } }
-      const keys = layer.keys.map((k, i) => ({ ...k, n: sum[i] })).filter(k => k.n); if (LAYERS[at].id !== 'links' && LAYERS[at].id !== 'exposure') keys.sort((x, y) => y.n - x.n); seen = { n: all, says, keys }; kit.tint(tint); kit.repaint(); drawTab(); const b2 = JSON.stringify(words()); if (b2 !== told) { told = b2; kit.touch(); }
+      cutDim = wall && says < all ? Uint8Array.from(G.curves, x => (dim[x.a] || dim[x.b] ? 1 : 0)) : null;
+      const keys = layer.keys.map((k, i) => ({ ...k, n: sum[i] })).filter(k => k.n); if (!['links', 'exposure', 'data'].includes(layers[at].id)) keys.sort((x, y) => y.n - x.n); seen = { n: all, says, keys }; kit.tint(tint); kit.repaint(); drawTab(); const b2 = JSON.stringify(words()); if (b2 !== told) { told = b2; kit.touch(); }
     }
-    const words = () => { const { n, says } = seen, nodes = `${num(n)} node${n === 1 ? '' : 's'}`; return !n ? 'Nothing in the frame' : at === 0 ? `${num(open())} of ${nodes} say${open() === 1 ? 's' : ''} so` : says < n ? `${num(says)} of ${nodes} ${at === 3 ? 'linked' : 'have one'}` : nodes; }, open = () => seen.keys.find(k => k.color === OPEN)?.n || 0;
+    const words = () => { const { n, says } = seen, nodes = `${num(n)} ${thing}${n === 1 ? '' : 's'}`, id = layers[at].id; return !n ? 'Nothing in the frame' : id === 'data' ? `${num(says)} of ${nodes}` : id === 'exposure' ? `${num(open())} of ${nodes} say${open() === 1 ? 's' : ''} so` : says < n ? `${num(says)} of ${nodes} ${id === 'links' ? 'linked' : 'have one'}` : nodes; }, open = () => seen.keys.find(k => k.color === OPEN)?.n || 0;
     function drawTab() {
       const [W, H] = TAB, text = words(), key = at + text + seen.keys.slice(0, 5).map(k => k.label + k.n).join(); if (key === drawn) return; drawn = key; const dark = kit.theme === 'dark', ink = dark ? '#eef2f5' : '#303030', soft = dark ? '#aab4bf' : '#5d6670'; g.clearRect(0, 0, W, H); g.textBaseline = 'middle';
       const list = seen.keys.slice(0, 4), more = seen.keys.length - list.length, top = list.length > 2 ? 0 : 60, text2 = (t, room) => { while (t.length > 3 && g.measureText(t).width > room) t = t.replace(/…$/, '').slice(0, -1).trimEnd() + '…'; return t; }; // two names a row. With one row the plate is lower, and stands as near to the frame
       g.beginPath(); g.roundRect(3, top + 3, W - 6, H - top - 6, 34); g.fillStyle = dark ? 'rgba(17,21,26,0.94)' : 'rgba(255,255,255,0.96)'; g.fill(); g.lineWidth = 4; g.strokeStyle = dark ? '#2dd4bf' : '#148f8a'; g.stroke(); const font = (w, px) => { g.font = `${w} ${px}px GXRoboto, Roboto, sans-serif`; };
-      g.textAlign = 'left'; g.fillStyle = ink; font(600, 56); g.fillText(LAYERS[at].label, 34, top + 58); g.textAlign = 'right'; g.fillStyle = soft; font(400, 40); g.fillText(more > 0 ? `${text}, +${more} more` : text, W - 34, top + 60); g.textAlign = 'left'; font(500, 44);
-      if (!list.length) { g.fillStyle = soft; g.fillText(seen.n ? 'None of these nodes says anything about it' : 'Move the frame over some nodes', 34, top + 137); }
+      g.textAlign = 'left'; g.fillStyle = ink; font(600, 56); g.fillText(layers[at].label, 34, top + 58); g.textAlign = 'right'; g.fillStyle = soft; font(400, 40); g.fillText(more > 0 ? `${text}, +${more} more` : text, W - 34, top + 60); g.textAlign = 'left'; font(500, 44);
+      if (!list.length) { g.fillStyle = soft; g.fillText(seen.n ? layers[at].id === 'data' ? 'Your data has none of these types' : `None of these ${thing}s says anything about it` : `Move the frame over some ${thing}s`, 34, top + 137); }
       list.forEach((k, i) => { const x = 34 + (i % 2) * 485, y = top + 137 + (i >> 1) * 60, count = num(k.n), name = text2(k.label, 400 - g.measureText(count).width); g.fillStyle = k.color; g.beginPath(); g.arc(x + 15, y - 2, 15, 0, 7); g.fill(); g.fillStyle = ink; g.fillText(name, x + 44, y); g.fillStyle = soft; g.fillText(count, x + 58 + g.measureText(name).width, y); }); map.needsUpdate = true;
     }
     function draw() {
@@ -119,7 +127,7 @@ export default {
       fired = true; taken = list.some(s => s.kind === 'hand') && still.length ? still[0] : copy(); busy = true; void kit.run({ cmd: 'shot.take', args: { frame: true, now: true } });
     }
     return {
-      hide: [group], get layer() { return LAYERS[at].id; }, get seen() { return seen; }, get both() { return both; }, get inside() { return inside; }, window: copy,
+      hide: [group], get layer() { return layers[at].id; }, get seen() { return seen; }, get both() { return both; }, get inside() { return inside; }, window: copy,
       /** For the camera: the window that was held when the picture was asked for, or the one of now. */
       through() { const w = taken || copy(); taken = null; return w; },
       intent(i) {
@@ -129,9 +137,9 @@ export default {
       frame(dt, t) {
         const shut = !!kit.ui.dialog(); if (shut) { busy = false; group.visible = false; return; } group.visible = true; shutter(t); if (!busy) place(dt, t); else if (t - (pulls.values().next().value?.at || 0) > 3000) busy = false; draw(); if (!busy) sees(t);
       },
-      paint(M) { if (both) { M.hover.node = M.hover.curve = M.hover.frame = -1; if (!S.sel.nodes.size && !S.sel.edges.size) M.halo = M.haloCurves = null; } /* the rays of two raised hands point at nothing that is meant */ if (!dim || dim.length !== S.G.nodes.length) return; const was = M.dim; M.dim = was ? was.map((x, i) => (inside[i] ? dim[i] : x)) : dim; },
-      bar: () => ({ text: `${LAYERS[at].label}: ${words()}`, sub: kit.kind() === 'mouse' ? 'What is in the frame on your canvas' : `Tilt it for another layer. Both ${kit.kind() === 'hand' ? 'pinches' : 'triggers'} take a picture`, keys: [
-        { id: 'layer', label: 'Next layer', icon: 'PaletteOutline', tip: `Next: ${LAYERS[(at + 1) % LAYERS.length].label}`, do: () => flip(1) }, { id: 'shot', label: 'Take a picture', icon: 'Camera', tip: 'A picture of what is seen through the frame', do: () => { taken = null; void kit.run({ cmd: 'shot.take', args: { frame: true } }); } }] }),
+      paint(M) { if (both) { M.hover.node = M.hover.curve = M.hover.frame = -1; if (!S.sel.nodes.size && !S.sel.edges.size) M.halo = M.haloCurves = null; } /* the rays of two raised hands point at nothing that is meant */ if (!dim || dim.length !== S.G.nodes.length) return; const was = M.dim; M.dim = was ? was.map((x, i) => (inside[i] ? dim[i] : x)) : dim; if (cutDim) { const w = M.dimCurves; M.dimCurves = w ? cutDim.map((x, k) => x || w[k]) : cutDim; } },
+      bar: () => ({ text: `${layers[at].label}: ${words()}`, sub: kit.kind() === 'mouse' ? wall ? layers[at].id === 'data' ? 'What your data has none of goes dark' : 'What is in the frame on the wall' : 'What is in the frame on your canvas' : `Tilt it for another layer. Both ${kit.kind() === 'hand' ? 'pinches' : 'triggers'} take a picture`, keys: [
+        { id: 'layer', label: 'Next layer', icon: 'PaletteOutline', tip: `Next: ${layers[(at + 1) % layers.length].label}`, do: () => flip(1) }, { id: 'shot', label: 'Take a picture', icon: 'Camera', tip: 'A picture of what is seen through the frame', do: () => { taken = null; void kit.run({ cmd: 'shot.take', args: { frame: true } }); } }] }),
       changed() { layer = null; next = 0; return kit.S.G.nodes.length > 0; },
       stop() { made.forEach(m => { m.material.dispose(); m.dispose?.(); }); plane.dispose(); map.dispose(); group.removeFromParent(); },
     };

@@ -587,6 +587,9 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   /** A point on link k in the world: 0.5 is its middle, where its caption stands. */
   function linkPoint(k, t = 0.5, out = new THREE.Vector3()) { if (!curves[k]) return null; local(); aim(k); return pointAt(t, out).applyMatrix4(graph.matrixWorld); }
 
+  /** The lines of these links as the picture has them, in the space of the graph: `many` + 1 points for each, one after the other in out. */
+  function linkPaths(list, many, out) { local(); let o = 0; for (const k of list) { aim(k); for (let i = 0; i <= many; i++, o += 3) { pointAt(i / many, v3); out[o] = v3.x; out[o + 1] = v3.y; out[o + 2] = v3.z; } } return out; }
+
   // ---------- picking, in graph space so a scaled graph needs no special case ----------
   function toLocal(ray) { local(); localRay.copy(ray).applyMatrix4(m1); return localRay; }
   function pickNode(ray, coneRad = 1.5 * DEG, sticky = -1) {
@@ -810,7 +813,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     /** How large the captions are, 1 = as made. */ labelSize: k => { if (EM === 1.12 * DEG * k) return; EM = 1.12 * DEG * k; EM_LINK = 0.92 * DEG * k; shown = []; dirty = true; },
     /** 0..1: fades the graph behind a dialog. */ setVeil: k => { u.uVeil.value = Math.max(0, Math.min(1, k)); },
     /** Metres in the graph: as drawn now, and before the common factor. */ radius: i => rad[i] || 0, baseRadius: i => base[i] || 0,
-    pickNode, pickLink, pickBadge, pickFrame, badgePoint, linkPoint, lastT: 0, lastU: 0.5, update, /** How a link is meant to look: how far it is dimmed, and its width. */ linkLook: k => ({ dim: wL[k], wide: wW[k] }), labelBudget: k => { budget = Math.max(0, k | 0); dirty = true; }, stats,
+    pickNode, pickLink, pickBadge, pickFrame, badgePoint, linkPoint, linkPaths, /** True: this link goes along the wall. */ isArc: k => arcs[k] > 0, lastT: 0, lastU: 0.5, update, /** How a link is meant to look: how far it is dimmed, and its width. */ linkLook: k => ({ dim: wL[k], wide: wW[k] }), labelBudget: k => { budget = Math.max(0, k | 0); dirty = true; }, stats,
     labels: () => shown.map(l => ({ node: l.link === undefined && l.frame === undefined ? l.i : -1, link: l.link ?? -1, frame: l.frame ?? -1, card: !!l.card, text: l.text })), dispose: () => { for (const x of meshes) { x.removeFromParent(); x.geometry.dispose(); x.material.dispose(); } setFloors(null); for (const t of [P, NT, ST, LT, FT]) t.tex.dispose(); atlas.tex.dispose(); } };
   setTheme('dark'); return api;
 }

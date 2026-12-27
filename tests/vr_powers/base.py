@@ -33,7 +33,7 @@ def check_base(b, url):
         D.run(pg, "power", name="shockwave")
         D.run(pg, "model.open")
         pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy")
-        expect(not D.js(pg, "__vr.S.power"), "it runs on in the data model")
+        expect(not D.js(pg, "__vr.S.power"), "it runs on in the data schema")
         D.run(pg, "model.close")
         D.settle(pg)
         return "going to the data model ends it"

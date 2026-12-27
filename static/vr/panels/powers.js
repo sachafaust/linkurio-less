@@ -1,5 +1,5 @@
 // Powers: the list to choose one from, and the bar that takes the place of the dock while one runs.
-import { canUse, POWERS, powerOf } from '../powers.js';
+import { canUse, inRoom, POWERS, powerOf } from '../powers.js';
 import { barKey, keyW as narrow } from './_frame.js';
 import { BAR, T, measure } from './_kit.js';
 
@@ -8,9 +8,9 @@ let app = null;
 export const picker = {
   name: 'powers', slot: 'dialog', title: 'Powers', icon: 'AutoFix', size: [58, 37], start(a) { app = a; },
   layout(l, m) {
-    const w = (l.w - 1) / 2, h = 7.1, room = m.S.room || 'graph'; l.hint('Special ways to handle the graph with your hands. They change only the picture. Exit, in front of you, ends them.');
-    POWERS.forEach((p, i) => {
-      const x = l.x + (i % 2) * (w + 1), y = l.y + Math.floor(i / 2) * (h + 0.6), off = canUse(p, room) ? null : 'That works on your graph', on = m.S.power === p.name;
+    const w = (l.w - 1) / 2, h = 7.1, room = m.S.room || 'graph'; l.hint(room === 'model' ? 'Special ways to look at the schema with your hands. They change only the picture. Exit, in front of you, puts the wall back.' : 'Special ways to handle the graph with your hands. They change only the picture. Exit, in front of you, ends them.');
+    POWERS.map(p => inRoom(p, room)).forEach((p, i) => {
+      const x = l.x + (i % 2) * (w + 1), y = l.y + Math.floor(i / 2) * (h + 0.6), off = canUse(p, room) ? null : room === 'model' ? 'That works on your graph' : 'That works in the data schema', on = m.S.power === p.name;
       l.box(x, y, w, h, { r: 0.6, fill: on ? l.C.tealFill : l.C.field || l.C.line }); l.glyph(p.icon, x + 2.6, y + h / 2, 2.8, off ? l.C.muted : on ? '#ffffff' : l.C.teal || l.C.text); l.put(p.label, x + 5.1, y + 1.7, { weight: 600, color: on ? '#ffffff' : l.C.text, w: w - 5.6 });
       l.within(x + 5.1, w - 5.8, () => { const was = l.y; l.y = y + 2.8; l.text(p.line, { size: T.small, color: on ? '#ffffff' : l.C.muted, lines: 2 }); l.y = was; });
       l.zone('power/' + p.name, x, y, w, h, { off, do: [{ close: true }, cmd('power', { name: p.name })] });
