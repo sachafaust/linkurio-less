@@ -114,7 +114,7 @@ export default {
     view.labelBudget(5);
 
     return {
-      rate: 6, hide: [glass], get clear() { return inside; }, get inside() { return inside; }, /** Both hands are full: the panels would shine through the glass. */ get alone() { return !inside && hold?.n === 2; }, get now() { return now; }, get held() { return hold?.n || 0; },
+      rate: 6, hide: [glass], get clear() { return inside; }, get inside() { return inside; }, /** Both hands are full: the panels would shine through the glass. */ get alone() { return !inside && hold?.n === 2; }, get now() { return now; }, get held() { return hold?.n || 0; }, /** A globe that is turned brings the back of a hand before the eyes, as a look at a watch does. */ uses: () => hold?.n === 2,
       positions: () => (inside ? places : null),
       paint(shown) { if (nearMask) shown.hidden = nearMask; if (inside) shown.curveHidden = noLinks; },
       frame(dt) {

@@ -70,6 +70,7 @@ export default {
       const two = kit.sources().filter(s => s.kind !== 'mouse' && s.tracked); if (two.length < 2 || !kit.palm(two[0], a) || !kit.palm(two[1], b)) return null; const gap = a.distanceTo(b), low = kit.head.pos.y - (both ? 0.36 : 0.26); if (a.y < low || b.y < low || gap < 0.14 || gap > 1.1) return null;
       c.addVectors(a, b).multiplyScalar(0.5).sub(kit.head.pos); return c.length() < 0.15 || c.angleTo(d.set(0, 0, -1).applyQuaternion(kit.head.q)) > (both ? 50 : 38) * DEG ? null : two;
     }
+    const looksAt = (x, y) => { d.set(0, 0, -1).applyQuaternion(kit.head.q); return c.subVectors(x, kit.head.pos).angleTo(d) < p.subVectors(y, kit.head.pos).angleTo(d); }; // nearer to x than to y
     const closed = s => { if (s.kind === 'hand' && kit.hands.joint(s.id, 'thumb-tip', c) && kit.hands.joint(s.id, 'index-finger-tip', d)) { const k = c.distanceTo(d); return k < PINCH ? true : k > APART ? false : null; } return !!s.buttons?.[0]?.pressed; };
     function place(dt, t) {
       const two = hands(), was = both; both = !!two; if (both !== was) { tilt.reset(); still.length = 0; kit.repaint(); }
@@ -119,7 +120,7 @@ export default {
       fired = true; taken = list.some(s => s.kind === 'hand') && still.length ? still[0] : copy(); busy = true; void kit.run({ cmd: 'shot.take', args: { frame: true, now: true } });
     }
     return {
-      hide: [group], get layer() { return LAYERS[at].id; }, get seen() { return seen; }, get both() { return both; }, get inside() { return inside; }, window: copy,
+      hide: [group], get layer() { return LAYERS[at].id; }, get seen() { return seen; }, get both() { return both; }, /** One hand of a frame has its back to the eyes, as in a look at a watch. Who looks at the frame has no eye for the wrist. */ uses: id => both && kit.palm({ id }, a) && looksAt(frame.at, a), get inside() { return inside; }, window: copy,
       /** For the camera: the window that was held when the picture was asked for, or the one of now. */
       through() { const w = taken || copy(); taken = null; return w; },
       intent(i) {

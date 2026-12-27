@@ -6,7 +6,7 @@
 //   glove.update(state, pose, dt)   each frame, after carry.frame() and with the hands of this frame
 //   glove.prepare(plan)             a plan that will be needed: its shapes are built and sent to the GPU while the menu is folded, one a frame
 //   glove.setTheme(theme), glove.dispose(), glove.parts() (what a clean screenshot leaves out), glove.state() (for tests)
-//   glove.pick(ray, out), glove.touch(point, out)   the zone that a ray or a fingertip is over, for a page without ui.js
+//   glove.touch(point, out)   the zone that a fingertip is over
 //
 // pose = { at, back, along, hand, face }: carry.pose as it is. at: the wrist. back: out of the back of the hand. along: to the fingers.
 // face: null for a bare hand. A bare hand also gets a plate on its back; with a controller the cuff sits on the arm behind it.
@@ -253,11 +253,6 @@ export function createGlove({ scene, theme = 'dark', icons = {}, reduceMotion = 
   function under(x, y, lift) { spot.x = x / M + board.w / 2; spot.y = board.h / 2 - y / M; spot.depth = lift; spot.zone = zoneAt(board.zones, spot.x, spot.y); spot.id = spot.zone?.id ?? null; return spot; }
   /** What a point in the world is over: { id, depth: metres in front of the glass, x, y }, or null when it is not near. */
   function touch(point, into = spot) { if (!menu.visible || !board) return null; inv.copy(menu.matrix).invert(); v.fromArray(point).applyMatrix4(inv); const u = R - v.z, a = Math.atan2(v.x, u), r = Math.hypot(v.x, u), s = under(a * R, v.y, (R - r) * menu.matrix.getMaxScaleOnAxis()); if (s.x < 0 || s.y < 0 || s.x > board.w || s.y > board.h || Math.abs(s.depth) > NEAR + 0.02) return null; return into === spot ? s : Object.assign(into, s); }
-  /** Where a ray { o, d } meets the menu: { id, dist, x, y }, or null. */
-  function pick(ray, into = spot) {
-    if (!menu.visible || !board) return null; inv.copy(menu.matrix).invert(); v.fromArray(ray.o).applyMatrix4(inv); w.fromArray(ray.o).add(eye2.fromArray(ray.d)).applyMatrix4(inv).sub(v); const oz = v.z - R, a = w.x * w.x + w.z * w.z, b = v.x * w.x + oz * w.z, c = v.x * v.x + oz * oz - R * R, D = b * b - a * c; if (a < 1e-9 || D < 0) return null; const t = (-b + Math.sqrt(D)) / a; if (t <= 0) return null; // the far side of the curve, as in ui.js
-    v.addScaledVector(w, t); const s = under(Math.atan2(v.x, R - v.z) * R, v.y, 0); s.dist = t; if (s.x < 0 || s.y < 0 || s.x > board.w || s.y > board.h) return null; return into === spot ? s : Object.assign(into, s);
-  }
   function point(state, dt, still) {
     let id = state.hot || null, depth = Infinity; if (state.tip && k === 1) { const s = touch(state.tip); if (s && s.depth < NEAR) { id = s.id; depth = Math.max(0, s.depth); } }
     if (id !== hot) { hot = id; if (id && parts.has(id) && k === 1 && !board.holding) tick(id); /* a pocket has the cue of carry.js */ }
@@ -279,7 +274,7 @@ export function createGlove({ scene, theme = 'dark', icons = {}, reduceMotion = 
       if (warming && (k > 0 || !todo.length)) { warming = menu.visible = arm.visible = false; if (shape) { glass.geometry = shape.print; solids.geometry = shape.solid; } }
       if (k === 0) { if (todo.length) warm(todo.shift()); else if (menu.visible) { menu.visible = arm.visible = false; hot = null; } return; } place(state); point(state, dt, still);
     },
-    prepare(plan) { todo.push(plan); }, get worn() { return worn.visible; }, pick, touch, parts: () => [worn, menu, arm],
+    prepare(plan) { todo.push(plan); }, get worn() { return worn.visible; }, touch, parts: () => [worn, menu, arm],
     setTheme(t) { if (t === theme) return; theme = t; C = LOOK[t] || LOOK.dark; shells.forEach(s => s.dispose()); shells[0] = cuff(C, false); shells[1] = cuff(C, true); body.geometry = shells[bare ? 1 : 0]; todo.push(...made.map(q => q.plan).reverse()); made.forEach(drop); made = []; shape = null; sheetKey = ''; if (board) show(board); },
     dispose() { made.forEach(drop); for (const m of [body, glass, solids, arm]) { m.geometry.dispose(); m.material.dispose(); m.removeFromParent(); } shells.forEach(s => s.dispose()); for (const s of [sheet, face]) { s.tex.dispose(); s.c.width = s.c.height = 0; } worn.removeFromParent(); menu.removeFromParent(); },
     /** For tests: the two pictures, of the menu and of the readout, and what is on show. */
