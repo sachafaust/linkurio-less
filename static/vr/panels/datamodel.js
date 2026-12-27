@@ -7,6 +7,7 @@ import { setPositions } from '../doc.js';
 import { around, besideOf, docOf, fullOf, held, idOf, isWhole, linksOf, only, readModel, roundOf, shownLines, wallOf } from '../schema.js';
 import { modeKeys, sourceKey } from './_frame.js';
 import { BAR, T, gate, measure, num, plural } from './_kit.js';
+import { iconOfLook, lookCells, nameOfLook, ROOTED } from './_looks.js';
 import { cacheItem, cacheText, failed, readCache, wholeGraph } from './_server.js';
 
 const cmd = (name, args) => (args ? { cmd: name, args } : { cmd: name }), ROOM = 'model', sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -68,11 +69,11 @@ const commands = {
   },
   /** Brings categories out of the wall, to about an arm's length and a half. */
   'model.pull'({ ids } = {}) {
-    const list = (ids || [...app.S.sel.nodes]).filter(id => app.S.doc.pos.has(id)); if (!list.length) return app.refuse('Select a category first');
+    settle(); const list = (ids || [...app.S.sel.nodes]).filter(id => app.S.doc.pos.has(id)); if (!list.length) return app.refuse('Select a category first');
     app.history.commit(setPositions(app.S.doc, new Map(list.map(id => { const p = app.S.doc.pos.get(id), k = 1.1 / (Math.hypot(...p) || 1); return [id, p.map(x => x * k)]; }))), `pulling ${names(list)} out`, app.S.sel); app.space.settle(app.indexes(list), { face: true }); return true;
   },
   'model.put'({ ids } = {}) {
-    const home = homeOf(), out = moved(), list = ids ? out.filter(id => ids.includes(id)) : out; if (!list.length) return app.refuse('Everything is in its place'); app.history.commit(setPositions(app.S.doc, new Map(list.map(id => [id, home.get(id)]))), `putting ${names(list)} back`, app.S.sel);
+    settle(); const home = homeOf(), out = moved(), list = ids ? out.filter(id => ids.includes(id)) : out; if (!list.length) return app.refuse('Everything is in its place'); app.history.commit(setPositions(app.S.doc, new Map(list.map(id => [id, home.get(id)]))), `putting ${names(list)} back`, app.S.sel);
     app.say({ text: `Put ${names(list)} back`, ms: 5000, action: { label: 'Undo', run: { cmd: 'undo' } } }); return true;
   },
   /** By the first word of the names, or by the module of the source that reads them. */
@@ -115,20 +116,29 @@ const commands = {
   },
   /** Opens what categories link to. From the wall only that part steps forward; there, it adds to what is shown. */
   async 'model.expand'({ ids }) {
-    const model = M().model; if (!model) return app.refuse(WAIT); const list = (ids || [...app.S.sel.nodes]).filter(id => model.nodes.has(id)); if (!list.length) return app.refuse('Select a category first'); const doc = app.S.doc, onWall = doc.layout.name === 'wall', near = around(model, list), who = list.length === 1 ? nameOf(list[0]) : plural(list.length, 'category', 'categories');
+    settle(); const model = M().model; if (!model) return app.refuse(WAIT); const list = (ids || [...app.S.sel.nodes]).filter(id => model.nodes.has(id)); if (!list.length) return app.refuse('Select a category first'); const doc = app.S.doc, onWall = doc.layout.name === 'wall', near = around(model, list), who = list.length === 1 ? nameOf(list[0]) : plural(list.length, 'category', 'categories');
     if (near.size === list.length) return app.refuse(list.some(id => awayOf(M(), model.nodes.get(id)).length) ? `The links of ${who} go to categories that are not shown. Its card lists them.` : `${who} ${list.length === 1 ? 'links' : 'link'} to no other category`); const want = onWall ? near : new Set([...doc.nodes.keys(), ...near]), fresh = [...want].filter(id => onWall || !doc.nodes.has(id)); if (!fresh.length) return app.refuse(`Everything ${who} links to is here`);
     const from = new Map(doc.pos); for (const id of fresh) if (!onWall) from.set(id, doc.pos.get(list.find(x => model.near.get(x).has(id))) || [0, 0, 0]); const token = app.history.commit(docOf(model, want, from, onWall ? { name: 'radial', root: list[0], home: null } : { ...doc.layout }), `opening ${who}`, app.S.sel);
     app.setSel({ nodes: new Set(list), edges: new Set(), last: { kind: 'node', id: list[0] } }); await place(['force', 'families'].includes(doc.layout.name) ? fresh : null, token); if (here()) app.say({ text: onWall ? `${who} and the ${num(near.size - list.length)} it links to` : `Added ${plural(fresh.length, 'category', 'categories')}`, ms: 2500 }); return true;
   },
-  'model.whole'() { if (!M().model) return app.refuse(WAIT); if (app.S.doc.layout.name === 'wall') { app.space.fit(); if (moved().length) commands['model.put'](); return true; } app.history.commit(wall(), 'showing the whole model', app.S.sel); app.space.fit(false); const at = app.indexes(app.S.sel.nodes); if (at.length) app.space.centre(at); return true; },
-  async 'model.layout'({ name }) { if (!M().model) return app.refuse(WAIT); const doc = app.S.doc, root = [...app.S.sel.nodes][0] ?? doc.layout.root ?? null, token = app.history.commit({ ...doc, layout: { ...doc.layout, name, root, home: null, bands: null } }, 'changing the layout', app.S.sel); await place(null, token); return true; },
-  async 'model.remove'({ ids }) { const doc = app.S.doc, gone = new Set(ids), left = new Set([...doc.nodes.keys()].filter(id => !gone.has(id))); if (doc.layout.name === 'wall') return app.refuse('The wall always shows the whole model'); if (!left.size) return commands['model.whole'](); const token = app.history.commit(docOf(M().model, left, doc.pos, doc.layout), `putting ${ids.length === 1 ? nameOf(ids[0]) : plural(ids.length, 'category', 'categories')} away`, app.S.sel); if (doc.layout.name === 'layers') await place(null, token); return true; },
+  /** The wall, or on the wall: what was pulled out goes back. */
+  'model.whole'() { if (!M().model) return app.refuse(WAIT); const { choice } = app.ops; if (choice.bounced('wall')) return true; if (settle() && onTheWall()) return true; if (app.S.doc.layout.name === 'wall') { app.space.fit(); if (moved().length) commands['model.put'](); return true; } app.history.commit(wall(), `the ${nameOfLook('wall')} layout`, app.S.sel); app.space.fit(false); const at = app.indexes(app.S.sel.nodes); if (at.length) app.space.centre(at); return true; },
+  /** Another picture. The one that shows already: from another category if that is selected now, else what was pulled out goes back, else all of it comes into view. */
+  async 'model.layout'({ name }) {
+    if (name === 'wall') return commands['model.whole'](); if (!M().model) return app.refuse(WAIT); const { choice } = app.ops; if (choice.bounced(name) || choice.working === name) return true; settle();
+    const { layout, nodes } = app.S.doc, picked = [...app.S.sel.nodes].find(id => nodes.has(id)) ?? null, root = ROOTED.includes(name) ? picked ?? layout.root ?? null : layout.root ?? null;
+    if (name === layout.name && root === (layout.root ?? null)) { if (moved().length) return commands['model.put'](); app.space.fit(); return true; }
+    return choice.make(name, `the ${nameOfLook(name)} layout`, d => ({ ...d, layout: { ...d.layout, name, root, home: null, bands: null } }), token => place(null, token));
+  },
+  async 'model.remove'({ ids }) { settle(); const doc = app.S.doc, gone = new Set(ids), left = new Set([...doc.nodes.keys()].filter(id => !gone.has(id))); if (doc.layout.name === 'wall') return app.refuse('The wall always shows the whole model'); if (!left.size) return commands['model.whole'](); const token = app.history.commit(docOf(M().model, left, doc.pos, doc.layout), `putting ${ids.length === 1 ? nameOf(ids[0]) : plural(ids.length, 'category', 'categories')} away`, app.S.sel); if (doc.layout.name === 'layers') await place(null, token); return true; },
 };
-/** Finds places: for the new ones only, or for all of them. */
+/** A layout that is still on its way is let go of, before anything else changes the picture. */
+function settle() { if (!app.ops.choice.working) return false; app.halt(); return app.ops.choice.end(); }
+/** Finds places: for the new ones only, or for all of them. False: it did not get there. */
 async function place(only, token = null) {
-  const doc = app.S.doc, { name, root, orientation, home, wide } = doc.layout; if (name === 'wall') return;
-  if (only && home) { const pos = besideOf(doc.pos, [...only], M().model.near); app.positions(token, pos, { home: new Map([...home, ...pos]), ...(name === 'layers' && { bands: null }) }); app.space.settle(app.indexes(app.S.sel.nodes)); return; }
-  let round = null; const r = await app.arrange({ name, root, orientation, live: false, fit: true, shape: (at, floors) => (round = roundOf(at, name, floors)).at }); if (r.ok && r.pos.size) app.positions(token, r.pos, { home: r.pos, wide: round?.wide ?? wide, bands: round?.bands || null });
+  const doc = app.S.doc, { name, root, orientation, home, wide } = doc.layout; if (name === 'wall') return true;
+  if (only && home) { const pos = besideOf(doc.pos, [...only], M().model.near); app.positions(token, pos, { home: new Map([...home, ...pos]), ...(name === 'layers' && { bands: null }) }); app.space.settle(app.indexes(app.S.sel.nodes)); return true; }
+  let round = null; const r = await app.arrange({ name, root, orientation, live: false, fit: true, shape: (at, floors) => (round = roundOf(at, name, floors)).at }); if (r.ok && r.pos.size) app.positions(token, r.pos, { home: r.pos, wide: round?.wide ?? wide, bands: round?.bands || null }); return !!r.ok;
 }
 
 // ---------- the bar and the keys ------------------------------------------------------------
@@ -142,8 +152,6 @@ const top = {
     const fx = (m.S.sources || []).length > 1 ? sourceKey(l, m, sx + 0.3) + 0.6 : sx + 0.3, fw = l.pw - 0.7 - fx; l.box(fx, 0.65, fw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put(fw < 13 ? 'Find' : 'Find a category', fx + 0.9, 2.4, { color: '#757575', w: fw - 3.7 }); l.glyph('Magnify', fx + fw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', fx, 0.65, fw, 3.5, { do: cmd('model.find'), tip: 'Find a category' });
   },
 };
-/** The pictures of the model, in the order of the menu. All of them stand round the wearer. */
-const VIEWS = [['wall', 'Around you', 'Earth', 'Everything in its place, by name or by module'], ['layers', 'Layers', 'FormatListBulleted', 'One tier for each family, one above the other'], ['force', 'Web', 'GraphOutline', 'What is linked stands together'], ['radial', 'Star', 'Star', 'Rings round the selected category'], ['hierarchical', 'Tree', 'SitemapOutline', 'Rows, from the selected category down'], ['families', 'Families', 'SelectionDrag', 'One cluster for each family']];
 const KEYS = [['areas', 'Show', 'Eye', cmd('model.areas')], ['module', 'By module', 'FolderOpenOutline'], null, ['layout', 'Layout', 'Earth', cmd('model.layouts')], null, ['open', 'Open links', 'ArrowExpandAll', cmd('model.expand')], ['add', 'Add', 'PlusBoxMultipleOutline', cmd('tool', { name: 'add' })], ['fit', 'Fit', 'CrosshairsGps', cmd('fit')], null, ['shot', 'Photo', 'Camera', cmd('shot.take')], ['controls', 'Controls', 'HelpCircleOutline', cmd('help')], ['close', 'Close', 'Close', cmd('close')], ['exit', 'Exit VR', 'Home', cmd('exit')]];
 const TIPS = { areas: 'What to show: the whole schema, one module, or what your data holds', module: 'One field for each module of the source, or by name', layout: 'Around you, layers, a web, a star, a tree or families', controls: 'What each hand and button does here', shot: 'Take a screenshot. It counts to three first' };
 const keyW = t => Math.max(3.6, Math.ceil(measure(t, Math.round(T.small * 36), 400) / 3.6 + 3) / 10), DOCK = 5.2;
@@ -151,7 +159,7 @@ const dock = {
   name: 'model-dock', slot: 'toolbar', room: ROOM, look: 'bar', pad: 0.4, typing: 'hide', size: [KEYS.reduce((a, k) => a + (k ? keyW(k[1]) : 0.4), 0.8), DOCK],
   layout(l, m) {
     const now = m.G.doc.layout.name, by = m.data.datamodel?.by, known = !!(m.data.datamodel?.known || m.S.schema?.known || m.S.source?.known); let x = l.x; for (const k of KEYS) {
-      if (!k) { l.box(x + 0.18, 1.1, 0.05, DOCK - 2.2, { r: 0, fill: BAR.line }); x += 0.4; continue; } const [id, label, glyph, does] = k, icon = id === 'layout' ? VIEWS.find(v => v[0] === now)?.[2] || glyph : glyph, w = keyW(label), on = id === 'module' && by === 'module' || id === 'add' && m.S.mode.tool === 'add', off = id === 'open' && !m.sel.nodes.size ? 'Select a category first' : id === 'module' && m.data.datamodel?.area && m.data.datamodel.area !== '*' ? 'One module is on show. Show has all of them' : (id === 'areas' || id === 'module') && !known ? 'There is no schema of this source in the explorer' : null, ink = off ? BAR.off : on ? '#ffffff' : BAR.text;
+      if (!k) { l.box(x + 0.18, 1.1, 0.05, DOCK - 2.2, { r: 0, fill: BAR.line }); x += 0.4; continue; } const [id, label, glyph, does] = k, icon = id === 'layout' ? iconOfLook(now) : glyph, w = keyW(label), on = id === 'module' && by === 'module' || id === 'add' && m.S.mode.tool === 'add', off = id === 'open' && !m.sel.nodes.size ? 'Select a category first' : id === 'module' && m.data.datamodel?.area && m.data.datamodel.area !== '*' ? 'One module is on show. Show has all of them' : (id === 'areas' || id === 'module') && !known ? 'There is no schema of this source in the explorer' : null, ink = off ? BAR.off : on ? '#ffffff' : BAR.text;
       if (on) l.box(x + 0.1, 0.55, w - 0.2, DOCK - 1.1, { r: 0.4, fill: l.C.tealFill }); l.glyph(icon, x + w / 2, 1.95, 1.9, ink); l.put(m.data.kind === 'mouse' && id === 'exit' ? '2D page' : label, x + w / 2, 3.75, { size: T.small, color: ink, align: 'center', w: w - 0.1 }); l.zone(id, x, 0.4, w, DOCK - 0.8, { off, tip: TIPS[id], do: id === 'module' ? cmd('model.sort', { by: by === 'module' ? 'name' : 'module' }) : does || cmd('model.layout', { name: id }) }); x += w;
     }
   },
@@ -219,7 +227,7 @@ const areas = {
 
 const layouts = {
   name: 'model-layouts', slot: 'search', room: ROOM, title: 'Layout', icon: 'Earth', size: [32, 'auto'],
-  layout(l, m) { const now = m.G.doc.layout.name; for (const [id, label, icon, sub] of VIEWS) l.row({ id: 'layout/' + id, label, sub, bold: id === now, icon, right: id === now ? 'Now' : undefined, do: [{ close: true }, id === 'wall' ? cmd('model.whole') : cmd('model.layout', { name: id })] }); },
+  layout(l, m) { l.y = lookCells(l, m, l.x, l.y, l.w, 7, { gap: [0.5, 0.5], tips: true, run: c => [{ close: true }, c] }) - 0.1; },
 };
 
 /** The account of what is on show. The numbers are counted from the picture, not from the schema. */

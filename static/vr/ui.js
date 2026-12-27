@@ -84,7 +84,7 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3
 class Panel {
   constructor(ui, def) {
     this.ui = ui; this.def = def; this.name = def.name; this.slot = def.slot || 'tool'; this.state = null; this.args = {}; this.open = false; this.visible = false;
-    this.fields = new Map(); this.given = new Map(); this.info = new Map(); this.columns = new Map(); this.list = null; this.painted = null; this.window = null; this.stale = false; this.age = 1; this.wait = 0; this.uploads = 0; this.shake = 0; this.at0 = null; this.raw = null;
+    this.fields = new Map(); this.given = new Map(); this.info = new Map(); this.columns = new Map(); this.list = null; this.painted = null; this.window = null; this.stale = false; this.age = 1; this.wait = 0; this.uploads = 0; this.shake = 0; this.since = 0; this.early = new Set(); this.at0 = null; this.raw = null;
     const base = this.base = { ...PLACE[this.slot], ...def.at }; this.R = this.dist = base.dist; this.m = base.dist * DEG / U; this.E = 0; this.order = base.order || 5; this.inv = new THREE.Matrix4(); this.w = this.h = 0;
     const over = base.over ? { depthTest: false } : {}; this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), basic({ alphaTest: 0.01, ...over })); this.over = over;
     this.mesh.name = 'ui-' + this.name; this.mesh.renderOrder = this.order; this.mesh.visible = false; this.mesh.userData.panel = this; this.rest = new THREE.Vector3(); this.yaw = 0;
@@ -112,7 +112,7 @@ class Panel {
     this.stale = !sameOps(this.painted, l.ops) || (b?.used && !sameOps(b.painted, b.list.ops)) || !this.mesh.visible;
   }
   resize(w, h) {
-    if (w === this.pw && h === this.ph) return; const m = this.pw && this.ui.moved.get(this.name); if (m) { const { size, up } = this.ui.tune, k = this.m / m.dist / DEG / 2 * size, bars = (this.ui.low ? -18.8 : -23.8) * size + up + h * k, top = m.top ?? m.el + this.ph * k, low = m.low ?? this.ph, el = top - h * k; this.ui.moved.set(this.name, { ...m, top, low, el: h > low ? Math.max(el, bars) : el }); } /* one that was moved keeps its upper edge, by which it is held, unless it would grow over the bars */ this.pw = w; this.ph = h; this.w = w * this.m; this.h = h * this.m; this.surface?.dispose(); this.surface = new Surface(w, h); this.painted = null; if (this.window) this.window.now && (this.window.x = null);
+    if (w === this.pw && h === this.ph) return; const m = this.pw && this.ui.moved.get(this.name); if (m) { const { size, up } = this.ui.tune, k = this.m / m.dist / DEG / 2 * size, bars = (this.ui.low ? -18.8 : -23.8) * size + up + h * k, top = m.top ?? m.el + this.ph * k, low = m.low ?? this.ph, el = top - h * k; this.ui.moved.set(this.name, { ...m, top, low, el: h > low ? Math.max(el, bars) : el }); } /* one that was moved keeps its upper edge, by which it is held, unless it would grow over the bars */ this.pw = w; this.ph = h; this.w = w * this.m; this.h = h * this.m; this.since = performance.now(); /* another size is another face: what stands under a finger now was not there before */ this.surface?.dispose(); this.surface = new Surface(w, h); this.painted = null; if (this.window) this.window.now && (this.window.x = null);
     this.stand(); this.mesh.material.map = this.surface.tex; this.mesh.material.needsUpdate = true;
   }
   fitWindow(b) {
@@ -275,7 +275,7 @@ export function createUi(opts) {
     if (ui.typing && (p.def.typing === 'hide' || ['minimap', 'legend', 'toolbar'].includes(p.slot))) return false; if (ui.typing && ui.low && p.slot === 'top') return false; if (p.def.show) return !!p.def.show(m); return always(p) ? p.def.auto !== false || p.open : p.open;
   }
   /** Shows and hides panels as the state says, and lays out the shown ones. */
-  function sync() { for (const p of list) { const on = shown(p); if (on !== p.visible) { p.visible = on; if (!on) { p.mesh.visible = false; dropFor(p); } else p.stand(); } if (on) p.relayout(); } line(); tidyHover(); }
+  function sync() { for (const p of list) { const on = shown(p); if (on !== p.visible) { p.visible = on; if (!on) { p.mesh.visible = false; dropFor(p); } else { p.since = performance.now(); p.early.clear(); p.stand(); } } if (on) p.relayout(); } line(); tidyHover(); }
   function dropFor(p) { for (const [k, h] of hovers) if (h.panel === p) hovers.delete(k); if (tip.panel === p) hideTip(); }
   function refresh(model = ui.model) { ui.model = model; if (model) sync(); }
   function relay(p) { if (p.visible) p.relayout(); if (moves(p)) line(); tidyHover(); }
@@ -405,7 +405,10 @@ export function createUi(opts) {
     else if (r.focus) focus(p, r.focus, r); else if (r.field) setField(p, r.field, r.value); else if (r.key) key(r.key); else if (r.close) shut(p); else if (typeof r.then === 'function') r.then(q => { result(q, p, ev); relay(p); }, () => {});
   }
   function shut(p) { if (p.slot === 'menu') { closeMenu(); return; } if (p.slot === 'dialog') { leave(dialogs.find(d => d.panel === p)); return; } const c = p.def.closeWith; if (c) result(typeof c === 'function' ? c(ui.model) : c, p, {}); else if (p.slot === 'tool') opts.run?.({ cmd: 'panel', args: { name: p.name } }, { panel: p.name, control: 'close', src: null, kind: ui.kind, at: null }); else { close(p.name); opts.closed?.(p.name); } }
+  /** A panel with `calm` hears no press in its first ms: it may have opened under a finger. Nothing happens then, and nothing sounds. */
+  const calm = p => !!p.def.calm && performance.now() - p.since < p.def.calm;
   function pressZone(p, z, e) {
+    if (calm(p) || p.early.delete(e.src)) return { did: 'nothing' };
     if (menus.length && p.slot !== 'menu' && p.slot !== 'keyboard') { const loose = menus[0].loose; closeMenu(); if (!loose) return { did: 'closed' }; } // a press outside a menu only closes it, unless the menu came with a selection
     if (p.def.fold && e.src != null && !z.live && performance.now() - foldOf(p.def.fold).opened < SETTLES) return { did: 'nothing' }; // it has just opened: what stands under the ray now was not there when the press began
     if (p.def.fold && e.src != null && !z.live && foldOf(p.def.fold).met.get(e.src) === z.id) { foldOf(p.def.fold).met.set(e.src, null); return { did: 'nothing' }; } // it opened under a resting ray, so nobody chose this row; the next press counts
@@ -448,7 +451,7 @@ export function createUi(opts) {
     const p = all.get(i.hit.panel); if (!p) return null; const id = i.src + '/' + i.id; let g = drags.get(id);
     const aim = () => { if (i.via === 'poke' || i.via === 'near') return spotOn(p, i.reach); toGroup(i.ray); return p.meet(o1, d1, out) ? out : null; };
     if (i.phase === 'start') {
-      const z = i.hit.control ? p.zone(i.hit.control) : null; g = { p, z, control: i.hit.control, verb: i.verb, mode: i.verb === 'row' ? 'pull' : i.verb, y: null, pull: z?.pull || null }; drags.set(id, g); hideTip(); if (g.mode === 'panel') { g.from = grabbed(i); g.at = { ...p.where }; opts.cue?.('grab', i); } if (g.mode === 'scroll') { const a = aim(); g.y = a?.y ?? null; return { did: 'scroll' }; }
+      if (calm(p) || p.early.has(i.src)) return null; const z = i.hit.control ? p.zone(i.hit.control) : null; g = { p, z, control: i.hit.control, verb: i.verb, mode: i.verb === 'row' ? 'pull' : i.verb, y: null, pull: z?.pull || null }; drags.set(id, g); hideTip(); if (g.mode === 'panel') { g.from = grabbed(i); g.at = { ...p.where }; opts.cue?.('grab', i); } if (g.mode === 'scroll') { const a = aim(); g.y = a?.y ?? null; return { did: 'scroll' }; }
     } if (!g) return null; const end = i.phase === 'end' || i.phase === 'cancel'; if (end) drags.delete(id);
     if (g.mode === 'scroll') { if (end) return { did: 'scroll' }; const a = aim(); if (a) { if (g.y !== null) p.scrollBy(g.y - a.y); g.y = a.y; } return { did: 'scroll' }; }
     if (g.mode === 'slide') { const z = p.zone(g.control); if (!z?.slide) return null; const a = i.phase === 'cancel' ? null : i.phase === 'start' && i.hit.point ? spotOn(p, i.hit.point) : aim(); if (a) { const b = p.window; g.q = clamp((a.x - (z.inside ? b.x : 0) - z.slide.x) / z.slide.w, 0, 1); g.r = clamp((a.y - (z.inside ? b.y - b.scroll : 0) - z.y) / z.h, 0, 1); } const phase = i.phase === 'start' ? 'move' : i.phase; result(z.slide.move(g.q ?? 0, phase, g.r), p, {}); relay(p); return { did: 'slide' }; }
@@ -469,7 +472,7 @@ export function createUi(opts) {
     ui.kind = i.kind === 'mouse' ? ui.kind : i.kind || ui.kind; const on = i.hit?.on === 'panel', p = on ? all.get(i.hit.panel) : null;
     if (i.type === 'hover') { if (p) under.set(i.src, p); else under.delete(i.src); const z = p && i.hit.control ? i.hit.control : null; if (z) hovers.set(i.src, { panel: p, control: z, down: false }); else hovers.delete(i.src); if (p?.def.fold && ui.unfolded(p.def.fold)) { const f = foldOf(p.def.fold); if (!f.met.has(i.src)) f.met.set(i.src, f.opened ? z : null); else if (f.met.get(i.src) !== z) f.met.set(i.src, null); } if (tip.panel && !(p === tip.panel && z === tip.zone)) hideTip(); return on ? { did: 'hover' } : null; }
     if (!p) return null; const z = i.hit.control ? p.zone(i.hit.control) : null;
-    if (i.type === 'press') { const h = hovers.get(i.src); if (h) h.down = true; return { did: 'press' }; }
+    if (i.type === 'press') { if (calm(p)) p.early.add(i.src); else p.early.delete(i.src); const h = hovers.get(i.src); if (h) h.down = true; return { did: 'press' }; }
     if (i.type === 'dwell') { if (z && (!menus.length || p.slot === 'menu')) showTip(p, z, (typeof z.off === 'string' && z.off) || z.tip, z.do?.cmd && !z.off ? opts.shortcut?.(z.do.cmd, ui.kind) : null); return { did: 'tip' }; }
     if (i.type === 'tap' || i.type === 'repeat' || i.type === 'menu-run') {
       const h = hovers.get(i.src); if (h && i.type === 'tap') h.down = false; if (!z) { if (menus.length && p.slot !== 'menu' && p.slot !== 'keyboard') closeMenu(); return { did: 'nothing' }; } if (i.type === 'repeat' && !z.repeat) return { did: 'nothing' }; if (i.type === 'tap' && i.repeated && z.repeat) return { did: 'nothing' }; if (i.type === 'menu-run' && z.danger) return { did: 'nothing' };

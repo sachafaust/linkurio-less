@@ -142,7 +142,7 @@ def use(b, url, hand):
         opened(pg)
         D.shot(pg, f"wheel-model-{who}")
         s = D.js(pg, WHEEL)
-        expect(s["labels"] == ["Find", "Undo", "By module", "Show", "Open links", "Around you", "Graph", "Settings"], s)
+        expect(s["labels"] == ["Find", "Undo", "Layouts", "Show", "Open links", "Fit", "Graph", "Settings"], s)
         point(pg, -9, 0)
         let_go(pg)
         pg.wait_for_function("__vr.S.room === 'graph'")

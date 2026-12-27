@@ -232,7 +232,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   function onStart(s, t) {
     if (s.press?.up != null && t - s.press.up < T.lostMs) { s.press.up = null; s.press.whole = false; s.press.apart = false; return; } // the same pinch, cut in two by the cameras
     dropPress(s, 'lost');
-    if (s.gripG && s.kind !== 'hand' && s.hit.panel !== 'exit') { emit(s, 'gripped', { hit: s.hit }); return; } if (s.squeeze) s.squeeze.wait = true; // the trigger goes first: the light squeeze that came with it starts nothing
+    if (s.gripG && s.kind !== 'hand' && s.hit.panel !== 'exit') { if (s.hit.panel !== 'wrist') { emit(s, 'gripped', { hit: s.hit }); return; } stop(s.gripG, 'cancel', 'second'); } /* a press on the wrist counts also while this hand still holds its grip: it may be the way out */ if (s.squeeze) s.squeeze.wait = true; // the trigger goes first: the light squeeze that came with it starts nothing
     if (s.lostAt !== null || palmToHead(s) || s.poke.down || history) return;
     closeWheels('second', [s]);
     if (!asked && s.kind !== 'mouse') { asked = true; emit(s, 'ask-hand'); }

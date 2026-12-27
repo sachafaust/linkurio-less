@@ -8,7 +8,7 @@ const cmd = (name, args) => ({ cmd: name, args }), pref = (key, value) => cmd('p
 const W = 62, H = 39.6, HEAD = 1.9, ROW = 3, GAP = 0.5, percent = v => `${Math.round(v * 100)} %`;
 const LISTS = {
   wheel: { key: 'wheelKeys', title: 'The eight wheel slices', text: 'Choose a place, then what goes there. The same direction always runs the same shortcut.', slots: [[1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1], [0, 0]] },
-  wrist: { key: 'wristKeys', title: 'The four wrist keys', text: 'Choose a key, then what it does.', slots: [[0, 0], [1, 0], [2, 0], [3, 0]] },
+  wrist: { key: 'wristKeys', title: 'The four wrist keys', text: 'Choose a key, then what it does. The six layouts always stand above them.', slots: [[0, 0], [1, 0], [2, 0], [3, 0]] },
 };
 /** The list with this shortcut in that place. One that has a place already changes places, so none is there twice. */
 export function placed(list, slot, name) { const out = [...list], at = out.indexOf(name); if (at === slot) return list; if (at >= 0) out[at] = out[slot]; out[slot] = name; return out; }
@@ -28,7 +28,7 @@ function board(l, m) {
   l.columns([1, 1, 1], [
     () => {
       group(l, 'Hands', [either('mainHand', 'Main hand', [{ id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }], p.mainHand || 'right', id => pref('mainHand', id)), flip('single', 'One controller', 'Everything on the main hand'),
-        flip('wrist', 'Wrist display', 'Look at the back of your other wrist, as at a watch'), flip('wheel', 'Quick wheel', hands ? 'Pinch empty space and hold still' : 'Hold the trigger still on empty space'), flip('fetch', 'Flick to fetch', 'A flick brings a node to your hand'),
+        flip('wrist', 'Wrist display', 'Look at the back of your other wrist: layouts, keys and pockets'), flip('wheel', 'Quick wheel', hands ? 'Pinch empty space and hold still' : 'Hold the trigger still on empty space'), flip('fetch', 'Flick to fetch', 'A flick brings a node to your hand'),
         either('blade', 'Light blade', [{ id: 'pointer', label: 'Pointer', tip: 'Along your pointer' }, { id: 'sword', label: 'Sword', tip: 'Like a sword: out of your fist, or out of the top of the controller' }], p.blade || 'pointer', id => pref('blade', id))]);
       group(l, 'Graph', [flip('pinOnDrag', 'Pin after dragging'), flip('follow', 'Neighbors follow', 'Neighbors move along with a node you drag'), flip('incremental', 'Incremental expand', 'Nodes keep their places when more come in'), flip('hideFiltered', 'Hide what is filtered', 'Off: it stays there in grey')]);
     },

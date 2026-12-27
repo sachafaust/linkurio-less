@@ -57,6 +57,14 @@ def key(pg, bid):
     D.pull(pg)
 
 
+def finger(pg, bid):
+    """The tip of the right index finger goes through a control and back."""
+    js(pg, "(() => { const o = dev.hands.right; o.position.set(0.25, 1.35, -0.2); pose(o, 0, 0); })()")
+    pg.wait_for_timeout(200)
+    js(pg, """async b => { const { Vector3 } = await import('three'), wait = ms => new Promise(r => setTimeout(r, ms)), o = input('right'), p = __vr.ui.panel('wrist'); const c = [...__vr.buttonAt('wrist', b)], n = new Vector3(0, 0, 1).transformDirection(p.mesh.matrixWorld);
+          const s = __vr.app.carry.touchAt(1), off = [0, 1, 2].map(i => s[i] - [o.position.x, o.position.y, o.position.z][i]); for (let d = 0.06; d > -0.012; d -= 0.004) { o.position.set(...[c[0] + n.x * d, c[1] + n.y * d, c[2] + n.z * d].map((v, i) => v - off[i])); await wait(16); } for (let d = -0.012; d < 0.08; d += 0.006) { o.position.set(...[c[0] + n.x * d, c[1] + n.y * d, c[2] + n.z * d].map((v, i) => v - off[i])); await wait(16); } }""", bid)
+
+
 def target(pg):
     """A node of the graph that the right ray meets first, not too near."""
     n = D.free_node(pg)
@@ -96,7 +104,7 @@ def display(b, url, hand):
         a = js(pg, "W()")
         shot(pg, f"open-{who}")
         width = js(pg, "(() => { const p = __vr.ui.panel('wrist'); return p.pw / 36; })()")
-        expect(20 <= width <= 24, width)
+        expect(width == 24, width)
         js(pg, "pose(input('right'), -5, 0)")
         point(pg, "key/3")  # the other hand points: the arm may drop
         js(pg, "armDown()")
@@ -108,6 +116,7 @@ def display(b, url, hand):
     check(f"wrist: it opens for a look, holds still and goes, by {who}", opens, pg)
 
     def keys():
+        run(pg, "pref", key="wristKeys", value=["undo", "search", "home", "settings"])
         look(pg)
         key(pg, "key/3")
         pg.wait_for_function("__vr.ui.dialog() === 'settings'", timeout=8000)
@@ -130,6 +139,7 @@ def display(b, url, hand):
         pg.wait_for_timeout(300)
         js(pg, "__vr.ui.blur()")
         down(pg)
+        run(pg, "pref", key="wristKeys", value=["undo", "filters", "powers", "home"])
         return "Settings, Undo, Reset view and Search"
     check(f"wrist: the four keys by the ray of a {who}", keys, pg)
 
@@ -139,12 +149,23 @@ def display(b, url, hand):
         look(pg)
         js(pg, "(() => { const o = dev.hands.right; o.position.set(0.25, 1.35, -0.2); pose(o, 0, 0); })()")
         pg.wait_for_timeout(200)
-        js(pg, """(async () => { const { Vector3 } = await import('three'), wait = ms => new Promise(r => setTimeout(r, ms)), o = input('right'), p = __vr.ui.panel('wrist'); const c = [...__vr.buttonAt('wrist', 'key/0')], n = new Vector3(0, 0, 1).transformDirection(p.mesh.matrixWorld);
-          const s = __vr.app.carry.touchAt(1), off = [0, 1, 2].map(i => s[i] - [o.position.x, o.position.y, o.position.z][i]); for (let d = 0.06; d > -0.012; d -= 0.004) { o.position.set(...[c[0] + n.x * d, c[1] + n.y * d, c[2] + n.z * d].map((v, i) => v - off[i])); await wait(16); } for (let d = -0.012; d < 0.08; d += 0.006) { o.position.set(...[c[0] + n.x * d, c[1] + n.y * d, c[2] + n.z * d].map((v, i) => v - off[i])); await wait(16); } })()""")
+        finger(pg, "key/0")
         pg.wait_for_function("__vr.S.doc.pins.size === 0", timeout=5000)
         expect(js(pg, "W().on"), "it went")
+        for k in ("families", "layers"):
+            finger(pg, "layout/" + k)
+            expect(js(pg, "__vr.S.doc.layout.name") == k, js(pg, "__vr.S.doc.layout.name"))
+            D.settle(pg)
+        shot(pg, "touched")
         down(pg)
-        return "a finger pressed Undo"
+        run(pg, "power", name="globe")
+        pg.wait_for_timeout(900)
+        look(pg)
+        finger(pg, "exit")
+        pg.wait_for_function("!__vr.S.power", timeout=5000)
+        down(pg)
+        D.settle(pg)
+        return "a finger pressed Undo, two layouts and Exit"
     if hand:
         check("wrist: a key by touch", touch, pg)
 
@@ -290,10 +311,16 @@ def check_pockets(b, url):
         shot(pg, "menu")
         D.press(pg, "menu", "pocket")
         pg.wait_for_function("id => C().pockets.list[0]?.node.id === id", arg=nid, timeout=5000)
-        run(pg, "pocket.empty", i=0)
+        js(pg, "i => aim('right', ...nodeWorld(i))", i)
+        pg.wait_for_timeout(300)
+        D.T.tap_key(pg, "right", "a")
+        pg.wait_for_function("!!__vr.ui.menuOpen()")
+        shot(pg, "menu-kept")
+        D.press(pg, "menu", "pocket")
+        pg.wait_for_function("C().pockets.count === 0", timeout=5000)
         run(pg, "select.clear")
         D.settle(pg)
-        return "Keep in a pocket"
+        return "Keep in a pocket, then Take out of the pocket"
     check("pockets: the menu of a node, without a flick", by_menu, pg)
 
     def paths():
@@ -365,9 +392,9 @@ def check_pockets(b, url):
         expect(js(pg, "C().pockets.count") == 3, "the pockets were lost on the way")
         look(pg)
         shot(pg, "model")
-        key(pg, "empty/1")
-        pg.wait_for_function("C().pockets.count === 2")
         down(pg)
+        run(pg, "pocket.empty", i=1)
+        pg.wait_for_function("C().pockets.count === 2")
         run(pg, "model.close")
         D.settle(pg)
         js(pg, "(() => { C().pockets.put({ id: 'far', labels: ['Host'], category: 'Host', props: { name: 'far away' } }, { id: 'elsewhere', label: 'Another source' }); __vr.app.touch(); })()")
@@ -417,37 +444,10 @@ def check_model(b, url):
 
 
 def check_corners(b, url):
-    """The display and the pockets beside a power, the Add tool, one controller, and nodes that are not drawn."""
+    """The pockets beside the Add tool, one controller, and nodes that are not drawn."""
     pg = start(b, url)
     pick = "(() => { const G = __vr.S.G, c = [...__vr.S.doc.nodes.values()], a = c.find(n => n.category === 'AWSSNSTopic'); return [a.id, c.find(n => n.category !== a.category && n.category !== 'AWSAccount' && G.adj[G.index.get(n.id)].length > 2).id]; })()"
     drawn = "id => { const G = __vr.S.G, k = G.index.get(id); return k !== undefined && !G.hidden[k]; }"
-
-    def in_power():
-        for name in ("shockwave", "web"):
-            run(pg, "power", name=name)
-            pg.wait_for_function("n => __vr.S.power === n", arg=name)
-            look(pg)
-            key(pg, "key/3")
-            pg.wait_for_function("__vr.ui.dialog() === 'settings'", timeout=5000)
-            run(pg, "close")
-            down(pg)
-            run(pg, "power")
-        return "the display stays for the press, and the key works"
-    check("wrist: its keys work while a power runs", in_power, pg)
-
-    def mends():
-        run(pg, "power", name="time")
-        pg.wait_for_function("__vr.S.power === 'time'")
-        look(pg)
-        n = js(pg, "__vr.ran.length")
-        key(pg, "key/0")
-        pg.wait_for_timeout(300)
-        ran = js(pg, "n => __vr.ran.slice(n)", n)
-        down(pg)
-        run(pg, "power")
-        expect(ran == ["undo"], ran)
-        return "Undo is there for a power that has steps of its own"
-    check("wrist: Undo while a power runs", mends, pg)
 
     def adds():
         down_ready(pg)

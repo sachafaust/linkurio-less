@@ -340,7 +340,7 @@ export const HAND_MOVES = main => [
   ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
   ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand slowly toward you. It stays where you let go.'],
   ['Fetch', 'Pinch a node that is far away and pull it a little toward you, quickly. It comes to your hand. Let go: it flies home. Let go at your other wrist: it stays in a pocket.'],
-  [`Your ${other(main)} wrist`, `Look at its back, as at a watch: where you are, four keys and three pockets. Press them with the ${main} hand.`],
+  [`Your ${other(main)} wrist`, `Look at its back, as at a watch: six layouts, four keys and your pockets. During a power it shows a large Exit. Press with the ${main} hand.`],
   ['Move a panel', 'Pinch the bar at its upper edge, or any part of the card of a category that is no button, and move it.'],
   ['Select several', `Hold a pinch on empty space with the ${other(main)} hand and pinch nodes with the ${main} one. Or press Add below the graph.`],
   ['Draw a loop', 'Press Lasso or Edge lasso below the graph, then pinch and draw.'],

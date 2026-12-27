@@ -8,9 +8,9 @@ const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** env: what main.js hands over. See its call. */
 export function createCarry(env) {
   const { ui, hands, view, head, S, store, data, sim } = env, watch = createWatch(), pockets = createPockets({ load: store.pockets, save: store.setPockets });
-  const shown = data.wrist = { on: false, card: null, holding: false, target: -1, replaces: false, pockets: pockets.list };
+  const shown = data.wrist = { on: false, card: null, holding: false, /** The pockets stand on the display, as it was when it opened: nothing on it moves while it shows. */ row: false, target: -1, replaces: false, pockets: pockets.list };
   const v = new THREE.Vector3(), w = new THREE.Vector3(), way = new THREE.Vector3(), pose = { hand: 'left', at: [0, 0, 0], back: [0, 1, 0], along: [0, 0, -1], face: null }, o = {}, eye = [0, 0, 0], look = [0, 0, -1];
-  const dashes = Array.from({ length: DASHES }, () => ({ from: [0, 0, 0], to: [0, 0, 0], on: true })); let trail = null, slot = -1, pulling = false, over = -1;
+  const dashes = Array.from({ length: DASHES }, () => ({ from: [0, 0, 0], to: [0, 0, 0], on: true })); let trail = null, slot = -1, pulling = false, over = -1, busyOther = -1, ran = null, listed = false;
   const reason = () => (env.flat() ? 'The pockets are on your wrist, in VR' : !env.prefs().wrist ? 'The display on the wrist is off in Settings' : null);
   const set = (key, value) => { if (shown[key] !== value) { shown[key] = value; env.touch(); return true; } return false; }, fetched = () => { for (const g of env.gestures.values()) if (g.fetched) return g; return null; };
   const lone = () => !env.sources().some(s => s.kind !== 'mouse' && s.hand !== env.prefs().mainHand); // nobody wears the display: there is one controller
@@ -23,9 +23,12 @@ export function createCarry(env) {
     const mine = env.flat() || !prefs.wrist || alone ? null : bare.find(s => (ask ? s.id !== g.src : s.hand !== prefs.mainHand)) || null, other = bare.find(s => s !== mine) || null, seen = !!mine?.tracked && hands.wrist(mine.id, pose);
     head.pos.toArray(eye); way.set(0, 0, -1).applyQuaternion(head.q).toArray(look); const st = watch.state, p = ui.panel('wrist'), hit = other?.tracked ? hands.slot(other.id)?.hit : null, onIt = hit?.on === 'panel' && hit.panel === 'wrist'; let close = onIt, used = onIt || pulling;
     if (st.on && other?.tracked) { if (hands.palm(other.id, v)) { const d = v.distanceTo(w.fromArray(st.at)); close ||= d < 0.26; used ||= d < 0.15; } v.fromArray(st.at).sub(w.fromArray(other.ray.o)); close ||= v.angleTo(w.fromArray(other.ray.d)) < 13 * RAD; }
-    let block = !mine || env.modal() || env.coaching() || !!S.power && bare.some(s => down(s) && !(onIt && s === other)), busy = !!mine && down(mine); for (const x of env.gestures.values()) { if (x.verb === 'both' || x.verb === 'stroke' || x.verb === 'badge') block = true; if (x.src === mine?.id) busy = true; }
-    Object.assign(o, pose, { t: now, dt, seen, eye, look, half: (p?.ph || 720) / 72 * RAD * (p?.where?.dist || 0.5), block, busy, ask, close, used }); watch.update(o);
-    if (set('on', st.on)) { if (st.on) env.cue('peek', { src: mine.id }); else p.state.choose = null; } set('holding', st.on && ask); slot = st.on ? mine.id : -1; if (st.on) ui.hang('wrist', st.at, st.eye); aim(g, ask && st.on, hit, seen);
+    // While a power runs the way out has to open whatever the other hand holds. Only the hand that wears it can put it off, by a button that is down.
+    let block = !mine || env.modal() || env.coaching(), busy = !!mine && down(mine); for (const x of env.gestures.values()) { if (!S.power && (x.verb === 'both' || x.verb === 'stroke' || x.verb === 'badge')) block = true; if (x.src === mine?.id) busy = true; }
+    const list = ui.isOpen('model-areas') || ui.isOpen('model-layouts'), power = S.power || null; if (st.on && (power !== ran || list && !listed)) watch.close(); ran = power; listed = list; // another face, or a list in front of it: the wrist has to be turned again, so nothing is pressed by accident
+    Object.assign(o, pose, { t: now, dt, seen, eye, look, half: (p?.ph || 790) / 72 * RAD * (p?.where?.dist || 0.5), block, busy, ask, close, used }); watch.update(o);
+    const hold = st.on && ask; if (st.on && (!shown.on || shown.holding && !hold)) shown.row = pockets.count > 0; busyOther = st.on && other && used ? other.id : -1;
+    if (set('on', st.on)) { if (st.on) env.cue('peek', { src: mine.id }); else p.state.choose = null; } set('holding', hold); slot = st.on ? mine.id : -1; if (st.on) ui.hang('wrist', st.at, st.eye); aim(g, ask && st.on, hit, seen);
   }
   /** The pocket that a node in the hand would go to now, or none. */
   function aim(g, may, hit, seen) {
@@ -76,5 +79,7 @@ export function createCarry(env) {
     const at = (i.via === 'ray' || !i.reach ? v.fromArray(i.ray.o).addScaledVector(w.fromArray(i.ray.d), FRONT + 0.1) : v.fromArray(i.reach)).toArray(); head.pos.toArray(eye); hangCard(at, 0, i.hand); if (i.phase !== 'end' && i.phase !== 'cancel') return;
     pulling = false; shown.card = null; env.touch(); const hit = hands.slot(i.src)?.hit; if (i.phase === 'end' && !(hit?.on === 'panel' && hit.panel === 'wrist')) void env.run({ cmd: 'pocket.take', args: { i: k, to: env.spot(at) } }, { src: i.src }); // back onto the display: it stays in its pocket
   }
-  return { pockets, reason, lone, frame, grabbed, moved, dropped, pulled, watch, fetched, pose, /** For tests: where the finger of a hand is. */ touchAt: i => (hands.joint(i, 'index-finger-tip', v) ? v.toArray() : null), /** The hand whose wrist it is, while it shows: its own ray does not press it. */ get slot() { return slot; }, get hand() { return slot >= 0 ? pose.hand : null; } };
+  /** The hands a power may read: not the one that wears the display while it shows, nor the one that points at it or touches it. */
+  const free = list => (slot < 0 ? list : list.filter(s => s.id !== slot && s.id !== busyOther));
+  return { pockets, reason, free, lone, frame, grabbed, moved, dropped, pulled, watch, fetched, pose, /** For tests: where the finger of a hand is. */ touchAt: i => (hands.joint(i, 'index-finger-tip', v) ? v.toArray() : null), /** The hand whose wrist it is, while it shows: its own ray does not press it. */ get slot() { return slot; }, get hand() { return slot >= 0 ? pose.hand : null; } };
 }
