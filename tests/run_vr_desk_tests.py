@@ -442,7 +442,7 @@ def model(b, url, hand=False):
         js(pg, "new Promise(r => { const t = setInterval(() => { if (__vr.S.sel.nodes.size) { clearInterval(t); r(); } }, 2); })")
         d = sum((a - c) ** 2 for a, c in zip(w, world(i))) ** 0.5
         settle(pg)
-        bar = js(pg, "(() => { const w = __vr.buttonAt('model-top', 'back'); return [w.x, w.y, w.z]; })()")
+        bar = js(pg, "(() => { const a = __vr.buttonAt('model-top', 'back'), b = __vr.buttonAt('model-top', 'search'); return [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]; })()")  # the middle of the bar: its ends move with its width
         shot(pg, f"model-side-{who}")
         js(pg, "dev.quaternion.set(0, 0, 0, 1)")
         pg.wait_for_timeout(300)
@@ -922,7 +922,7 @@ def wall_parts(b, url, hand=False):
 
     def whole():
         got = js(pg, """async () => { const s = await (await fetch('/api/schema?known=1')).json(), m = __vr.app.data.datamodel.model, pair = (a, t, b) => JSON.stringify([a, t, b]), have = new Set(m.links.map(l => pair(m.nodes.get(l.source).category, l.type, m.nodes.get(l.target).category)));
-          for (const n of m.nodes.values()) for (const t of n.loops) have.add(pair(n.category, t, n.category)); const doc = __vr.S.doc; return { cats: Object.keys(s.categories).filter(c => !doc.nodes.has('model:' + c)), links: s.links.filter(l => !have.has(pair(l.source, l.type, l.target))).length, n: Object.keys(s.categories).length, l: s.links.length, drawn: doc.raw.size, own: m.links.length, view: __vr.graphView.cut?.() ?? 0 }; }""")
+          for (const n of m.nodes.values()) for (const t of n.loops) have.add(pair(n.category, t, n.category)); const doc = __vr.S.doc; return { cats: Object.keys(s.categories).filter(c => !doc.nodes.has('model:' + c)), links: s.links.filter(l => !have.has(pair(l.source, l.type, l.target))).length, n: Object.keys(s.categories).length, l: s.links.length, drawn: doc.raw.size, own: m.links.length + m.selfs.length, view: __vr.graphView.cut?.() ?? 0 }; }""")
         expect(not got["cats"] and not got["links"] and got["n"] > 1080 and got["l"] > 2800 and got["drawn"] == got["own"], got)
         near = js(pg, "(() => { let m = 9; const p = __vr.S.nodes.map((_, i) => __vr.world(i)); for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) m = Math.min(m, p[i].distanceTo(p[j])); return m; })()")
         expect(near > 0.04, f"two categories {near:.3f} m apart")

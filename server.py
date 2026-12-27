@@ -204,6 +204,9 @@ def check_read_only(q: str) -> None:
         raise PermissionError(f"Read-only explorer: '{m.group(0).strip()}' is not allowed")
 
 
+SCHEMA_ROWS = 200000     # how many nodes of one label, and relationships of one type, the data model reads to learn which categories there are and which are linked. Most have fewer, so nothing is missed
+
+
 def category_of(labels) -> str:
     labels = list(labels)
     if not labels:
@@ -943,7 +946,7 @@ class Graph:
             return
         labels = set(counts["labels"])
         types = {name for name, count in counts["types"].items() if count}
-        if labels != set(model.get("labels") or {}) or types != set(model.get("types") or {}):
+        if labels != set(model.get("labels") or {}) or types != set(model.get("types") or {}) or "sampled" not in model:     # a copy from before every relationship was read
             diagnostics.record("explorer", "Neo4j has new labels or relationship types. Rebuilding the data model.")
             self.schema_slot.revalidate()
 
@@ -996,17 +999,30 @@ class Graph:
                 e = cats.setdefault(c, {"count": 0, "labels": sorted(n.labels), "props": {}})
                 for k, v in n.items():
                     e["props"].setdefault(k, type(v).__name__)
+        # A category can be rare among the nodes that carry its label, such as an image tag that is not also of one registry.
+        for l in labels:
+            if not label_counts.get(l):
+                continue
+            for rec in self.read(f"MATCH (n:{cyq(l)}) WITH labels(n) AS ls LIMIT {SCHEMA_ROWS} RETURN DISTINCT ls"):
+                c = category_of(rec["ls"])
+                if c not in cats:
+                    e = cats[c] = {"count": 0, "labels": sorted(rec["ls"]), "props": {}}
+                    for r in self.read(f"MATCH (n:{cyq(c)}) WHERE all(x IN labels(n) WHERE x IN $ls) RETURN n LIMIT 30", ls=list(rec["ls"])):
+                        for k, v in r["n"].items():
+                            e["props"].setdefault(k, type(v).__name__)
         for c in cats:
             cats[c]["count"] = label_counts.get(c, 0)
-        links = {}
+        links, sampled = {}, [l for l in labels if (label_counts.get(l) or 0) > SCHEMA_ROWS]
         for t in types:
             if not type_counts.get(t):
                 continue
-            for rec in self.read(f"MATCH (a)-[r:{cyq(t)}]->(b) RETURN labels(a) AS la, labels(b) AS lb LIMIT 200"):
+            if type_counts[t] > SCHEMA_ROWS:      # the pages say so
+                sampled.append(t)
+            for rec in self.read(f"MATCH (a)-[r:{cyq(t)}]->(b) WITH labels(a) AS la, labels(b) AS lb LIMIT {SCHEMA_ROWS} RETURN DISTINCT la, lb"):
                 key = (category_of(rec["la"]), t, category_of(rec["lb"]))
                 links[key] = links.get(key, 0) + 1
         return {"labels": label_counts, "types": {t: c for t, c in type_counts.items() if c}, "categories": cats,
-                "links": [{"source": a, "type": t, "target": b} for (a, t, b) in sorted(links)]}
+                "links": [{"source": a, "type": t, "target": b} for (a, t, b) in sorted(links)], "sampled": sampled}
 
     def search(self, q: str, kind="node", category=None, prop=None, value=None, limit=20, offset=0, fuzzy=False):
         ql = (q or "").strip().lower()

@@ -697,7 +697,11 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   const scr = f32(maxNodes * 4), rank = f32(maxNodes); // x, y, angular radius, distance, as seen from the head
   // Nodes by where they stand in the view, so a label is only tested against those around it.
   const GX = 30, GY = 26, GS = 0.11, first = new Int32Array(GX * GY), next = new Int32Array(maxNodes), column = x => Math.max(0, Math.min(GX - 1, Math.floor(x / GS + GX / 2))), row = y => Math.max(0, Math.min(GY - 1, Math.floor(y / GS + GY / 2))); const cells = Array.from({ length: GX * GY }, () => []); let widest = 0;
-  function around(b, visit) { const x1 = column(b[2] + widest), y0 = row(b[1] - widest), y1 = row(b[3] + widest); for (let x = column(b[0] - widest); x <= x1; x++) for (let y = y0; y <= y1; y++) for (let i = first[y * GX + x]; i >= 0; i = next[i]) if (visit(i) === false) return; }
+  // A caption faces the head, so away from the middle of the view it is seen at a slant and wider, as the shader turns it. b[4] of a box: its rise for each unit to the right.
+  const slant = { wide: 1, rise: 0 }, up_ = new THREE.Vector3(), g_v = new THREE.Vector3(), r_v = new THREE.Vector3();
+  function slantAt(x, y) { const L = Math.hypot(x, y, 1), s = Math.max(0, Math.min(1, (1 / L - 0.55) / 0.3)), k = 0.85 * s * s * (3 - 2 * s), a = (1 - k) / L; r_v.crossVectors(up_, g_v.set(-x * a, -y * a, a + k)); const l = r_v.length(); if (l < 0.02) { slant.wide = 1; slant.rise = 0; return; } r_v.divideScalar(l); const dx = r_v.x + x * r_v.z; slant.wide = Math.max(0.3, dx); slant.rise = dx > 0.05 ? (r_v.y + y * r_v.z) / dx : 0; }
+  const lean = (b, x) => (b[4] ? b[4] * (Math.max(b[0], Math.min(b[2], x)) - (b[0] + b[2]) / 2) : 0), leans = b => (b[4] ? Math.abs(b[4]) * (b[2] - b[0]) / 2 : 0);
+  function around(b, visit) { const s = widest + leans(b), x1 = column(b[2] + widest), y0 = row(b[1] - s), y1 = row(b[3] + s); for (let x = column(b[0] - widest); x <= x1; x++) for (let y = y0; y <= y1; y++) for (let i = first[y * GX + x]; i >= 0; i = next[i]) if (visit(i) === false) return; }
   function project(p) { const d = p.applyMatrix4(graph.matrixWorld).sub(head).applyQuaternion(q1), z = -d.z; if (z < 0.05) return null; return [d.x / z, d.y / z, d.length()]; }
   function chooseLabels() {
     local(); q1.copy(eye).invert(); const scale = v2.setFromMatrixScale(graph.matrixWorld).x, { halo, pathCurves, path, tags, grey, curveGrey, selNodes, selCurves } = state; first.fill(-1); widest = 0;
@@ -707,27 +711,27 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     }
     widest *= 1.3; const had = new Set(shown.map(l => l.key)), hadNode = new Set(shown.map(l => l.i)), out = [], named = new Set(), told = new Set(), typeCount = new Map(), cap = budget + (picked.length ? 10 : 0), one = picked.length + pickedCurves.length === 1;
     for (const l of cells) l.length = 0; // the boxes that are taken, by where they are in the view, as there can be hundreds
-    const over = (b, m, f) => { const x1 = column(b[2] + m), y0 = row(b[1] - m), y1 = row(b[3] + m); for (let x = column(b[0] - m); x <= x1; x++) for (let y = y0; y <= y1; y++) if (f(cells[y * GX + x])) return true; return false; };
-    const taken = { push: b => { over(b, 0, l => void l.push(b)); } }, clear = (b, m = 0) => !over(b, m, l => { for (const o of l) if (b[0] - m < o[2] && b[2] + m > o[0] && b[1] - m * 0.4 < o[3] && b[3] + m * 0.4 > o[1]) return true; return false; });
-    for (const o of signs) { const at = o.visible && project(v1.copy(o.position)); if (at) { const g = o.geometry.parameters, w = g.width * o.scale.x * scale / at[2] / 2 * (1 + at[0] * at[0]), h = g.height * o.scale.x * scale / at[2] / 2; taken.push([at[0] - w, at[1] - h, at[0] + w, at[1] + h]); } } // the names of the districts were there first
+    up_.set(0, 1, 0).applyQuaternion(q1); const over = (b, m, f) => { const s = m + leans(b), x1 = column(b[2] + m), y0 = row(b[1] - s), y1 = row(b[3] + s); for (let x = column(b[0] - m); x <= x1; x++) for (let y = y0; y <= y1; y++) if (f(cells[y * GX + x])) return true; return false; };
+    const taken = { push: b => { over(b, 0, l => void l.push(b)); } }, clear = (b, m = 0) => !over(b, m, l => { for (const o of l) if (b[0] - m < o[2] && b[2] + m > o[0]) { const x = (Math.max(b[0], o[0]) + Math.min(b[2], o[2])) / 2, d = lean(b, x) - lean(o, x); if (b[1] + d - m * 0.4 < o[3] && b[3] + d + m * 0.4 > o[1]) return true; } return false; });
+    for (const o of signs) { const at = o.visible && project(v1.copy(o.position)); if (at) { const g = o.geometry.parameters, half = side => project(v1.set(side * g.width / 2 * o.scale.x, 0, 0).applyQuaternion(o.quaternion).add(o.position)), a = half(-1), c = half(1), h = g.height * o.scale.x * scale / at[2] / 2 * Math.hypot(at[0], at[1], 1); if (a && c && c[0] > a[0]) taken.push([a[0], at[1] - h, c[0], at[1] + h, (c[1] - a[1]) / (c[0] - a[0])]); } } // the names of the districts were there first
     // Nodes under a box: -1 when it may not go there, else how far it must come forward to pass in front of them.
     const room = (b, d, self, strict) => {
       let pull = 0;
       around(b, i => {
-        if (i === self) return; const q = i * 4, z = scr[q + 3], r = scr[q + 2] * (selNodes?.[i] ? 1.3 : 1), x = scr[q], y = scr[q + 1], k = 0.95 * r; if (x + k < b[0] || x - k > b[2] || y + k < b[1] || y - k > b[3]) return;
+        if (i === self) return; const q = i * 4, z = scr[q + 3], r = scr[q + 2] * (selNodes?.[i] ? 1.3 : 1), x = scr[q], y = scr[q + 1] - lean(b, x), k = 0.95 * r; if (x + k < b[0] || x - k > b[2] || y + k < b[1] || y - k > b[3]) return;
         const near = halo?.[i] || selNodes?.[i], graze = x + r * 0.55 < b[0] || x - r * 0.55 > b[2] || y + r * 0.55 < b[1] || y - r * 0.55 > b[3];
         if (strict ? !graze : near && !graze) { pull = -1; return false; } pull = Math.max(pull, d - z + r * z * 1.3);
       });
       return pull < 0 ? -1 : Math.ceil(pull * 12) / 12;
     };
     const ahead = (b, d, self) => { // how far a label that must be read comes forward to pass in front of every node it crosses
-      let pull = 0; around(b, i => { if (i === self) return; const q = i * 4, z = scr[q + 3], r = scr[q + 2], x = scr[q], y = scr[q + 1]; if (x + r < b[0] || x - r > b[2] || y + r < b[1] || y - r > b[3]) return; pull = Math.max(pull, d - z + r * z * 1.3); });
+      let pull = 0; around(b, i => { if (i === self) return; const q = i * 4, z = scr[q + 3], r = scr[q + 2], x = scr[q], y = scr[q + 1] - lean(b, x); if (x + r < b[0] || x - r > b[2] || y + r < b[1] || y - r > b[3]) return; pull = Math.max(pull, d - z + r * z * 1.3); });
       return Math.ceil(pull * 12) / 12;
     };
     const nodeLabel = (i, card, small = 1) => {
       if (grey?.[i] && !card || named.has(i) || !names[i]) return; const q = i * 4, d = scr[q + 3]; const must = !!tags?.[i], name = tags?.[i] ? `${tags[i]} ${names[i]}` : names[i]; if (d < 0 || out.length >= cap && !card && !must) return; const said = names[i].length > 24 ? names[i].slice(0, 14) : names[i]; if (!round && !card && !must && !selNodes?.[i] && !halo?.[i] && told.has(said)) return; /* the same name or hash again tells nothing */ const x = scr[q], y = scr[q + 1], r = scr[q + 2], sel = selNodes?.[i]; if (!card && (Math.abs(x) > 1.25 || Math.abs(y) > 1.1)) return;
       const line = atlas.line(name), sub = card ? atlas.line((i === hoverNode || nodes[i].fields) && api.about?.(i) || subs[i]) : null, h = card ? 2.45 : 1.15, w = Math.max(line.w, sub ? sub.w * 0.78 : 0) + (card ? 1.1 : 0.2), foot = y - r * (sel ? 1.42 : card ? 1.34 : halo?.[i] ? 1.28 : 1.16);
-      const e = EM * small * Math.sqrt(1 + x * x + y * y), ew = round ? e * Math.sqrt(1 + x * x) : e, b = [x - w / 2 * ew, foot - h * e, x + w / 2 * ew, foot]; let up = 0; if (!card && !must && (b[0] < walls[0] || b[2] > walls[1])) return;
+      const e = EM * small * Math.sqrt(1 + x * x + y * y), ew = round ? (slantAt(x, y), e * slant.wide) : e, b = [x - w / 2 * ew, foot - h * e, x + w / 2 * ew, foot, round ? slant.rise : 0]; let up = 0; if (!card && !must && (b[0] < walls[0] || b[2] > walls[1])) return;
       if (card && i === hoverNode && !sel) for (const s of picked) { // a hover card steps above its node when it would cover a selected one
         const a = s * 4, k = scr[a + 2] * 1.3; if (scr[a + 3] > 0 && b[0] < scr[a] + k && b[2] > scr[a] - k && b[1] < scr[a + 1] + k && b[3] > scr[a + 1] - k - 3 * e) { up = 1; b[1] = y + r * 1.42; b[3] = b[1] + h * e; break; }
       }

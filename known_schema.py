@@ -115,5 +115,5 @@ def merge(known, live=None):
         a[1] += bool(v["count"])
     names = {**known.get("areas", {}), OTHER: known.get("areas", {}).get(OTHER, "Not in the schema")}
     areas = [{"id": a, "label": names.get(a, a), "total": n, "have": None if live is None else h} for a, (n, h) in tally.items()]
-    return {"labels": (live or {}).get("labels") or {}, "types": rels, "categories": out, "links": [{"source": a, "type": r, "target": b} for a, r, b in sorted(links)],
+    return {**({"sampled": live["sampled"]} if (live or {}).get("sampled") else {}), "labels": (live or {}).get("labels") or {}, "types": rels, "categories": out, "links": [{"source": a, "type": r, "target": b} for a, r, b in sorted(links)],
             "known": {**summary(known, live), "areas": sorted(areas, key=lambda a: (a["id"] == OTHER, -a["total"], a["label"]))}}
