@@ -10,7 +10,7 @@ WEAR = """async () => {
   const LOOKS = [['sphere', 'Sphere'], ['layers', 'Layers'], ['force', 'Web'], ['radial', 'Star'], ['hierarchical', 'Tree'], ['families', 'Families']], KEYS = ['undo', 'filters', 'powers', 'home'], ids = LOOKS.map(l => l[0]), cmd = (n, args) => ({ cmd: n, ...(args && { args }) });
   const face = m => (m.data.wrist.holding ? 'pockets' : m.S.power ? 'power' : 'menu'), plan = m => boardPlan(face(m), { looks: ids });
   const act = (id, m) => { const [k, n] = id.split('/'); return k === 'layout' ? cmd('layout.set', { name: n }) : k === 'key' ? shortcut(KEYS[n], m).run : k === 'pocket' ? cmd('pocket.take', { i: +n }) : k === 'exit' ? cmd('power') : cmd('pocket.path'); };
-  Object.assign(panel.def, { size: m => { const p = plan(m); return [p.w, p.h]; }, layout: (l, m) => { for (const z of plan(m).zones) l.zone(z.id, z.x, z.y, z.w, z.h, { do: act(z.id, m) }); l.zone('back', 0, 0, l.pw, l.ph, {}); } }); panel.painted = null;
+  Object.assign(panel.def, { size: m => { const p = plan(m); return [p.w, p.h]; }, layout: (l, m) => { plan(m).zones.forEach((z, i) => { const g = z.id.startsWith('layout/') ? [i % 3 ? 0.25 : 0, i % 3 < 2 ? 0.25 : 0, i > 2 ? 0.2 : 0, i < 3 ? 0.2 : 0] : [0, 0, 0, 0]; l.zone(z.id, z.x - g[0], z.y - g[2], z.w + g[0] + g[1], z.h + g[2] + g[3], { do: act(z.id, m) }); }); l.zone('back', 0, 0, l.pw, l.ph, {}); } }); panel.painted = null;
   const ticks = [], g = window.G = createGlove({ scene, theme: __vr.theme(), icons: window.ICONS, reduceMotion: () => app.S.prefs.reduceMotion, tick: id => ticks.push(id), opened: () => { window.gloveOpened = (window.gloveOpened || 0) + 1; } }); g.ticks = ticks; for (const f of ['menu', 'power', 'pockets']) g.prepare(boardPlan(f, { looks: ids }));
   const what = m => { const [[count, unit]] = numbers(m), n = m.sel?.nodes.size || 0, on = m.G.doc.layout.name, key = k => { const s = shortcut(k, m); return { label: s.label, icon: s.icon, off: s.off }; }; return {
     place: placeName(m), connected: m.S.online !== false, busy: null, count, unit, selected: n ? num(n) : null, looks: LOOKS.map(([id, label]) => ({ id, label, on: id === on })), keys: KEYS.map(key), path: { label: 'Path', icon: 'VectorPolyline', off: carry.pockets.count < 2 },
@@ -18,7 +18,7 @@ WEAR = """async () => {
   const st = { seen: false, on: false, at: [0, 0, 0], eye: [0, 0, 0], head: [0, 1.6, 0], hot: null, tip: null, down: false, hint: false, board: null }, times = G.times = []; let was = '', last = 0, list = null;
   app.things.push({ id: 'glove', group: { visible: false }, radius: 0, hide: g.parts(), press() {}, menu() {}, frame(dt) {
     const m = ui.model || __vr.model(), now = performance.now(); if (now - last > 120 || panel.list !== list) { last = now; list = panel.list; const b = { ...boardOf(panel, face(m), { looks: ids }), ...what(m) }, k = JSON.stringify(b); if (k !== was) { was = k; st.board = b; } }
-    const o = input('left'), h = __vr.hovers().find(x => x.src !== carry.slot && x.key.startsWith('panel/wrist/')); st.seen = o.connected; st.on = carry.watch.state.on; st.at = carry.watch.state.at; st.eye = carry.watch.state.eye; st.head[0] = dev.position.x; st.head[1] = dev.position.y; st.head[2] = dev.position.z; st.hot = h ? h.key.slice(12) || null : null; if (st.hot === 'back') st.hot = null; st.tip = window.tip === false ? null : carry.touchAt(1); st.hint = !!window.hinting; st.down = !!window.pressing;
+    const left = carry.pose.hand === 'left', o = input(left ? 'left' : 'right'), h = __vr.hovers().find(x => x.src !== carry.slot && x.key.startsWith('panel/wrist/')); st.seen = o.connected && !window.unseen; st.on = carry.watch.state.on; st.at = carry.watch.state.at; st.eye = carry.watch.state.eye; st.head[0] = dev.position.x; st.head[1] = dev.position.y; st.head[2] = dev.position.z; st.hot = h ? h.key.slice(12) || null : null; if (st.hot === 'back') st.hot = null; st.tip = window.tip === false ? null : carry.touchAt(left ? 1 : 0); st.hint = !!window.hinting; st.down = !!window.pressing;
     g.cover(panel); const t0 = performance.now(); g.update(st, carry.pose, dt); times.push(performance.now() - t0); if (times.length > 900) times.shift();
   } });
 }"""
@@ -204,6 +204,90 @@ def check_glove_states(b, url):
         return f"open {open_[0]:.3f} ms a frame (95%: {open_[1]:.3f}, {open_[2]} frames), folded {shut:.3f} ms; draw calls for the whole room, both eyes, {d}; to build it all anew {built:.1f} ms"
     check("glove: what it costs", cost, pg)
     pg.context.close()
+
+
+def check_glove_edges(b, url):
+    """What goes wrong first: the tracking drops, the wrist is turned again and again, nobody wants motion, and the other hand wears it."""
+    pg = start(b, url, True)
+
+    def drops():
+        rest(pg)
+        js(pg, "window.unseen = true")
+        pg.wait_for_timeout(80)
+        soon = js(pg, "G.state().worn")
+        pg.wait_for_function("!G.state().worn", timeout=3000)
+        js(pg, "window.unseen = false")
+        pg.wait_for_function("G.state().worn", timeout=3000)
+        expect(soon, "the cuff blinks when a few frames are lost")
+        return "it waits a moment, then goes, and comes back"
+    check("glove: the hand is lost for a moment", drops, pg)
+
+    def again():
+        pg.w.look(pg)
+        pg.w.down(pg)
+        pg.wait_for_timeout(500)
+        was = js(pg, "[G.state().builds, G.state().uploads]")
+        for _ in range(2):
+            pg.w.look(pg)
+            pg.w.down(pg)
+        now = js(pg, "[G.state().builds, G.state().uploads]")
+        expect(was == now, f"opening it built or painted again: {was} {now}")
+        return "nothing is built and nothing is painted"
+    check("glove: it is opened again and again", again, pg)
+
+    def still():
+        run(pg, "pref", key="reduceMotion", value=True)
+        js(pg, "(() => { const u = G.update; window.part = 0; G.update = (s, p, dt) => { u(s, p, dt); const k = G.state().open; if (k > 0 && k < 1) window.part++; }; })()")
+        pg.w.look(pg)
+        pg.w.point(pg, "layout/layers")
+        pg.wait_for_function("G.state().hot === 'layout/layers'")
+        pg.wait_for_timeout(100)
+        a = js(pg, "G.state().parts['layout/layers']")
+        pg.wait_for_timeout(300)
+        z = js(pg, "G.state().parts['layout/layers']")
+        js(pg, "window.pressing = true")
+        pg.wait_for_timeout(100)
+        low = js(pg, "G.state().parts['layout/layers'][0]")
+        js(pg, "window.pressing = false")
+        pg.w.down(pg)
+        run(pg, "pref", key="reduceMotion", value=False)
+        expect(js(pg, "window.part") == 0, "it was seen half open")
+        expect(a == z and a[0] > 0.007, (a, z))
+        expect(low < 0, f"a press does not go down: {low}")
+        return "there at once, no sway, and a press goes down"
+    check("glove: without motion", still, pg)
+
+    def rare():
+        js(pg, "(() => { const u = G.update; let b = null; G.update = (s, p, dt) => { if (!window.rare || !s.board) return u(s, p, dt); if (b?.from !== s.board || b.rare !== window.rare) b = { ...s.board, ...window.rare, from: s.board, rare: window.rare }; const k = s.board; s.board = b; u(s, p, dt); s.board = k; }; })()")
+        js(pg, """(async () => { const { boardPlan } = await import('/vr/glove.js'), ids = ['wall', 'layers', 'force', 'radial', 'hierarchical', 'families']; window.rare = { ...boardPlan('menu', { looks: ids }), place: 'Data model', count: '1,204', unit: 'categories', note: '1,204 of 2,310 categories', looks: ids.map((id, i) => ({ id, label: ['Around you', 'Layers', 'Web', 'Star', 'Tree', 'Families'][i], on: i === 0, off: i === 3 })) }; })()""")
+        rest(pg)
+        shot(pg, "model-closed")
+        pg.w.look(pg)
+        shot(pg, "model-open")
+        js(pg, """(async () => { const { boardPlan } = await import('/vr/glove.js'), tools = ['a', 'b', 'c']; window.rare = { ...boardPlan('power', { tools }), power: { label: 'Time travel', icon: 'AutoFix', tools: [{ id: 'a', label: 'Play', icon: 'Play' }, { id: 'b', label: 'Newest first', icon: 'Filter', on: true }, { id: 'c', label: 'Undo', icon: 'Undo', off: true }] } }; })()""")
+        shot(pg, "tools-open")
+        js(pg, "window.rare = null")
+        pg.w.down(pg)
+        return "the data model with Around you, and a power with three keys"
+    check("glove: the faces that are seldom seen", rare, pg)
+    pg.context.close()
+    for hand in (False, True):
+        who = "hand" if hand else "controller"
+        pg = start(b, url, hand)
+
+        def other():
+            run(pg, "pref", key="mainHand", value="left")
+            js(pg, "([yaw, roll]) => { input('left').position.set(-0.3, 0.95, -0.15); pose(input('left'), 0, 0); input('right').position.set(0.13, 1.28, -0.42); pose(input('right'), 8, -12, 0); }", [0, 0])
+            shot(pg, f"right-closed-{who}", 500)
+            s = js(pg, "G.state()")
+            expect(s["worn"] and s["open"] == 0 and s["bare"] == hand and js(pg, "C().pose.hand") == "right", s)
+            js(pg, """async () => { const { Quaternion, Matrix4, Vector3 } = await import('three'), o = input('right'), p = C().pose; o.position.set(0.05, 1.3, -0.38); if (dev.primaryInputMode !== 'hand') return pose(o, 85, 5, 50);
+              const frame = (z, y) => { const a = new Vector3(...z).negate().normalize(), b = new Vector3(...y).addScaledVector(a, -a.dot(new Vector3(...y))).normalize(); return new Matrix4().makeBasis(new Vector3().crossVectors(b, a), b, a); }; pose(o, 0, 0, 0); await new Promise(r => setTimeout(r, 300)); const q = new Quaternion().setFromRotationMatrix(frame([-1, 0.05, -0.1], [-0.1, 0.75, 0.65]).multiply(frame(p.along, p.back).invert())); o.quaternion.set(q.x, q.y, q.z, q.w); }""")
+            pg.wait_for_function("W().on && G.state().open === 1", timeout=8000)
+            shot(pg, f"right-open-{who}", 400)
+            return "the same on the right arm"
+        check(f"glove: a left-handed wearer, {who}", other, pg)
+        pg.context.close()
 
 
 def check_glove_controller(b, url):

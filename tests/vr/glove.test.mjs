@@ -20,6 +20,10 @@ test('the zones of a panel come over in degrees, and a panel that is away has th
   assert.deepEqual(boardOf({ visible: true, pw: 864, ph: 360, list: { zones: [{ id: 'back', x: 0, y: 0, w: 864, h: 360 }, { id: 'key/0', x: 36, y: 72, w: 180, h: 144 }] } }), { w: 24, h: 10, zones: [{ id: 'key/0', x: 1, y: 2, w: 5, h: 4 }] });
   assert.deepEqual(boardOf({ visible: false, list: { zones: [] } }, 'power'), plans.power); assert.deepEqual(boardOf(null, 'pockets'), plans.pockets);
 });
+test('the real panel, whose zones reach over the gaps, gives the very plan that was built ahead', () => {
+  const p = plans.menu, zones = p.zones.map((z, i) => { const l = z.id.startsWith('layout/'), a = l && i % 3 ? 0.255 : 0, b = l && i % 3 < 2 ? 0.255 : 0, c = l && i > 2 ? 0.2 : 0, d = l && i < 3 ? 0.2 : 0; return { id: z.id, x: (z.x - a) * 36, y: (z.y - c) * 36, w: (z.w + a + b) * 36, h: (z.h + c + d) * 36 }; });
+  assert.deepEqual(boardOf({ visible: true, pw: p.w * 36, ph: Math.round(p.h * 36), list: { zones } }, 'menu', { looks: LAYOUTS }), p);
+});
 test('a plan that differs by the rounding of pixels keeps its shapes', () => {
   const p = plans.menu, near = { ...p, zones: p.zones.map(z => ({ ...z, x: z.x + 0.02, w: z.w + 0.25 })) }; assert.ok(samePlan(p, near)); assert.ok(!samePlan(p, plans.short)); assert.ok(!samePlan(p, { ...p, zones: p.zones.map((z, i) => (i ? z : { ...z, id: 'layout/wall' })) }));
 });
