@@ -7,9 +7,9 @@ import { FONT, wrap } from './panels/_kit.js';
 const DEG = Math.PI / 180, STEP = 45, DEAD = 4, BACK = 3.4, STICKY = 7; // degrees the ray moves: out of the middle, back into it, and past the edge of a slice before the next one takes over
 const HALF = 12, HOLE = 0.335, FRONT = 41; // degrees from the middle to the rim as the eye sees it, the part of it that is the hole, and drawn over every panel, under the hands
 const S = 832, PX = S / 2 / (HALF * 1.03), CW = S * 2 / 5, CH = 236, R = HALF * PX; // pixels: one plate, one degree, a cell for the middle, the radius
-const INK = {
-  dark: { fill: '#2a2d34', edge: '#565c67', hole: '#1d1f24', text: '#f2f3f5', muted: '#a0a4ab', pale: '#737983', palefill: '#24272d', on: '#148f8a', rim: '#2dd4bf', offOn: '#4a505a' },
-  light: { fill: '#ffffff', edge: '#b9bec6', hole: '#f3f4f6', text: '#303030', muted: '#666b73', pale: '#a0a4ab', palefill: '#f3f4f6', on: '#148f8a', rim: '#0f6f6b', offOn: '#8a9099' },
+const INK = { // dark glass in a metal rim, as the menu on the wrist (LOOK in glove.js), in both themes
+  dark: { fill: '#1d2328', edge: '#59636d', hole: '#0e1216', text: '#f3ead7', icon: '#2dd4bf', muted: '#a3abb3', pale: '#667079', palefill: '#14181c', on: '#14706a', rim: '#2dd4bf', offOn: '#3a434b' },
+  light: { fill: '#1d2328', edge: '#8a949e', hole: '#0e1216', text: '#f3ead7', icon: '#2dd4bf', muted: '#a3abb3', pale: '#667079', palefill: '#14181c', on: '#14706a', rim: '#2dd4bf', offOn: '#3a434b' },
 };
 
 /** The slice for a ray that went dx degrees to the right and dy up: 0 is the top one, then clockwise. -1: the middle. last: the one pointed at before, which stays a little longer. */
@@ -40,12 +40,12 @@ export function createWheel({ scene, icons = {}, theme = 'dark' }) {
   function paint() {
     const C = INK[theme] || INK.dark; g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     for (const on of [false, true]) {
-      const cx = S / 2 + (on ? S : 0), cy = S / 2; if (!on) { g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = C.hole; g.fill(); } // behind the gaps, so that no graph shines through
+      const cx = S / 2 + (on ? S : 0), cy = S / 2; if (!on) { g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = C.hole; g.fill(); g.beginPath(); g.arc(cx, cy, R + 3, 0, 7); g.strokeStyle = C.edge; g.lineWidth = 8; g.stroke(); g.beginPath(); g.arc(cx, cy, R - 1, 0, 7); g.strokeStyle = '#0b0e11'; g.lineWidth = 2; g.stroke(); } // behind the gaps, so that no graph shines through, and the rim
       list.forEach((s, k) => {
-        const a = (k * STEP - 90) * DEG, half = (STEP / 2) * DEG, r0 = HOLE * R + 5, r1 = R - 2, gap = r => 4 / r, off = !!s.off, ink = on ? '#ffffff' : off ? C.pale : C.text;
-        g.beginPath(); g.arc(cx, cy, r1, a - half + gap(r1), a + half - gap(r1)); g.arc(cx, cy, r0, a + half - gap(r0), a - half + gap(r0), true); g.closePath(); g.fillStyle = on ? off ? C.offOn : C.on : off ? C.palefill : C.fill; g.fill(); g.strokeStyle = on && !off ? C.rim : C.edge; g.lineWidth = on ? 5 : 2.5; g.stroke();
+        const a = (k * STEP - 90) * DEG, half = (STEP / 2) * DEG, r0 = HOLE * R + 5, r1 = R - 6, gap = r => 4 / r, off = !!s.off, ink = on ? '#ffffff' : off ? C.pale : C.text;
+        g.beginPath(); g.arc(cx, cy, r1, a - half + gap(r1), a + half - gap(r1)); g.arc(cx, cy, r0, a + half - gap(r0), a - half + gap(r0), true); g.closePath(); g.fillStyle = on ? off ? C.offOn : C.on : off ? C.palefill : C.fill; g.fill(); if (!off) { const shine = g.createRadialGradient(cx, cy, r0, cx, cy, r1); shine.addColorStop(0, on ? '#2dd4bf40' : '#00000040'); shine.addColorStop(1, on ? '#2dd4bf00' : '#ffffff14'); g.fillStyle = shine; g.fill(); } g.strokeStyle = on && !off ? C.rim : '#39424b'; g.lineWidth = on ? 5 : 2.5; g.stroke();
         const flat = k % 4 === 2, x = cx + Math.cos(a) * R * 0.685, y = cy + Math.sin(a) * R * 0.69 + (k % 4 ? 0 : -0.1 * PX), most = R * (k % 4 === 0 ? 0.49 : flat ? 0.55 : 0.52); // names keep off the edges
-        icon(s.icon, x, y - 1.15 * PX, 2.3 * PX, ink); line(s.label, x, y + 1.0 * PX, 1.45, on ? 600 : 500, ink, most);
+        icon(s.icon, x, y - 1.15 * PX, 2.3 * PX, on || off ? ink : C.icon); line(s.label, x, y + 1.0 * PX, 1.45, on ? 600 : 500, ink, most);
       });
     }
     g.beginPath(); g.arc(S / 2, S / 2, HOLE * R - 3, 0, 7); g.fillStyle = C.hole; g.fill(); g.strokeStyle = C.edge; g.lineWidth = 2.5; g.stroke();
