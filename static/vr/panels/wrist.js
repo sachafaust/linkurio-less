@@ -20,9 +20,9 @@ export function placeName(m) {
 /** How much is on show: { text, short }. In the data model it says whether that is everything. short: the model had to leave something out. */
 export function countOf(m) {
   const { S, G } = m; if (S.room !== 'model') return { text: plural(G.counts?.nodes ?? G.nodes.length, 'node'), short: false };
-  const d = m.data?.datamodel, n = G.nodes.length, total = d?.model?.total ?? n, held = d?.model?.nodes?.size ?? n; if (d?.model?.left > 0) return { text: `${num(n)} of ${num(total)} categories`, short: true };
-  if (n < held) return { text: `${num(n)} of ${num(held)} categories`, short: false }; if (d?.area && d.area !== '*') return { text: `${num(n)} in ${d.known?.areas?.find(a => a.id === d.area)?.label || d.area}`, short: false };
-  return { text: !d?.area && d?.known ? `${num(n)} in your data` : `All ${plural(n, 'category', 'categories')}`, short: false };
+  const d = m.data?.datamodel, n = G.nodes.length, total = d?.model?.total ?? n, held = d?.model?.nodes?.size ?? n; if (d?.model?.left > 0) return { text: `${num(n)} of ${num(total)} types`, short: true };
+  if (n < held) return { text: `${num(n)} of ${num(held)} types`, short: false }; if (d?.area && d.area !== '*') return { text: `${num(n)} in ${d.known?.areas?.find(a => a.id === d.area)?.label || d.area}`, short: false };
+  return { text: !d?.area && d?.known ? `${num(n)} in your data` : `All ${plural(n, 'type')}`, short: false };
 }
 /** Everything there is to read and to press on the wrist, as plain data: this panel draws from it, and so can another picture of the same display.
  *  It is made from m alone, also while the display is away. s: the state of the panel, which knows whether two pockets are being chosen.

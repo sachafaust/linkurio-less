@@ -10,7 +10,7 @@ const model = ({ S = {}, nodes = 3, counts = { nodes: 164 }, sel = 0, pockets = 
 
 test('the readout has one number and one word, in both rooms', () => {
   const a = words(model()); assert.deepEqual([a.count, a.unit, a.selected, a.note], ['164', 'nodes', null, '164 nodes']); assert.equal(words(model({ counts: { nodes: 1 } })).unit, 'node'); assert.equal(words(model({ sel: 3 })).selected, '3');
-  const m = words(model({ S: { room: 'model' }, nodes: 1204, data: { datamodel: { area: '*', model: { total: 2310, left: 1106, nodes: new Map() } } } })); assert.deepEqual([m.count, m.unit, m.place], ['1,204', 'categories', 'Data model']); assert.match(m.note, /1,204 of 2,310/); for (const w of [a.unit, m.unit]) assert.doesNotMatch(w, / /);
+  const m = words(model({ S: { room: 'model' }, nodes: 1204, data: { datamodel: { area: '*', model: { total: 2310, left: 1106, nodes: new Map() } } } })); assert.deepEqual([m.count, m.unit, m.place], ['1,204', 'types', 'Data model']); assert.match(m.note, /1,204 of 2,310/); for (const w of [a.unit, m.unit]) assert.doesNotMatch(w, / /);
 });
 test('it says what is going on: a layout, a load, no connection, a power', () => {
   assert.equal(words(model({ S: { looking: 'radial' } })).busy, 'Arranging'); assert.equal(words(model({ S: { busy: { label: 'Loading…' } } })).busy, 'Loading…'); assert.equal(words(model({ S: { online: false } })).connected, false);

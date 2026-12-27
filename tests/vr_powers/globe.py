@@ -185,6 +185,7 @@ def check_globe_hand(b, url):
         pg.wait_for_timeout(500)
         a = D.js(pg, NOW)
         expect(a["held"] == 2, a)
+        expect(D.js(pg, "[0, 1].every(i => __vr.powers.uses(i))"), "a turn of the globe could open the display on the wrist")
         D.shot(pg, "globe-palms")
         for i in range(16):
             palms(pg, 0.17 + i * 0.016)
@@ -206,6 +207,7 @@ def check_globe_hand(b, url):
         pg.wait_for_timeout(400)
         a = D.js(pg, NOW)
         expect(a["held"] == 1, a)
+        expect(not D.js(pg, "[0, 1].some(i => __vr.powers.uses(i))"), "the wrist stays shut with one hand on the globe")
         D.js(pg, "(() => { const p = dev.hands.right.position; p.set(p.x - .2, p.y, p.z); })()")
         pg.wait_for_timeout(700)
         z = D.js(pg, NOW)

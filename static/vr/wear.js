@@ -14,7 +14,7 @@ export const faceOf = m => (m.data?.wrist?.holding ? 'pockets' : m.S.power ? 'po
 export function words(m, { choose = null, tools = [] } = {}) {
   const { S, G } = m, model = S.room === 'model', w = m.data.wrist, n = model ? G.nodes.length : G.counts?.nodes ?? G.nodes.length, picked = m.sel?.nodes.size || 0, here = p => p.source.id === S.source?.id, power = S.power && powerOf(S.power);
   return {
-    place: placeName(m), connected: S.online !== false, busy: S.looking ? 'Arranging' : S.busy?.label || null, count: num(n), unit: model ? n === 1 ? 'category' : 'categories' : n === 1 ? 'node' : 'nodes', selected: picked ? num(picked) : null, note: countOf(m).text,
+    place: placeName(m), connected: S.online !== false, busy: S.looking ? 'Arranging' : S.busy?.label || null, count: num(n), unit: model ? n === 1 ? 'type' : 'types' : n === 1 ? 'node' : 'nodes', selected: picked ? num(picked) : null, note: countOf(m).text,
     looks: looks(m).map(({ id, label, on, working, off }) => ({ id, label, on, working, off: !!off })), keys: (S.prefs?.wristKeys || []).slice(0, 4).map(name => { const s = shortcut(name, m); return { label: s.label, icon: s.icon, off: !!s.off }; }),
     path: { label: choose ? choose.length ? 'Press one more' : 'Press two' : 'Path', icon: 'VectorPolyline', on: !!choose, off: w.pockets.filter(p => p && here(p)).length < 2 },
     pockets: w.pockets.map((p, i) => { if (!p) return null; const { color, icon, letter } = m.style.node(p.node); return { label: m.style.nodeCaption(p.node), color, icon, letter, here: here(p), chosen: !!choose?.includes(i) }; }), holding: w.holding, target: w.target, replaces: w.replaces,

@@ -18,6 +18,7 @@
 //     clear          true: no haze over what is far away, for a picture that goes all round the wearer
 //     wheel(by)      the wheel of the mouse and the zoom commands. Left out: they scale the graph
 //     alone          true: no panels while this lasts but the way out, both hands are full
+//     uses(id)       true: this hand is at work, so a turn of its wrist does not open the display on it
 //     hide           objects that a clean screenshot leaves out
 //     stop(why)      puts everything back. why: 'close' | 'room' | 'changed' | 'other' | 'exit'
 // How one gets out is the same for all of them and nothing that a power decides: exit.js, and `close` in input.js.
@@ -72,7 +73,7 @@ export function createPowers(kit) {
     fist: src => { const s = kit.source(src); return s?.kind === 'hand' && kit.shape(s) === 'fist' && fingertip(kit, s) < 0.1; },
     /** True: the graph is not to do anything with it. */
     intent(i) { if (!on) return false; if (on.intent?.(i)) return true; return KEEPS.has(i.type) || i.type === 'drag' && ['node', 'stroke', 'badge'].includes(i.verb); },
-    positions: () => on?.positions?.() || null, paint: shown => on?.paint?.(shown), undo: () => !!on?.undo?.(), redo: () => !!on?.redo?.(), bar: () => on?.bar?.() || {}, hide: () => on?.hide || [],
+    positions: () => on?.positions?.() || null, paint: shown => on?.paint?.(shown), undo: () => !!on?.undo?.(), redo: () => !!on?.redo?.(), bar: () => on?.bar?.() || {}, hide: () => on?.hide || [], uses: id => !!on?.uses?.(id),
     changed(G, same = false) { if (on && !on.changed?.(G, same)) api.stop('changed'); },
   };
   return api;

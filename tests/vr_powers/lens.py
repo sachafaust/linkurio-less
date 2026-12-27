@@ -1,6 +1,7 @@
 """The director's frame: between two controllers or hands, or in front of one; its layers, and the picture through it."""
 import run_vr_desk_tests as D
 from run_vr2_tests import check, expect
+from vr_powers import wrist
 
 ON = "__vr.powers.on"
 # right and left hand in front of the eyes, given in metres to the right, up and forward of the head
@@ -144,6 +145,36 @@ def check_lens_controller(b, url):
 
 def check_lens_hand(b, url):
     frame(b, url, True)
+
+
+# A frame of two L shapes, the left palm away from the face: the back of that hand is before the eyes, as when one looks at a watch.
+CORNERS = """async () => { const { Quaternion, Matrix4, Vector3 } = await import('three'), o = input('left'); pose(o, 0, 0, 0); await new Promise(r => setTimeout(r, 300));
+  const p = C().pose, turned = (z, y) => { const a = new Vector3(...z).negate().normalize(), b = new Vector3(...y).addScaledVector(a, -a.dot(new Vector3(...y))).normalize(); return new Matrix4().makeBasis(new Vector3().crossVectors(b, a), b, a); };
+  const q = new Quaternion().setFromRotationMatrix(turned([1, 0.05, -0.15], [0.15, 0.1, 1]).multiply(turned(p.along, p.back).invert())); o.quaternion.set(q.x, q.y, q.z, q.w); o.position.set(-0.15, 1.5, -0.5); input('right').position.set(0.16, 1.68, -0.5); }"""
+
+
+def check_lens_wrist(b, url):
+    """The hands that make the frame do not open the display on the wrist, and a look at the wrist still does."""
+    pg = D.page(b, url, hand=True)
+    D.js(pg, wrist.SETUP)
+
+    def corners():
+        start(pg)
+        D.js(pg, CORNERS)
+        pg.wait_for_function(ON + ".both", timeout=5000)
+        D.js(pg, "() => { window.opened = 0; window.held = 0; window.watching = setInterval(() => { opened += W().on; held += __vr.powers.on.both; }, 10); }")
+        pg.wait_for_timeout(1500)
+        got = D.js(pg, "() => { clearInterval(watching); return { opened, held, back: C().pose.back[2] }; }")
+        expect(got["back"] > 0.8 and got["opened"] == 0 and got["held"] > 20 and D.js(pg, ON + ".both"), got)
+        D.shot(pg, "power-lens-corners")
+        D.js(pg, f"() => {{ pose(dev, 0, -15, 0); input('right').position.set(...{D.T.RIGHT}); }}")  # the frame is let go
+        wrist.look(pg)
+        expect(D.js(pg, "__vr.S.power") == "lens", "the frame has ended")
+        wrist.down(pg)
+        D.quiet(pg)
+        return got
+    check("lens: a frame of two bare hands keeps the wrist shut", corners, pg)
+    pg.context.close()
 
 
 def check_lens_flat(b, url):
