@@ -4,7 +4,7 @@
 
 **Explore your cloud graph in the browser, or step inside it in VR.**
 
-[![Demo of the graph in VR on a Meta Quest: shelves of the data schema, the powers on a glove, a path between two nodes, a black hole, the graph as a globe between two hands, and a shockwave](docs/vr-demo.webp)](https://github.com/user-attachments/assets/8fcde493-f693-4d9c-865d-054a7d32f136)
+[![Demo of the graph in VR on a Meta Quest: shelves of the data schema, the powers on a glove, a path between two nodes, a black hole, the graph as a globe between two hands, and a shockwave](docs/vr-demo.webp)](#your-graph-in-vr)
 
 **[▶ Watch the 35-second demo, with sound](https://github.com/user-attachments/assets/8fcde493-f693-4d9c-865d-054a7d32f136)** · [Try it in VR or 3D](#in-3d-and-vr-if-you-want-it)
 
