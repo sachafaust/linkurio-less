@@ -30,7 +30,7 @@ export function createSigns(parent) {
       const to = m.geometry.attributes.position; to.array.set(flat); for (let i = 0; i < flat.length; i += 3) bend(to.array, i, out); to.needsUpdate = true;
     }
   }
-  return { group, place,
+  return { group, place, /** The meshes with the names, so that no caption is put over them. */ names: () => (group.visible ? group.children.filter(m => !m.userData.flat) : []),
     /** list: the districts of wallOf(), or null to take them away. */
     show(list, dark) { group.visible = !!list; if (!list || list === shown && dark === theme) return; shown = list; theme = dark; drop(); group.add(patches(list, dark)); for (const d of list) if (d.w > 5) group.add(name(d, dark)); place(far); },
     dispose() { drop(); group.removeFromParent(); } };

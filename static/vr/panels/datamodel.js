@@ -4,7 +4,7 @@
 // Everything here reads /api/schema only. The graph on the canvas waits, as it was, in its own history.
 import { mark } from '../text.js';
 import { setPositions } from '../doc.js';
-import { around, besideOf, docOf, held, idOf, isWhole, linksOf, only, readModel, roundOf, wallOf } from '../schema.js';
+import { around, besideOf, docOf, fullOf, held, idOf, isWhole, linksOf, only, readModel, roundOf, shownLines, wallOf } from '../schema.js';
 import { modeKeys, sourceKey } from './_frame.js';
 import { BAR, T, gate, measure, num, plural } from './_kit.js';
 import { cacheItem, cacheText, failed, readCache, wholeGraph } from './_server.js';
@@ -15,7 +15,7 @@ const WAIT = 'Still loading. Try again in a moment.';
 const M = () => app.data.datamodel || {}, here = () => app.S.room === ROOM, nodeAt = id => M().model?.nodes.get(id) || null;
 const keyOf = s => JSON.stringify([Object.entries(s.categories || {}).map(([c, v]) => [c, v.count, Object.keys(v.props || {}).length]), (s.links || []).length, app.style.version]);
 
-const MOST = { nodes: 2000, edges: 5000 }; // what the view can draw. The canvas budget is for the graph; here nothing may be missing
+const MOST = { nodes: 4000, edges: 8000 }; // what the view can draw. The canvas budget is for the graph; here nothing may be missing
 /** What the room shows of each source: '' what its data holds, '*' the whole schema, or one module of it. At first the whole schema, unless the data has nothing to do with it. */
 const shows = new Map(), sorts = new Map(), byNow = () => sorts.get(app.S.source?.id) || 'name', whole = k => !!k && (k.have == null || k.have > 0 || !Object.keys(app.S.schema?.categories || {}).length), knownOf = () => M().known || app.S.schema?.known || app.S.source?.known || null, areaNow = () => shows.get(app.S.source?.id) ?? (whole(app.S.source?.kind === 'graphql' ? app.S.schema?.known || app.S.source?.known : app.S.schema?.known) ? '*' : ''), areaOf = (m, id) => m.data.datamodel?.known?.areas?.find(a => a.id === id);
 /** Lays the wall out, a few milliseconds at a time, so the headset keeps its rate. */
@@ -31,7 +31,7 @@ async function load(first = []) {
     const schema = await app.api(full ? '/api/schema?known=1' : gql ? '/api/schema?full=1' : '/api/schema', null, { ms: 120000 }); if (mine !== asked || src !== app.S.source?.id) return false; if (!gql && !full) { app.S.schema = schema; if (schema.known) return load(first); } void readCache(app); const has = held(schema);
     if (area ? !schema.known || area !== '*' && !schema.known.areas.some(a => a.id === area) : schema.known && !gql && !Object.keys(has.categories).length) { if (shows.get(src) === area || !area) { if (area) shows.set(src, ''); else shows.set(src, '*'); return load(first); } } // another database now, or an empty one
     const part = area && area !== '*' ? only(schema, area) : full && !area ? has : schema, key = `${area}|${by}|${keyOf(part)}`;
-    if (!d.model || d.key !== key || first.length || d.src !== src) { const got = await build(part, first, mine, area, by); if (!got || src !== app.S.source?.id) return false; await app.warm?.(got.districts); if (mine !== asked || src !== app.S.source?.id) return false; kept = stillOut(); app.data.datamodel = { ...got, schema, key, src, area, by, known: schema.known || null }; } else { kept = stillOut(); const k = schema.known || null, old = d.known; Object.assign(app.data.datamodel, { schema, known: k && !k.areas && old?.areas && k.have === old.have && k.version === old.version ? old : k }); } return true;
+    if (!d.model || d.key !== key || first.length || d.src !== src) { const got = await build(part, first, mine, area, by); if (!got || src !== app.S.source?.id) return false; await app.warm?.(got.districts); if (mine !== asked || src !== app.S.source?.id) return false; kept = stillOut(); app.data.datamodel = { ...got, schema, full: fullOf(schema), key, src, area, by, known: schema.known || null }; } else { kept = stillOut(); const k = schema.known || null, old = d.known; Object.assign(app.data.datamodel, { schema, full: fullOf(schema), known: k && !k.areas && old?.areas && k.have === old.have && k.version === old.version ? old : k }); } return true;
   } catch (e) { if (mine === asked) app.say({ text: failed(e), ms: 6000, error: true, cue: 'refused' }); return false; } finally { clearTimeout(slow); if (busy && app.S.busy === busy) app.setBusy(null); }
 }
 const wall = () => docOf(M().model, null, M().pos, { name: 'wall' });
@@ -41,11 +41,11 @@ const nameOf = id => nodeAt(id)?.category || 'a category';
 
 /** What to say when a model shows. All of it, or what the limit left out. */
 function told(name = '') {
-  const { model, known: k, area } = M(), own = k && area === '*' ? model.total - k.total : 0, who = name ? `${name}: ` : '', all = `${plural(model.total, 'category', 'categories')} and ${plural(model.links.length + [...model.nodes.values()].reduce((a, n) => a + n.loops.length, 0), 'link')}`;
+  const { model, known: k, area } = M(), own = k && area === '*' ? model.total - k.total : 0, who = name ? `${name}: ` : '', all = `${plural(model.total, 'type')} and ${plural(model.links.length + model.selfs.length, 'link')}`, lone = M().full.lone.length;
   const part = M().area && M().area !== '*' && M().known.areas.find(a => a.id === M().area);
-  if (part) return app.say({ ms: 7000, text: `${part.label}: ${plural(part.total, 'category', 'categories')}${part.have == null ? '' : part.have === part.total ? ', all in your data' : `, ${num(part.have)} in your data. The grey ones are not`}.` });
+  if (part) return app.say({ ms: 7000, text: `${part.label}: ${plural(part.total, 'type')} of ${num(M().full.types)}${part.have == null ? '' : part.have === part.total ? ', all in your data' : `, ${num(part.have)} in your data. The grey ones are not`}.` });
   app.say({ ms: 9000, text: model.left ? `${who}${name ? 'the' : 'The'} ${num(model.nodes.size)} categories with the most links, of ${num(model.total)}. Find lists them all.`
-    : area === '*' && k ? `${name || `All of ${k.name}${k.version ? ` ${k.version}` : ''}${own > 0 ? `, and ${num(own)} of your own` : ''}`}: ${all}.${k.have == null || k.have === k.total ? '' : k.have ? ` Your data holds ${num(heldOf(model))}; the others are grey.` : ' Your data holds none of them yet, so all are grey.'}` : `${who || 'What your data holds: '}${all}.` });
+    : area === '*' && k ? `${name || `All of ${k.name}${k.version ? ` ${k.version}` : ''}${own > 0 ? `, and ${num(own)} of your own` : ''}`}: ${all}.${k.have == null || k.have === k.total ? '' : k.have ? ` Your data holds ${num(heldOf(model))}; the others are grey.` : ' Your data holds none of them yet, so all are grey.'}${lone > 9 ? ` ${num(lone)} have no link in the schema: their ring is broken.` : ''}` : `${who || 'What your data holds: '}${all}.` });
 }
 const heldOf = model => [...model.nodes.values()].filter(n => n.count !== 0).length;
 /** The first time in the headset the controllers say what they do here, the left one too. */
@@ -98,6 +98,12 @@ const commands = {
     if (!here()) return false; if (app.S.busy) return app.refuse(WAIT); const src = app.S.source.id, was = areaNow(), areas = M().known; app.ui.close('model-areas'); shows.set(src, id); const ok = await load(); if (src !== app.S.source.id) return false;
     if (!ok) { if (shows.get(src) === id) shows.set(src, was); return false; } if (!here()) return false; if (!M().model.nodes.size) { shows.set(src, was); await load(); return app.refuse('There is nothing to show for it'); } M().known ||= areas; app.enter(ROOM, wallNow()); told(); return true;
   },
+  /** What the picture shows of the schema, and what it leaves out. */
+  'model.shown'() { if (!here() || !M().model) return app.refuse(WAIT); app.ui.closeMenu(); app.ui.toggle('model-shown'); app.touch(); return true; },
+  /** Everything: the whole schema of the source, also what the data does not hold, with every link. */
+  async 'model.all'() {
+    if (!here()) return false; app.ui.close('model-shown'); if (knownOf() && areaNow() !== '*' && !await commands['model.area']({ id: '*' })) return false; if (!isWhole(app.S.doc, M().model)) commands['model.whole'](); return true;
+  },
   'model.find'() { app.ui.closeMenu(); app.ui.open('model-find'); app.ui.focus('model-find', 'q'); app.touch(); return true; },
   /** Goes to a category by name. One that the limit left out comes in with what it links to. */
   async 'model.go'({ name }) {
@@ -127,12 +133,13 @@ async function place(only, token = null) {
 
 // ---------- the bar and the keys ------------------------------------------------------------
 const top = {
-  name: 'model-top', slot: 'top', room: ROOM, look: 'bar', size: [67, 4.8],
+  name: 'model-top', slot: 'top', room: ROOM, look: 'bar', size: [73, 4.8],
   layout(l, m) {
     const y = 0.7, s = 3.4, h = m.history, d = m.data.datamodel || {}, n = m.G.doc.nodes.size, all = d.model?.nodes.size || n, x = modeKeys(l, m, 0.7) + 0.4;
     l.iconKey({ bar: true, id: 'undo', icon: 'ArrowLeft', tip: 'Undo', off: h?.canUndo ? null : 'Nothing to undo', do: cmd('undo') }, x, y, s); l.iconKey({ bar: true, id: 'redo', icon: 'ArrowRight', tip: 'Redo', off: h?.canRedo ? null : 'Nothing to redo', do: cmd('redo') }, x + s, y, s);
-    const tx = x + 2 * s + 0.6, part = areaOf(m, d.area) || (d.area === '*' ? d.known : null), sx = 38.6; l.put(d.area === '*' ? 'The whole schema' : part?.label || (d.known ? 'What your data holds' : 'Data model'), tx, 1.65, { color: BAR.text, weight: 600, w: sx - tx - 0.5 }); l.put(n === all ? d.area === '*' && d.known?.have != null ? `${num(all)}, ${num(heldOf(d.model))} in your data` : part && part.have != null ? `${num(part.total)}, ${num(part.have)} in your data` : `${num(all)} categories` : `${num(n)} of ${num(all)} categories`, tx, 3.35, { color: BAR.muted, size: T.small, w: sx - tx - 0.5 });
-    const fx = (m.S.sources || []).length > 1 ? sourceKey(l, m, sx) + 0.6 : sx, fw = l.pw - 0.7 - fx; l.box(fx, 0.65, fw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put(fw < 13 ? 'Find' : 'Find a category', fx + 0.9, 2.4, { color: '#757575', w: fw - 3.7 }); l.glyph('Magnify', fx + fw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', fx, 0.65, fw, 3.5, { do: cmd('model.find'), tip: 'Find a category' });
+    const tx = x + 2 * s + 0.6, part = areaOf(m, d.area) || (d.area === '*' ? d.known : null), lines = m.G.nodes.length && d.full ? shownLines(m.data.drawn?.() || { nodes: n, links: m.G.counts.shownCurves }, d.full) : ['', ''], least = lines[0].startsWith('All ') && lines[1].startsWith('All '), sub = least ? `${lines[0]} and ${lines[1].slice(4)}` : lines.join(', '), sx = tx + Math.max(13, Math.ceil(measure(sub, Math.round(T.small * 36), 400) / 36 + 3.2));
+    l.put(d.area === '*' ? 'The whole schema' : part?.label || (d.known ? 'What your data holds' : 'Data model'), tx, 1.65, { color: BAR.text, weight: 600, w: sx - tx - 2.6 }); l.put(sub, tx, 3.35, { color: least ? BAR.muted : '#f3c46a', size: T.small, w: sx - tx - 2.4 }); l.glyph('MenuDown', sx - 1.6, 2.4, 1.6, BAR.muted); l.zone('shown', tx - 0.4, 0.4, sx - tx, 4, { do: cmd('model.shown'), tip: 'What is on show, and what is not' });
+    const fx = (m.S.sources || []).length > 1 ? sourceKey(l, m, sx + 0.3) + 0.6 : sx + 0.3, fw = l.pw - 0.7 - fx; l.box(fx, 0.65, fw, 3.5, { r: 0.35, fill: '#ffffff' }); l.put(fw < 13 ? 'Find' : 'Find a category', fx + 0.9, 2.4, { color: '#757575', w: fw - 3.7 }); l.glyph('Magnify', fx + fw - 1.7, 2.4, 1.9, '#757575'); l.zone('search', fx, 0.65, fw, 3.5, { do: cmd('model.find'), tip: 'Find a category' });
   },
 };
 /** The pictures of the model, in the order of the menu. All of them stand round the wearer. */
@@ -158,12 +165,12 @@ const go = n => cmd('model.go', { name: n.category });
 const awayOf = (d, n) => (d.model.part ? (d.schema.links || []).filter(x => x.source !== x.target && (x.source === n.category && !d.model.nodes.has(idOf(x.target)) || x.target === n.category && !d.model.nodes.has(idOf(x.source)))).map(x => ({ out: x.source === n.category, type: x.type, name: x.source === n.category ? x.target : x.source })) : []);
 function category(l, m, n) {
   const s = l.state, model = m.data.datamodel.model, links = linksOf(model, n.id), away = awayOf(m.data.datamodel, n), props = Object.entries(n.fields).sort(([a], [b]) => (a < b ? -1 : 1)), more = [...(model.near.get(n.id) || [])].filter(id => !m.G.doc.nodes.has(id)).length, wall = m.G.doc.layout.name === 'wall';
-  const many = links.length + n.loops.length + away.length, at = m.G.doc.pos.get(n.id), h = homeOf(m.G.doc)?.get(n.id), out = at && h && Math.hypot(at[0] - h[0], at[1] - h[1], at[2] - h[2]) > 0.02; l.put([n.count == null ? 'Count not known' : n.count ? `${num(n.count)} in your data` : 'Not in your data', plural(many, 'link'), `${num(props.length)} properties`].join(' · '), l.x, l.y + 0.7, { size: T.label, w: l.w }); l.y += 1.9;
+  const many = links.length + n.loops.length + away.length, at = m.G.doc.pos.get(n.id), h = homeOf(m.G.doc)?.get(n.id), out = at && h && Math.hypot(at[0] - h[0], at[1] - h[1], at[2] - h[2]) > 0.02; l.put([n.count == null ? 'Count not known' : n.count ? `${num(n.count)} in your data` : 'Not in your data', n.lone ? 'No link in the schema' : plural(many, 'link'), `${num(props.length)} properties`].join(' · '), l.x, l.y + 0.7, { size: T.label, w: l.w }); l.y += 1.9;
   if (!s.open) { l.gap(0.2); l.buttons([{ id: 'more', label: 'Details', icon: 'FormatListBulleted', tone: 'primary', do: () => { s.open = true; } }, { id: out ? 'put' : 'pull', label: out ? 'Put it back' : 'Pull it out', icon: out ? 'ArrowCollapseAll' : 'SelectionDrag', do: cmd(out ? 'model.put' : 'model.pull', { ids: [n.id] }) }]); return; } if (n.area && areaOf(m, n.area)) l.hint(`Module: ${areaOf(m, n.area).label}`); if (n.about) l.hint(n.about, { lines: 3 }); if (n.shared?.length) l.hint(`Shared by ${n.shared.join(', ')}`, { lines: 3 }); l.hint(`Labels: ${n.labels.join(', ')}`, { lines: 3 });
   l.buttons([{ id: 'expand', label: wall ? 'Open its links' : more ? `Open ${num(more)} more` : 'All links are here', icon: 'ArrowExpandAll', tone: 'primary', off: !links.length ? away.length ? 'Its links go to categories that are not shown. The list below has them.' : 'It links to no other category' : !wall && !more ? 'Everything it links to is here' : null, do: cmd('model.expand', { ids: [n.id] }) }, { id: 'near', icon: 'CrosshairsGps', label: 'Bring here', do: go(n) }]); l.gap(0.2);
   l.tabs('tab', [{ id: 'links', label: `Links (${num(links.length + n.loops.length + away.length)})` }, { id: 'props', label: `Properties (${num(props.length)})` }], s.tab, t => { s.tab = t; });
   l.scroll(n.id + s.tab, b => {
-    if (s.tab === 'links') { b.list(links, 4, k => { const o = model.nodes.get(k.other); b.row({ id: `link/${k.id}`, label: o.category, sub: k.type, icon: wayOf(m, k), color: b.C.muted, medal: m.style.node(o), do: go(o) }); }); for (const t of n.loops) b.hint(`${t} to another ${n.category}`, { lines: 2 }); if (away.length) { b.caption(model.area ? 'In other modules' : 'Not in your data'); b.list(away, 4, k => { const c = m.data.datamodel.schema.categories[k.name]; b.row({ id: `away/${k.type}/${k.out}/${k.name}`, label: k.name, sub: `${k.type} · ${areaOf(m, c?.area)?.label || 'Other'}`, icon: wayOf(m, k), color: b.C.muted, medal: m.style.node({ kind: 'node', category: k.name, labels: [k.name], props: {} }), do: cmd('model.go', { name: k.name }) }); }); } if (!links.length && !n.loops.length && !away.length) b.empty('No relationships'); }
+    if (s.tab === 'links') { b.list(links, 4, k => { const o = model.nodes.get(k.other); b.row({ id: `link/${k.id}`, label: o.category, sub: k.type, icon: wayOf(m, k), color: b.C.muted, medal: m.style.node(o), do: go(o) }); }); for (const t of n.loops) b.hint(`${t} to another ${n.category}`, { lines: 2 }); if (away.length) { b.caption(model.area ? 'In other modules' : 'Not in your data'); b.list(away, 4, k => { const c = m.data.datamodel.schema.categories[k.name]; b.row({ id: `away/${k.type}/${k.out}/${k.name}`, label: k.name, sub: `${k.type} · ${areaOf(m, c?.area)?.label || 'Other'}`, icon: wayOf(m, k), color: b.C.muted, medal: m.style.node({ kind: 'node', category: k.name, labels: [k.name], props: {} }), do: cmd('model.go', { name: k.name }) }); }); } if (!links.length && !n.loops.length && !away.length) b.empty(n.lone ? 'The schema names no link of this type' : 'No relationships'); }
     else { for (const [k, t] of props) { b.put(k, b.x + 0.2, b.y + 1.1, { size: T.label, w: b.w - 5 }); b.put(t, b.x + b.w - 0.2, b.y + 1.1, { size: T.small, color: b.C.muted, align: 'right', w: 4.4 }); b.box(b.x, b.y + 2.15, b.w, 0.05, { r: 0, fill: b.C.line }); b.y += 2.2; } if (!props.length) b.empty('No properties'); }
   });
 }
@@ -215,6 +222,29 @@ const layouts = {
   layout(l, m) { const now = m.G.doc.layout.name; for (const [id, label, icon, sub] of VIEWS) l.row({ id: 'layout/' + id, label, sub, bold: id === now, icon, right: id === now ? 'Now' : undefined, do: [{ close: true }, id === 'wall' ? cmd('model.whole') : cmd('model.layout', { name: id })] }); },
 };
 
+/** The account of what is on show. The numbers are counted from the picture, not from the schema. */
+const shownPanel = {
+  name: 'model-shown', slot: 'search', room: ROOM, title: 'What is on show', icon: 'Eye', size: (m, host) => [44, host?.state?.list ? 33 : 'auto'], fresh: true, state: () => ({ list: false }),
+  layout(l, m) {
+    const d = m.data.datamodel || {}, k = d.known, s = l.state; if (!d.full) return void l.empty('Reading the schema…'); const on = m.data.drawn(), all = d.full, lines = shownLines(on, all), whole = on.nodes >= all.types && on.links >= all.links, who = k ? k.name : m.S.source?.label || 'this source';
+    if (s.list) { l.buttons([{ id: 'less', label: 'Back', icon: 'ArrowLeft', do: () => { s.list = false; } }]); l.scroll('lone', b => b.list(all.lone, 4, c => b.row({ id: 'lone/' + c, label: c, medal: m.style.node({ kind: 'node', category: c, labels: [c], props: {} }), do: cmd('model.go', { name: c }) }))); return; }
+    l.text(`${lines[0]}`, { weight: 600 }); l.text(`${lines[1]}${on.loops ? `, ${num(on.loops)} of them from a type to itself` : ''}`, { weight: 600 }); l.gap(0.3);
+    for (const t of leftOut(d, m.G.doc)) l.hint(t, { lines: 4 }); if (whole) l.hint('Nothing is left out or put together. A thin line is a long link. Select a type to bring its links out.', { lines: 3 });
+    l.hint(`${num(m.data.names())} names are in view. Every name that has room shows: pull the picture closer for more.`, { lines: 3 }); if (all.loose) l.hint(`${plural(all.loose, 'more link')} of the schema ${all.loose === 1 ? 'names' : 'name'} a type that is not in it, so ${all.loose === 1 ? 'it is' : 'they are'} not drawn.`, { lines: 3 });
+    if (d.schema.sampled?.length) l.hint(`Your data has more than 200,000 of ${d.schema.sampled.slice(0, 3).join(', ')}${d.schema.sampled.length > 3 ? ` and ${num(d.schema.sampled.length - 3)} more` : ''}. Only that many of each were read, so a rare type or link of your own data could be missing.`, { lines: 4 });
+    if (all.lone.length) { l.hint(`${plural(all.lone.length, 'type')} ${all.lone.length === 1 ? 'has' : 'have'} no link in the schema of ${who}${k?.id === 'wiz' ? ': neither the rules of Wiz nor the tenant it was read from named one' : k && k.have != null ? ', and none in your data' : ''}. The ring round ${all.lone.length === 1 ? 'it' : 'them'} is broken.`, { lines: 4 }); l.gap(0.3); }
+    l.buttons([{ id: 'all', label: whole ? 'Everything is on show' : 'Show everything', icon: 'Eye', tone: 'primary', off: whole ? 'Everything is on show already' : null, do: cmd('model.all') }, ...(all.lone.length ? [{ id: 'lone', label: 'Types without a link', icon: 'FormatListBulleted', do: () => { s.list = true; } }] : [])]);
+  },
+};
+/** Why less than everything is on show, one sentence for each reason. */
+export function leftOut(d, doc) {
+  const out = [], { model, full, area, known: k } = d; if (!model) return out; const names = new Set([...model.nodes.values()].map(n => n.category));
+  if (area && area !== '*') { const away = new Set((d.schema.links || []).filter(x => names.has(x.source) !== names.has(x.target)).map(x => JSON.stringify([x.source, x.type, x.target]))).size; out.push(`One module is chosen: ${k?.areas?.find(a => a.id === area)?.label || area}. ${num(full.types - model.total)} types of other modules are left out${away ? `, and ${plural(away, 'link')} that go there` : ''}.`); }
+  else if (model.total < full.types) out.push(`Only what your data holds is chosen. ${plural(full.types - model.total, 'type')} of the schema that your data has none of ${full.types - model.total === 1 ? 'is' : 'are'} left out, with their links.`);
+  if (model.left) out.push(`${plural(model.left, 'type')} more than the headset can draw ${model.left === 1 ? 'is' : 'are'} left out: those with the fewest links.`); if (model.links.length + model.selfs.length > model.most) out.push(`The headset draws ${num(model.most)} links at most. The card of a type names all of its links.`);
+  if (!isWhole(doc, model)) out.push(`You opened a part: ${plural(doc.nodes.size, 'type')} and the links between them.`); return out;
+}
+
 /** The line about the saved model, for the menu of the room. */
 export const aboutModel = m => { const item = cacheItem(m.data.cache, 'model'); return `Whole graph: ${wholeGraph(m.S.status)}. ${item ? cacheText(m.data.cache, item) : ''}`.trim(); };
 const about = {
@@ -222,4 +252,4 @@ const about = {
   layout(l, m) { const d = m.data.datamodel || {}, item = cacheItem(m.data.cache, 'model'); l.text(`${num(d.model?.total || 0)} node categories and ${num(d.model?.types || 0)} relationship types.`); l.gap(0.4); l.hint(aboutModel(m), { lines: 6 }); l.gap(0.4); l.hint('Counts are of your data. Nothing of it is on the canvas here, and your graph is as you left it.', { lines: 3 }); l.buttons([{ id: 'refresh', label: 'Refresh', icon: 'Refresh', off: gate(m, 'cacheRefresh') || (item?.rebuilding ? 'Refreshing' : null), do: cmd('cache.refresh', { what: 'model' }) }]); },
 };
 
-export default [{ ...top, commands, start(a) { app = a; } }, dock, card, find, areas, layouts, about];
+export default [{ ...top, commands, start(a) { app = a; } }, dock, card, find, areas, layouts, shownPanel, about];
