@@ -4,13 +4,15 @@
 
 **Explore your cloud graph in the browser, or step inside it in VR.**
 
-[![Demo of the graph in VR on a Meta Quest: shelves of the data schema, the powers on a glove, a path between two nodes, a black hole, the graph as a globe between two hands, and a shockwave](docs/vr-demo.webp)](static/media/vr-demo.mp4)
+[![Demo of the graph in VR on a Meta Quest: shelves of the data schema, the powers on a glove, a path between two nodes, a black hole, the graph as a globe between two hands, and a shockwave](docs/vr-demo.webp)](https://github.com/user-attachments/assets/8fcde493-f693-4d9c-865d-054a7d32f136)
 
-**[▶ Watch the 35-second demo, with sound](static/media/vr-demo.mp4)** · [Try it in VR or 3D](#in-3d-and-vr-if-you-want-it)
+**[▶ Watch the 35-second demo, with sound](https://github.com/user-attachments/assets/8fcde493-f693-4d9c-865d-054a7d32f136)** · [Try it in VR or 3D](#in-3d-and-vr-if-you-want-it)
 
 ## Your graph in VR
 
 Put on a Meta Quest and your data stands around you. Your bare hands are enough, and controllers work too.
+
+https://github.com/user-attachments/assets/8fcde493-f693-4d9c-865d-054a7d32f136
 
 | | |
 |---|---|
@@ -104,7 +106,7 @@ When `GRAPHQL_ENDPOINT` is unset, the same command starts container `gx-graphql`
 
 ## In 3D and VR, if you want it
 
-The 2D page is the explorer. 3D and VR are optional, and nothing of them loads until you ask. **View in VR** on the start page, in the main menu, and in the command palette opens the guide with the [demo](static/media/vr-demo.mp4), `static/vr-guide.html`, in a new tab: http://127.0.0.1:8744/vr-guide.html while the explorer runs. It has the set-up with a check for each step, the controls, and what to do when something does not work.
+The 2D page is the explorer. 3D and VR are optional, and nothing of them loads until you ask. **View in VR** on the start page, in the main menu, and in the command palette opens the guide with the demo, `static/vr-guide.html`, in a new tab: http://127.0.0.1:8744/vr-guide.html while the explorer runs. It has the set-up with a check for each step, the controls, and what to do when something does not work.
 
 - **Only a browser.** Open `/vr-next.html`. It is the graph in 3D, with a mouse or a finger. It does not take over the 2D canvas.
 - **No headset.** An emulated Quest 2 in Chrome. H lists the keys.
@@ -374,7 +376,7 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `static/app.js` | UI |
 | `static/render.js` | Canvas2D renderer |
 | `static/vr-guide.html` | the guide to 3D and VR: the demo, what you need, set-up, controls, and fixes |
-| `static/media/`, `docs/vr-demo.webp` | the demo video with its pictures, and the moving preview in this file |
+| `static/media/`, `docs/vr-demo.webp` | the demo video with its pictures, and the moving preview in this file. GitHub plays no video from the repository, so this file links to an uploaded copy |
 | `static/vr-next.html`, `static/vr/main.js` | the 3D and VR page: state, frame loop, and `run()`, the one place where a command is carried out |
 | `static/vr/input.js`, `hands.js`, `flat.js`, `emulate.js` | one table of gestures; controllers and hands; mouse and keyboard; the emulated headset |
 | `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |

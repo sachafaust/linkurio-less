@@ -358,6 +358,7 @@ for (const box of document.querySelectorAll('.cmd')) {
 // The parts of the demo. One press plays it from there.
 const film = $('#film'), parts = [...document.querySelectorAll('[data-at]')];
 for (const b of parts) b.onclick = () => {
+  film.scrollIntoView({ block: 'nearest' }); // on a phone the parts are below it
   const go = () => { film.currentTime = +b.dataset.at + 0.05; film.play().catch(() => { /* the controls are there */ }); };
   if (film.readyState) go(); else { film.addEventListener('loadedmetadata', go, { once: true }); film.load(); }
 };

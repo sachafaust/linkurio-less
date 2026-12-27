@@ -214,6 +214,11 @@ def run_all(pg, url):
             g.wait_for_function(f"t => {film}.currentTime > t && {film}.currentTime < t + 3 && !{film}.seeking", arg=marks[k], timeout=15000)
             g.wait_for_function("k => [...document.querySelectorAll('[data-at]')].findIndex(b => b.hasAttribute('aria-current')) === k", arg=k)
         assert not g.is_visible("#play")
+        g.wait_for_function(f"(r => r.top >= -1 && r.bottom <= innerHeight + 1)({film}.getBoundingClientRect())", timeout=5000)
+        g.locator("[data-at]").last.scroll_into_view_if_needed(); g.evaluate("scrollBy(0, 400)"); g.wait_for_timeout(600)
+        assert g.evaluate(f"{film}.getBoundingClientRect().top") < 0, "the film is still in view, so this proves nothing"
+        g.locator("[data-at]").last.evaluate("b => b.click()")
+        g.wait_for_function(f"(r => r.top >= -1 && r.bottom <= innerHeight + 1)({film}.getBoundingClientRect())", timeout=5000)
         assert marks[-1] < g.evaluate(f"{film}.duration") < 36
         g.evaluate(f"{film}.pause()")
         # Commands: every option is one that the launcher has.
