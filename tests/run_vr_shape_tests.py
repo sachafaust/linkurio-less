@@ -519,7 +519,9 @@ def layout(b, url, hand=False):
         for on in (False, True):
             if on:
                 press(pg, "layout", "pref/pinOnDrag")
+                expect(js(pg, "__vr.store.prefs().pinOnDrag") is True, "the switch did not take")
             run(pg, "layout.set", name="force")
+            settle(pg)  # a node that still glides is not where the ray goes
             clear(pg)
             i = free_node(pg, "n.kind === 'node'")
             nodeid = nid(pg, i)
@@ -527,9 +529,11 @@ def layout(b, url, hand=False):
             w = js(pg, "i => nodeWorld(i)", i)
             js(pg, "trigger('right', 1)")
             pg.wait_for_timeout(120)
-            T.sweep(pg, [w, [w[0] - 0.12, w[1] + 0.16, w[2]]], steps=16)
+            T.sweep(pg, [w, [w[0] - 0.24, w[1] + 0.32, w[2]]], steps=16)  # a pinch drags after 4 degrees, and the graph stands 3 m away
             js(pg, "trigger('right', 0)")
             settle(pg)
+            after = js(pg, "i => nodeWorld(i)", i)
+            expect(max(abs(p - q) for p, q in zip(after, w)) > 0.08, ("the drag did not move it", w, after))
             out.append(js(pg, "id => [...__vr.S.doc.pins].join() === (__vr.S.doc.pins.size ? id : '') && __vr.S.doc.pins.size", nodeid))
         press(pg, "layout", "pref/pinOnDrag")
         expect(out == [0, 1], out)
