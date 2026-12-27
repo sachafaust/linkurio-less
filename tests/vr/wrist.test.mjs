@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arc, createFlick, createPockets, createWatch, ease, faces, factsOf, WATCH } from '../../static/vr/wrist.js';
 import { createStore } from '../../static/vr/store.js';
-import { countOf, placeName, display, card } from '../../static/vr/panels/wrist.js';
+import { countOf, faceOf, placeName, display, card } from '../../static/vr/panels/wrist.js';
 import { dry } from '../../static/vr/panels/_kit.js';
 
 const R = Math.PI / 180, unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, len = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
@@ -148,6 +148,11 @@ test('while a power runs there is the way out, large, and the keys of the power'
   const m = model({ S: { power: 'globe', looking: null } }), app = { powers: { bar: () => ({ keys: app.keys }) }, keys: [] }; display.start(app); m.data.wrist.row = true; const ids = () => dry(display, m).zones.map(z => z.id);
   assert.deepEqual(ids(), ['exit', 'back']); assert.equal(display.size(m)[1], 11.3); const z = dry(display, m).zones[0]; assert.deepEqual(z.do, { cmd: 'power' }); assert.ok(z.w > 22 * DEG && z.h > 7 * DEG);
   app.keys = [{ id: 'reset', label: 'Reset', icon: 'Refresh' }, { id: 'b', label: 'B', icon: 'Refresh', off: 'why' }]; assert.deepEqual(ids(), ['exit', 'power/reset', 'power/b', 'back']); assert.equal(display.size(m)[1], 16.8); assert.deepEqual(dry(display, m).zones[1].do, { cmd: 'power.key', args: { id: 'reset' } }); display.start(null);
+});
+test('what the display shows is there as plain data too, for another drawing of it', () => {
+  const m = model({ S: { looking: 'radial' } }), f = faceOf(m); assert.equal(f.face, 'menu'); assert.ok(f.open && f.connected && !f.row && f.power === null); assert.equal(f.busy, 'Arranging'); assert.deepEqual(f.looks.filter(q => q.on).map(q => [q.id, q.working]), [['radial', true]]); assert.deepEqual(f.keys.map(k => k.label), ['Undo', 'Filters', 'Powers', 'Reset view']); assert.deepEqual(f.pockets, [null, null, null]); assert.equal(f.path.off, 'Keep a second node first');
+  const s = { choose: null }; for (const id of ['a', 'b', 'c']) m.pockets.put(N(id), NEO); faceOf(m, s).path.do(); s.choose = [1]; const g = faceOf(m, s); assert.equal(g.choosing, 1); assert.deepEqual(g.pockets.map(p => p.chosen), [false, true, false]); assert.equal(g.path.label, 'Press one more'); assert.ok(g.pockets.every(p => p.here && p.name));
+  m.data.wrist.holding = true; assert.equal(faceOf(m).face, 'pockets'); m.data.wrist.holding = false; m.S.power = 'globe'; const p = faceOf(m); assert.equal(p.face, 'power'); assert.deepEqual(p.power.exit, { cmd: 'power' }); assert.deepEqual(p.power.keys, []);
 });
 test('it says so when it is not connected, and only what needs the server is off', () => { const m = model({ S: { online: false, down: 'Neo4j does not answer', prefs: { wristKeys: ['undo', 'search', 'home', 'settings'] } } }); assert.match(words(m), /Not connected/); const z = dry(display, m).zones; assert.equal(z.find(q => q.id === 'key/1').off, 'Neo4j does not answer'); assert.ok(!z.find(q => q.id === 'layout/layers').off); });
 test('the card has room for its facts', () => { const m = model(); m.data.wrist.card = { title: 'i-02', sub: 'EC2Instance', facts: [['state', 'running'], ['region', 'us-east-1']], medal: { color: '#fff', icon: 'Server' } }; const l = dry(card, m); assert.match(JSON.stringify(l.texts), /running/); });
