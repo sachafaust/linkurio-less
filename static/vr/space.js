@@ -3,13 +3,13 @@
 // The numbers (distance, size, clearance) were set on the headset for comfort. Change them there, not at a desk.
 import * as THREE from 'three';
 import { TILT } from './sim.js';
-import { bend } from './schema.js';
+import { bend, narrow, widen } from './schema.js';
 
 export const DEG = Math.PI / 180, EYE = 1.5, NEAREST = 0.4;
 const DIST = 1.8, DIST_SCREEN = 2.05, HEIGHT = 0.02, SCALE = [0.3, 3];
 const KEEP = { one: 0.85, two: 0.3, screen: 0.8 }; // how much of its size the graph keeps at least when panels open at one side, at both, or on a flat screen
-/** How far away a picture stands when it first shows, after Fit, another layout, another source: the choice in Settings. far: times DIST. clear: no node is nearer than this, in metres. view: how many degrees of the view all of the data schema takes, 0 for a start inside it. wall: it stands no further away at first, in metres, so that its names can be read and its edges may run out at the sides; Fit shows all of it. */
-export const START = { near: { far: 1, clear: NEAREST + 0.1, view: 0 }, normal: { far: 1.3, clear: 1.25, view: 78, wall: 3.25 }, far: { far: 1.7, clear: 1.6, view: 62 } };
+/** How far away a picture stands when it first shows, after Fit, another layout, another source: the choice in Settings. far: times DIST. clear: no node is nearer than this, in metres. view: how many degrees of the view all of the data schema takes, 0 for a start inside it. wall: how far away it stands at first, in metres: round the wearer and not in front of them. Fit shows all of it. */
+export const START = { near: { far: 1, clear: NEAREST + 0.1, view: 0 }, normal: { far: 1.7, clear: 1.9, view: 78, wall: 4 }, far: { far: 2.4, clear: 2.8, view: 62 } };
 const CLOSE = 1.15, FAR = 3.3, FACE = 0.45, OUT = 0.97; // the wall: metres to the part that is nearest, a little behind the panels, and how many times its first distance it goes away; all of it is in view there. What was pulled out of the wall comes no nearer to the face than FACE; it is out when it stands nearer than OUT of the radius
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -59,7 +59,7 @@ export function createSpace(env) {
   const nearness = (t = pose) => (inside && t.out === 1 ? t.scale * inside / Math.max(CLOSE * 0.9, t.scale * inside - t.pos.length()) : 1);
   /** Far away the wall ends at both sides. A turn does not take all of it out of the front, and does not pull it back there either. */
   function yawBy(by) {
-    if (inside && pose.out > 1) { const y = wrap(pose.yaw), most = Math.PI / pose.out; if (Math.abs(y + by) > most && Math.abs(y + by) > Math.abs(y)) by = Math.abs(y) >= most ? 0 : Math.sign(y + by) * most - y; } pose.yaw += by; return by;
+    if (inside && pose.out > 1) { const y = wrap(pose.yaw), most = Math.PI * narrow(pose.out); if (Math.abs(y + by) > most && Math.abs(y + by) > Math.abs(y)) by = Math.abs(y) >= most ? 0 : Math.sign(y + by) * most - y; } pose.yaw += by; return by;
   }
   /**
    * The wall comes nearer (by < 1) or goes away, seen in the direction dir, which keeps what it points at. Nearer than CLOSE it grows instead.
@@ -77,7 +77,7 @@ export function createSpace(env) {
       if (k > 1.0001) { const to = wallAt(t, d) * k; t.pos.multiplyScalar(k ** -3); t.out = clamp(w0.copy(d).multiplyScalar(to).sub(t.pos).length() / inside, was, far); } // what is left of a pull on another side goes as the wall unbends, and here it never comes nearer
     }
     if (t.out !== was) { // what dir points at stays there; the further away, the more the middle of the wall comes to the front
-      const a = Math.atan2(d.x, -d.z), at = wrap(a + t.yaw) * was / t.out - a, z = 1 / t.out, most = Math.max(0, 170 * DEG * (z - 0.42) / 0.58), y = clamp(wrap(at + a), -most, most) - a; t.yaw += wrap(y - t.yaw); t.pitch *= Math.sqrt(was / t.out);
+      const a = Math.atan2(d.x, -d.z), at = wrap(a + t.yaw) * narrow(t.out) / narrow(was) - a, z = narrow(t.out), most = Math.max(0, 170 * DEG * (z - 0.42) / 0.58), y = clamp(wrap(at + a), -most, most) - a; t.yaw += wrap(y - t.yaw); t.pitch *= Math.sqrt(narrow(t.out) / narrow(was));
     }
     framed = false; keepClear(t); if (by > 1) for (let i = 0; i < 4 && wallAt(t, d) < first - 1e-4; i++) { t.pos.addScaledVector(d, first - wallAt(t, d)); keepClear(t); } // a push never brings it nearer
     if (eased) go(t); else pose.to = null;
@@ -94,7 +94,7 @@ export function createSpace(env) {
   /** All of the picture at once has air round it: this part of the free view, about its middle. */
   const airy = R => { const k = 1 / start().far, x = (R.l + R.r) / 2, y = (R.t + R.b) / 2; return { ...R, l: x + (R.l - x) * k, r: x + (R.r - x) * k, b: y + (R.b - y) * k, t: y + (R.t - y) * k }; };
   /** How far the data schema goes away at first, or, whole, so that all of it is in one view. */
-  const first = (whole = false) => { const { view, wall = Infinity } = start(), all = view ? clamp(Math.max(wide / view, (tall / 50) ** 2, START.normal.far), 1, far) : 1; return whole ? all : Math.min(all, wall / inside); };
+  const first = (whole = false) => { const { view, wall = Infinity } = start(), all = view ? clamp(Math.max(widen(view / wide), widen(Math.min(1, (50 / tall) ** 2)), 1.3), 1, far) : 1; return whole ? all : Math.min(all, Math.max(wall / inside, widen(Math.min(1, (62 / tall) ** 2)))); }; // shelves are high: they stand further away, so that the top one is not overhead
   /** The size and place at which these nodes, or all that are shown, fill the free part of the view. */
   function fitPose(yaw, pitch, ids = null, most = 2, R = room(), least = 0) {
     if (!ids) R = airy(R); const far = place().length(), clear = ids ? NEAREST + 0.1 : start().clear, q = spin({ yaw, pitch }), pts = [], off = env.hidden(), rest = env.rest();

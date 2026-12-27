@@ -2,7 +2,7 @@
 // the board itself keeps its place, its size and its ground whatever is set. Its second page fills the quick wheel and the wrist.
 import { SHORTCUTS } from '../shortcuts.js';
 import { PREF_LISTS, PREF_RANGES } from '../store.js';
-import { T } from './_kit.js';
+import { T, measure } from './_kit.js';
 
 const cmd = (name, args) => ({ cmd: name, args }), pref = (key, value) => cmd('pref', { key, value });
 const W = 62, H = 42.6, HEAD = 1.9, ROW = 3, GAP = 0.5, percent = v => `${Math.round(v * 100)} %`;
@@ -22,7 +22,7 @@ function group(l, title, rows) {
 function board(l, m) {
   const p = m.S.prefs || {}, hands = m.data?.kind === 'hand';
   const flip = (key, label, tip) => b => b.row({ id: key, h: ROW, label, tip, check: !!p[key], do: pref(key, !p[key]) });
-  const either = (id, label, list, now, pick) => b => { const y = b.y, w = 10.6; b.put(label, b.x + 0.15, y + ROW / 2, { w: b.w - w - 0.4 }); b.within(b.x + b.w - w, w, () => b.segment(id, list, now, pick)); };
+  const either = (id, label, list, now, pick) => b => { const y = b.y, w = Math.min(10.6, b.w - measure(label, Math.round(T.body * 36), 400) / 36 - 0.7); b.put(label, b.x + 0.15, y + ROW / 2, { w: b.w - w - 0.4 }); b.within(b.x + b.w - w, w, () => b.segment(id, list, now, pick)); };
   const dial = (key, label, step, format, tip) => b => { const [made, min, max] = PREF_RANGES[key]; b.dial(key, { label, tip, min, max, step, made, value: p[key] ?? made, format, pick: v => pref(key, v) }); };
   const go = (id, label, icon, run, tip) => b => b.key({ id, label, icon, tip, as: true, do: run }, b.x, b.y, b.w, ROW), page = name => () => { l.state.page = name; l.state.slot = 0; };
   l.columns([1, 1, 1], [

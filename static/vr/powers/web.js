@@ -78,14 +78,14 @@ export default {
     function find() {
       way = wayOf(S.G, shots[0].i, shots[1].i); at = 0; t = 0;
       if (!way) { phase = 'none'; masks = null; kit.repaint(); kit.cue('refused', { src: shots[1].src }); kit.touch(); return; }
-      phase = 'snap'; const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); spread = wall ? from : apart(from, { yaw: kit.space.goal().yaw }); out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); paintMasks(); kit.touch();
+      phase = 'snap'; const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); const g = kit.space.goal(), f = Math.max(1, g.pos.length() / 1.8 / g.scale); spread = wall ? from : apart(from, { yaw: g.yaw, wide: 0.36 * f, high: 0.2 * f }); /* names are as large to the eye further away, so there the nodes stand further apart */ out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); paintMasks(); kit.touch();
     }
     /** The part of the route that the line lies on is lit, with its names. */
     function paintMasks() {
       const G = S.G, ends = new Uint8Array(G.nodes.length); for (const s of shots) ends[s.i] = 1; masks = { selNodes: ends, selCurves: null, halo: null, haloCurves: null };
       if (way) {
         const on = new Uint8Array(G.nodes.length), run = new Uint8Array(G.curves.length), tags = []; way.nodes.forEach((i, k) => { if (k <= at || k === way.nodes.length - 1) { on[i] = 1; tags[i] = `${k + 1} ·`; } }); way.curves.forEach((k, n) => { if (n < at) run[k] = 1; });
-        Object.assign(masks, { path: on, pathCurves: run, tags, dim: Uint8Array.from(on, x => 1 - x), dimCurves: Uint8Array.from(run, x => 1 - x) }); if (rope) masks.curveHidden = Uint8Array.from(G.curves, (c, k) => (G.curveHidden[k] || !run[k] && (on[c.a] || on[c.b]) ? 1 : 0)); // in front of the wearer the route hangs alone
+        Object.assign(masks, { path: on, pathCurves: run, tags, dim: Uint8Array.from(on, x => 1 - x), dimCurves: Uint8Array.from(run, x => 1 - x) }); if (at >= way.curves.length) { masks.alone = true; masks.curveHidden = Uint8Array.from(G.curves, (c, k) => (G.curveHidden[k] || !run[k] ? 1 : 0)); } /* the route is there: nothing else is drawn between its nodes */ else if (rope) masks.curveHidden = Uint8Array.from(G.curves, (c, k) => (G.curveHidden[k] || !run[k] && (on[c.a] || on[c.b]) ? 1 : 0)); // in front of the wearer the route hangs alone
       } kit.repaint();
     }
     const hung = () => way.nodes.length;

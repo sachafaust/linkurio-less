@@ -1,7 +1,7 @@
 // What stands behind the types of the data schema: the districts of the wall, a faint patch and a name each, and the shelves of Layers,
 // solid and with their names on the board under their front edge. One draw for the patches or the shelves, and one for all the names.
 import * as THREE from 'three';
-import { SHELF, WALL, bend, boardAt, onWall } from './schema.js';
+import { SHELF, WALL, bend, boardAt, narrow, onWall } from './schema.js';
 
 const DEG = Math.PI / 180, SIDES = 58; // degrees from the middle at which the name of a shelf stands again, for who looks to the side from the inside
 export function createSigns(parent) {
@@ -39,24 +39,24 @@ export function createSigns(parent) {
     for (const { d, more, a, w, x: X, y: Y } of spots) {
       g.fillStyle = dark ? d.head ? '#ffffff' : '#f0f0f0' : d.head ? '#101010' : '#303030'; g.fillText(d.label, X + 8, Y + H / 2 + 2); g.fillStyle = dark ? d.head ? '#d5d9df' : '#a9adb6' : d.head ? '#333333' : '#6b6b6b'; g.fillText(more, X + 8 + a, Y + H / 2 + 2);
       const wide = w / H, uv = [X / W, (X + w) / W, 1 - (Y + H) / cv.height, 1 - Y / cv.height], make = (width, height, data) => { const o = new THREE.Object3D(); o.geometry = { parameters: { width, height } }; o.userData = { w: width, h: height, uv, ...data }; plates.push(o); };
-      if (d.head) { const r = d.front - 0.1, h = (d.head - 0.6) * DEG * r, k = list.indexOf(d); for (const az of d.w > SIDES * 2 + 20 ? [0, -SIDES, SIDES] : [0]) make(h * wide, h, { shelf: k, az, el: d.y + (d.head - 0.1) / 2, r, most: 2 }); continue; }
+      if (d.head) { const r = d.front - 0.1, h = (d.head - 0.6) * DEG * r, k = list.indexOf(d); for (const az of d.w > SIDES * 2 + 20 ? [0, -SIDES, SIDES] : [0]) make(h * wide, h, { shelf: k, az, el: d.y + (d.head - 0.1) / 2, r, most: 2.4 }); continue; }
       const r = WALL.radius + 0.1, h = Math.min(2.7, (d.w - 2) / wide) * DEG * r, over = h / r / DEG; make(h * wide, h, { left: d.x + 1.4, top: d.y + d.h - 0.7 - WALL.head / 2 + over / 2, r, most: Math.max(1, Math.min((d.w - 1.6) / (over * wide), d.h * 0.5 / over)) });
     }
     if (!plates.length) return null; const map = new THREE.CanvasTexture(cv), geo = new THREE.BufferGeometry(), index = []; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; plates.forEach((_, k) => { const i = k * 4; index.push(i, i + 1, i + 2, i + 1, i + 3, i + 2); });
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(plates.length * 12), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(plates.flatMap(({ userData: { uv: [l, r, b, t] } }) => [l, b, r, b, l, t, r, t]), 2)); geo.setIndex(index);
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false })); m.name = 'names'; m.frustumCulled = false; m.renderOrder = -3; return m;
   }
-  let list_ = [];
+  let list_ = [], back_ = false;
   const openOf = k => (fold ? fold[k] : 1), foldedOn = (d, e, p, i) => { const r = Math.hypot(p[i], p[i + 1], p[i + 2]), az = Math.atan2(p[i], -p[i + 2]) * e, el = Math.asin(p[i + 1] / r), low = d.y * DEG, y = low + (el - low) * e, c = Math.cos(y) * r; p[i] = Math.sin(az) * c; p[i + 1] = Math.sin(y) * r; p[i + 2] = -Math.cos(az) * c; }; // it grows out of the middle of its lower edge
   /** Puts the patches, the shelves and the names where the wall is when it stands `out` times as far away. */
   function place(out) {
-    far = out; const flatter = Math.sqrt(out); if (body) {
+    far = out; const less = 1 / narrow(out), flatter = Math.sqrt(less); /* how many times narrower and lower it looks */ if (body) {
       const u = body.userData, to = body.geometry.attributes.position, a = to.array; a.set(u.flat); if (u.part && fold) u.part.forEach(([i0, i1], k) => { if (fold[k] < 1) for (let i = i0; i < i1; i++) foldedOn(list_[k], fold[k], a, i * 3); }); for (let i = 0; i < a.length; i += 3) bend(a, i, out); to.needsUpdate = true;
     }
-    if (!letters) return; const to = letters.geometry.attributes.position, up = !list_[0].head && out > 1.5; letters.renderOrder = up ? 4 : -3; letters.material.depthTest = !up;
+    if (!letters) return; const to = letters.geometry.attributes.position, up = !list_[0].head && less > 1.6; letters.renderOrder = up ? 4 : -3; letters.material.depthTest = !up;
     plates.forEach((m, j) => {
-      const u = m.userData, { r, w, h, most } = u; let az, el, k; if (u.shelf !== undefined) { const d = list_[u.shelf], e = openOf(u.shelf); k = Math.min(flatter, most) * e; az = u.az && Math.sign(u.az) * Math.min(SIDES / flatter, (d.w / 2 - w * k / r / DEG / 2 - 2) / out) * e; /* further to the side than the shelf itself came in, or the bars would cover the lowest one */ el = (d.y + (u.el - d.y) * e) / flatter; m.visible = e > 0.05 && (!u.az || out < 1.8); }
-      else { k = Math.min(out, most); az = (u.left + w * k / r / DEG / 2) / out; el = u.top / flatter - h * k / r / out / DEG / 2; } // further away a name grows, as far as its district has room, or nobody could read it
+      const u = m.userData, { r, w, h, most } = u; let az, el, k; if (u.shelf !== undefined) { const d = list_[u.shelf], e = openOf(u.shelf); k = Math.min(out / flatter, most) * e; az = u.az && Math.sign(u.az) * Math.min(SIDES / flatter, d.w / 2 / less - (w * k / r / DEG / 2 + 2) / out) * e; /* further to the side than the shelf itself came in, or the bars would cover the lowest one */ el = (d.y + (u.el - d.y) * e) / flatter; m.visible = e > 0.05 && (!u.az || less < 2.6); }
+      else { k = out * Math.min(1, most / less); az = u.left / less + w * k / r / DEG / 2 / out; el = u.top / flatter - h * k / r / out / DEG / 2; } // further away a name grows, as far as its district has room, or nobody could read it
       m.scale.setScalar(Math.max(1e-3, k)); m.position.fromArray(onWall(az, el, r * out)); m.rotation.set(el * DEG, -az * DEG, 0, 'YXZ'); m.updateMatrix(); for (let c = 0; c < 4; c++) { at.set(m.visible ? (c % 2 - 0.5) * w : 0, m.visible ? ((c >> 1) - 0.5) * h : 0, 0).applyMatrix4(m.matrix); to.setXYZ(j * 4 + c, at.x, at.y, at.z); }
     }); to.needsUpdate = true;
   }
@@ -67,7 +67,9 @@ export function createSigns(parent) {
     pick(ray) { if (!group.visible || !list_[0]?.head || fold) return -1; parent.updateWorldMatrix(true, false); inverse.copy(parent.matrixWorld).invert(); const o = new THREE.Vector3(...ray.o).applyMatrix4(inverse), d = at.set(...ray.d).transformDirection(inverse), R = SHELF.front * far, b = o.dot(d), q = b * b - o.lengthSq() + R * R; if (q <= 0) return -1; const t = Math.sqrt(q) - b; return t > 0 ? boardAt(list_, o.addScaledVector(d, t).toArray(), far) : -1; },
     /** Lights a shelf that is pointed at. */
     light(k) { if (k === lit || !body?.userData.own) return; const c = body.geometry.attributes.color, { own, part } = body.userData; for (const j of [lit, k]) if (part[j]) for (let i = part[j][0] * 3; i < part[j][1] * 3; i++) c.array[i] = j === k ? Math.min(1, own[i] * 1.7 + 0.012) : own[i]; lit = k; c.needsUpdate = true; },
+    /** A route is on show and nothing may compete with it: all of this steps back. */
+    away(on) { if (!body || on === back_) return; back_ = on; const solid = !!list_[0]?.head, m = body.material; m.transparent = on || !solid; m.opacity = (on ? 0.14 : 1) * (solid ? 1 : theme ? 0.1 : 0.13); m.depthWrite = solid && !on; m.needsUpdate = true; if (letters) letters.material.opacity = on ? 0.3 : 1; },
     /** list: the districts of wallOf(), the shelves of tiersOf(), or null to take them away. */
-    show(list, dark) { group.visible = !!list; if (!list || list === shown && dark === theme) return; shown = list_ = list; theme = dark; drop(); group.add(body = list[0]?.head ? shelves(list, dark) : patches(list, dark)); if (letters = naming(list, dark)) group.add(letters); place(far); },
+    show(list, dark) { group.visible = !!list; if (!list || list === shown && dark === theme) return; shown = list_ = list; theme = dark; back_ = false; drop(); group.add(body = list[0]?.head ? shelves(list, dark) : patches(list, dark)); if (letters = naming(list, dark)) group.add(letters); place(far); },
     dispose() { drop(); group.removeFromParent(); } };
 }

@@ -5,9 +5,9 @@ import { emptyDoc } from './doc.js';
 import { layoutMap } from './_map.js';
 
 const DEG = Math.PI / 180;
-export const WALL = { radius: 2, wide: 200, low: -16, high: 30, head: 3.4 }; // metres, and degrees: how far it reaches to both sides together, down and up, and the strip of a district that holds its name
+export const WALL = { radius: 2, wide: 224, low: -16, high: 30, head: 3.4 }; // metres, and degrees: how far it reaches to both sides together, down and up, and the strip of a district that holds its name
 /** A large model gets a larger wall, so that its categories stand apart: nearly all the way round, and higher. */
-export function wallFor(n) { const k = Math.max(0, Math.min(1, (n - 450) / 600)); return { wide: WALL.wide + 80 * k, low: WALL.low - 4 * k, high: WALL.high + 10 * k }; }
+export function wallFor(n) { const k = Math.max(0, Math.min(1, (n - 450) / 600)); return { wide: WALL.wide + 56 * k, low: WALL.low - 4 * k, high: WALL.high + 10 * k }; }
 const NEAR = [6.4, 3.3], EDGE = 1.6, FEW = 4; // room for a category with its name, the margin of a district, and the least a family needs for one of its own
 export const idOf = name => `model:${name}`;
 export const isWhole = (doc, model) => doc.nodes.size === model.nodes.size;
@@ -56,16 +56,20 @@ export const sizeOf = n => 0.8 + Math.min(0.9, Math.log10(1 + (n.count || 0)) * 
 export const onWall = (az, el, r = WALL.radius) => [Math.sin(az * DEG) * Math.cos(el * DEG) * r, Math.sin(el * DEG) * r, -Math.cos(az * DEG) * Math.cos(el * DEG) * r];
 
 /**
- * The wall further away: out times as far, and as wide as it was, so it takes less of the view and bends less. It is much wider than it
+ * The wall further away: out times as far. At first it hardly gets narrower, so that it still stands round the wearer; beyond ROUND it
+ * closes up, until all of it is in one view, see narrow(). It is much wider than it
  * is high, so upwards it closes up less: all of it in one view is a picture and not a strip. Works on p from i on; back takes it to
  * where it was. Its middle, straight ahead of an unturned wall, stays where it is. What was pulled out in front of the wall keeps about
  * its distance and direction: the nearer it is, the less it goes along.
  */
+export const ROUND = 2;
+/** How much of its width in degrees is left, when it stands out times as far. widen(k): how far it stands when k of it is left. */
+export const narrow = out => (out <= ROUND ? out ** -0.3 : ROUND ** -0.3 * (ROUND / out) ** 1.5), widen = k => (k >= ROUND ** -0.3 ? k ** (-1 / 0.3) : ROUND * (ROUND ** -0.3 / k) ** (1 / 1.5));
 const part = r => Math.min(1, r / WALL.radius) ** 4, deeper = (r, out) => (r >= WALL.radius ? r * out : r + (out - 1) * WALL.radius * part(r));
 function shallower(d, out) { if (d >= WALL.radius * out) return d / out; let a = 0, b = WALL.radius; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (deeper(m, out) < d) a = m; else b = m; } return (a + b) / 2; }
 export function bend(p, i, out, back = false) {
   const x = p[i], y = p[i + 1], z = p[i + 2], r = Math.hypot(x, y, z); if (out === 1 || r < 1e-6) return p;
-  const d = back ? shallower(r, out) : deeper(r, out), f = 1 + (out - 1) * part(back ? d : r), k = back ? f : 1 / f, up = Math.sqrt(k), within = (a, most) => Math.max(-most, Math.min(most, a)), az = within(Math.atan2(x, -z) * k, Math.PI * 0.99), el = within(Math.asin(within(y / r, 1)) * up, Math.PI * 0.49), c = Math.cos(el) * d;
+  const d = back ? shallower(r, out) : deeper(r, out), f = 1 + (out - 1) * part(back ? d : r), k = back ? 1 / narrow(f) : narrow(f), up = Math.sqrt(k), within = (a, most) => Math.max(-most, Math.min(most, a)), az = within(Math.atan2(x, -z) * k, Math.PI * 0.99), el = within(Math.asin(within(y / r, 1)) * up, Math.PI * 0.49), c = Math.cos(el) * d;
   p[i] = Math.sin(az) * c; p[i + 1] = Math.sin(el) * d; p[i + 2] = -Math.cos(az) * c; return p;
 }
 

@@ -405,7 +405,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   }
   // The Layers layout stands on solid shelves, one above the other, with a clear gap between them. All of them are one draw, and each has its name at its front edge.
   const slab = new THREE.Group(), THICK = 0.034, ROUND = 0.16, CORNER = 8, folded = Array.from({ length: 16 }, () => 1); slab.name = 'floors'; slab.visible = false; graph.add(slab); let floors = [], planks = null, litFloor = -1;
-  const PLANK_V = 'attribute vec3 tone; attribute float floor_; uniform float fold[16]; uniform float hot; varying vec3 c; void main() { int k = int(floor_ + .5); float e = fold[k]; c = mix(tone, vec3(1.), abs(floor_ - hot) < .5 ? .22 : 0.); gl_Position = e < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * modelViewMatrix * vec4(position * e, 1.); }', PLANK_F = 'uniform vec3 uBg; uniform float uVeil; varying vec3 c; void main() { gl_FragColor = vec4(mix(c, uBg, uVeil), 1.); }';
+  const PLANK_V = 'attribute vec3 tone; attribute float floor_; uniform float fold[16]; uniform float hot; varying vec3 c; void main() { int k = int(floor_ + .5); float e = fold[k]; c = mix(tone, vec3(1.), abs(floor_ - hot) < .5 ? .22 : 0.); gl_Position = e < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * modelViewMatrix * vec4(position * e, 1.); }', uAway = { value: 0 }, PLANK_F = 'uniform vec3 uBg; uniform float uVeil, uAway; varying vec3 c; void main() { gl_FragColor = vec4(mix(c, uBg, max(uVeil, uAway)), 1.); }';
   /** The edge of a shelf: a rectangle with round corners, counted round from its right side. */
   const edgeOf = (rx, rz, less = 0) => { const R = Math.min(ROUND, rx * 0.5, rz * 0.5), out = []; for (const [sx, sz, from] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= CORNER; i++) { const a = (from + i / CORNER) * Math.PI / 2; out.push([sx * (rx - R) + Math.cos(a) * (R - less), sz * (rz - R) + Math.sin(a) * (R - less)]); } return out; };
   function setFloors(list, tilt = 0) { // [{ y, rx, rz, color, label }], or null
@@ -419,7 +419,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
       const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const tag = new THREE.Mesh(new THREE.PlaneGeometry(cv.width / 68, 1).translate(cv.width / 136, -0.5, 0), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); tag.renderOrder = 5; tag.frustumCulled = false; tag.raycast = () => {}; slab.add(tag); return { ...f, tag, wide: cv.width / 68 };
     });
     if (!floors.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3)); g.setAttribute('floor_', new THREE.Float32BufferAttribute(of, 1)); g.setIndex(index);
-    planks = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { fold: { value: folded }, hot: { value: -1 }, uBg: u.uBg, uVeil: u.uVeil }, vertexShader: PLANK_V, fragmentShader: PLANK_F, side: THREE.DoubleSide, toneMapped: false })); planks.name = 'shelves'; planks.renderOrder = -1; planks.frustumCulled = false; planks.raycast = () => {}; slab.add(planks);
+    planks = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { fold: { value: folded }, hot: { value: -1 }, uBg: u.uBg, uVeil: u.uVeil, uAway }, vertexShader: PLANK_V, fragmentShader: PLANK_F, side: THREE.DoubleSide, toneMapped: false })); planks.name = 'shelves'; planks.renderOrder = -1; planks.frustumCulled = false; planks.raycast = () => {}; slab.add(planks);
   }
   function placeFloors() { // the names hang from the front edge, wherever that is as the graph is turned, and face the head
     if (!slab.visible) return; slab.updateWorldMatrix(true, false); const s = v2.setFromMatrixScale(slab.matrixWorld).x; m1.copy(slab.matrixWorld).invert(); slab.getWorldQuaternion(q1).invert(); const lift = BASE_RADIUS * shrink * 1.15; planks.position.y = -lift; // what stands on a shelf is not cut by it
@@ -437,7 +437,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   /** How far each shelf is unfolded. */
   function foldFloors(list) { for (let k = 0; k < 16; k++) folded[k] = list?.[k] ?? 1; }
   let theme = THEMES.dark, C = {}, nodes = [], curves = [], pairs = [], groups = [], n = 0, m = 0, look = null, always = false, names = [], subs = [], colors = [], fontOk = false, budget = 28, structure = 0;
-  const EMPTY = { selNodes: null, halo: null, dim: null, selCurves: null, haloCurves: null, dimCurves: null, pathCurves: null, grey: null, curveGrey: null, hidden: null, curveHidden: null, pinned: null, badge: null, peel: null, path: null, tags: null, selFrames: null }, KEYS = Object.keys(EMPTY);
+  const EMPTY = { selNodes: null, halo: null, dim: null, selCurves: null, haloCurves: null, dimCurves: null, pathCurves: null, grey: null, curveGrey: null, hidden: null, curveHidden: null, pinned: null, badge: null, peel: null, path: null, tags: null, selFrames: null, alone: null }, KEYS = Object.keys(EMPTY);
   let state = { ...EMPTY }, hoverNode = -1, hoverCurve = -1, hoverFrame = -1, sums = 0, picked = [], pickedCurves = [], tagged = [];
   const pos = new Float32Array(maxNodes * 3), base = new Float32Array(maxNodes), rad = new Float32Array(maxNodes), off = new Uint8Array(maxNodes), offLink = new Uint8Array(maxLinks); // off: hidden 1, peeled 2
   const f32 = k => new Float32Array(k), nDim = f32(maxNodes), nHot = f32(maxNodes), nGrey = f32(maxNodes), nRing = f32(maxNodes), lDim = f32(maxLinks), lWide = f32(maxLinks), wDim = f32(maxNodes), wHot = f32(maxNodes), wGrey = f32(maxNodes), wRing = f32(maxNodes), wL = f32(maxLinks), wW = f32(maxLinks);
@@ -503,6 +503,8 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   function setShelves(of, front = 0, back = 0) {
     if (!of && !shelves) return; shelves = of; shelfPlace = [front, back]; placeShelves(); for (let k = 0; k < m; k++) { const c = curves[k], a = of?.[c.a] ?? -1, b = of?.[c.b] ?? -1; shelf[k] = a < 0 || b < 0 || c.a === c.b ? 0 : a === b ? 1 : 2; } detail = dirty = true; retarget(false);
   }
+  let areas = null; /** Which district of the wall each node stands in. A link from one to another is only hinted at until somebody asks for it: hundreds of them would cover the names. */
+  function setAreas(of) { if (!of && !areas) return; areas = of; retarget(false); }
   const placeShelves = () => { if (shelfPlace) u.uShelf.value.set(shelfPlace[0] * farther, shelfPlace[1] * (round ? farther : 1), 13 * DEG / farther); };
   /** The signed place of a curve in its fan, or its number among the loops of its node. Seen from the lower index, so opposite directions part. */
   function bend(c) { return c.loop || c.a === c.b ? c.slot || 0 : (c.slot - (c.slots - 1) / 2) * (c.a < c.b ? 1 : -1) || 0; }
@@ -529,12 +531,12 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   }
   /** Where every node and link wants to be: how faded, how wide, which ring, which color. */
   function retarget(now) {
-    const { selNodes, halo, dim, selCurves, haloCurves, dimCurves, pathCurves, grey, curveGrey, pinned, badge, path } = state; picked = []; pickedCurves = []; let dull = 0; u.uFront.value = path ? 5 : FRONT; /* nothing hides a node of a route */
+    const { selNodes, halo, dim, selCurves, haloCurves, dimCurves, pathCurves, grey, curveGrey, pinned, badge, path, alone } = state; picked = []; pickedCurves = []; let dull = 0; u.uFront.value = path ? 5 : FRONT; /* nothing hides a node of a route */ uAway.value = alone ? 0.86 : 0;
     for (let i = 0; i < n; i++) { if (selNodes?.[i] && !off[i]) picked.push(i); if (dim?.[i]) dull++; }
     const few = picked.length <= 40, focus = dull > 0 && n - dull < n * 0.5;
     for (let i = 0; i < n; i++) {
       const sel = selNodes?.[i], hot = i === hoverNode, on = path?.[i], ring = sel ? 4 : hot ? 2 : on ? 3 : halo?.[i] ? 1 : 0, at = cell(i, 1);
-      wDim[i] = dim?.[i] && !sel ? (path ? 0.88 : 0.8) : 0; wHot[i] = hot ? 1 : 0; wGrey[i] = grey?.[i] ? 1 : 0; wRing[i] = ring ? 1 : 0;
+      wDim[i] = dim?.[i] && !sel ? (alone ? 0.96 : path ? 0.88 : 0.8) : 0; /* alone: a route that nothing else may compete with */ wHot[i] = hot ? 1 : 0; wGrey[i] = grey?.[i] ? 1 : 0; wRing[i] = ring ? 1 : 0;
       ST.data[at] = badge ? Math.max(0, badge[i]) : 0; if (nodes[i].kind === 'group') ST.data[at] = -nodes[i].count; if (ring) ST.data[at + 3] = ring;
       ST.data[at + 1] = (pinned?.[i] && !grey?.[i] ? 1 : 0) + (ring ? 2 : 0) + (hot || on || sel && few || focus && !dim[i] ? 4 : 0); // 2 keeps it out of the haze, 4 draws it in front
     }
@@ -546,7 +548,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
       if (haloCurves?.[k] && !curveGrey?.[k]) { if (!pathCurves?.[k]) col = c.coral ? C.coral : mix(own, C.bright, many ? 0.35 : 0.7); d = 0; w = Math.max(w, many ? 1.15 : 1.35); }
       if (dimCurves?.[k]) d = haloCurves?.[k] ? 0.66 : 0.86; if (hot) { const beside = path && !pathCurves?.[k]; col = c.coral ? C.coral : beside ? mix(own, C.bright, 0.4) : C.bright; d = beside ? 0.3 : 0; w = beside ? 1.2 : 1.8; flow = beside ? 0 : 1; } /* next to a route nothing is brighter than the route */ if (sel) { col = C.accent; d = 0; w = 1.9; flow = 1; }
       else if (shelf[k] && !hot && !haloCurves?.[k] && !pathCurves?.[k]) { d = Math.max(d, shelf[k] > 1 ? 0.72 : 0.42); w = Math.min(w, shelf[k] > 1 ? 0.6 : 0.8); } // the shelves are what one sees first
-      else if (arcs[k] && !hot && !haloCurves?.[k] && !pathCurves?.[k] ) { d = Math.max(d, thin + 0.03 * Math.min(4, arcs[k])); w = Math.min(w, 0.7); } // a long one is there, and does not cover the rest
+      else if (arcs[k] && !hot && !haloCurves?.[k] && !pathCurves?.[k] ) { const apart = areas && areas[c.a] !== areas[c.b]; d = Math.max(d, apart ? 0.86 : thin + 0.1 + 0.03 * Math.min(4, arcs[k])); w = Math.min(w, apart ? 0.45 : 0.6); } // a long one is there, and does not cover the rest
       wL[k] = d; wW[k] = w / Math.max(1, Math.sqrt((c.width || 1) / 1.5)); FT.data[k * 4 + 2] = flow; FT.data[k * 4 + 3] = (c.dashed ? 1 : 0) + shelf[k] * 2; const at = cell(k, 1); LT.data[at] = col[0]; LT.data[at + 1] = col[1]; LT.data[at + 2] = col[2]; LT.data[at + 3] = c.width || 1;
     }
     LT.tex.needsUpdate = true; if (now) { lWide.set(wW); lDim.set(wL); } easing = true; ease(now ? 1 : 0);
@@ -723,7 +725,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   }
 
   // ---------- labels ----------------------------------------------------------------------
-  let EM = 1.12 * DEG, EM_LINK = 0.92 * DEG; const CARDS = 6, SMALL = 0.8; // Settings scale both
+  let EM = 1.12 * DEG, EM_LINK = 0.92 * DEG; const CARDS = 6, SMALL = 0.8, ROUTE = 1.35; // Settings scale both
   const scr = f32(maxNodes * 4), rank = f32(maxNodes); // x, y, angular radius, distance, as seen from the head
   // Nodes by where they stand in the view, so a label is only tested against those around it.
   const GX = 30, GY = 26, GS = 0.11, first = new Int32Array(GX * GY), next = new Int32Array(maxNodes), column = x => Math.max(0, Math.min(GX - 1, Math.floor(x / GS + GX / 2))), row = y => Math.max(0, Math.min(GY - 1, Math.floor(y / GS + GY / 2))); const cells = Array.from({ length: GX * GY }, () => []); let widest = 0;
@@ -773,15 +775,15 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
       const c = curves[k]; if (!c?.label || offLink[k] || curveGrey?.[k] && !card || out.length >= cap + 12 && !card || !card && !pathCurves?.[k] && (typeCount.get(c.label) || 0) >= 6 || out.some(l => l.link === k)) return; const a = c.a * 4, b4 = c.b * 4; if (scr[a + 3] < 0 && scr[b4 + 3] < 0 || !aim(k)) return;
       const text = c.label.length > 48 ? c.label.slice(0, 46) + '…' : c.label, lines = splitType(text).map(t => atlas.line(t)), w = Math.max(...lines.map(q => q.w)) + 0.9, h = 0.5 + 1.1 * lines.length;
       for (const t of card || c.a === c.b ? [0.5] : [0.5, 0.6, 0.4, 0.7, 0.3]) {
-        const at = project(pointAt(t, v1)); if (!at) continue; const [x, y, d] = at, e = EM_LINK * Math.sqrt(1 + x * x + y * y), b = [x - w / 2 * e, y - h / 2 * e, x + w / 2 * e, y + h / 2 * e]; if (Math.abs(x) > 1.4 || Math.abs(y) > 1.2) continue;
-        if (!card && (c.a !== c.b && Math.hypot(scr[a] - scr[b4], scr[a + 1] - scr[b4 + 1]) < scr[a + 2] + scr[b4 + 2] + 0.03 || !clear(b))) continue; const pull = card ? ahead(b, d, -1) : room(b, d, -1, false); if (pull < 0) continue;
-        taken.push(b); out.push({ key: `l${k}${card ? 'c' : ''}${selCurves?.[k] ? 's' : ''}@${t}/${pull}`, text, pull, link: k, t, d, lines, w, h, card, sel: selCurves?.[k], coral: c.coral }); typeCount.set(c.label, (typeCount.get(c.label) || 0) + 1); return;
+        const at = project(pointAt(t, v1)); if (!at) continue; const [x, y, d] = at, small = state.alone && pathCurves?.[k] ? ROUTE : 1, e = EM_LINK * small * Math.sqrt(1 + x * x + y * y), b = [x - w / 2 * e, y - h / 2 * e, x + w / 2 * e, y + h / 2 * e]; if (Math.abs(x) > 1.4 || Math.abs(y) > 1.2) continue;
+        if (!card && (c.a !== c.b && Math.hypot(scr[a] - scr[b4], scr[a + 1] - scr[b4 + 1]) < scr[a + 2] + scr[b4 + 2] + 0.03 || !clear(b))) continue; const pull = card || small > 1 ? ahead(b, d, -1) : room(b, d, -1, false); if (pull < 0) continue;
+        taken.push(b); out.push({ key: `l${k}${card ? 'c' : ''}${selCurves?.[k] ? 's' : ''}@${t}/${pull}`, text, pull, small, link: k, t, d, lines, w, h, card, sel: selCurves?.[k], coral: c.coral }); typeCount.set(c.label, (typeCount.get(c.label) || 0) + 1); return;
       }
     };
     if (hoverNode >= 0 && !(selNodes?.[hoverNode])) nodeLabel(hoverNode, true); if (picked.length <= CARDS) for (const i of picked) nodeLabel(i, true); else if (hoverNode >= 0) nodeLabel(hoverNode, true);
     if (pickedCurves.length <= CARDS) for (const k of pickedCurves) linkLabel(k, true); if (hoverCurve >= 0) linkLabel(hoverCurve, true); for (const k of pickedCurves) { if (out.length > cap) break; linkLabel(k); }
     if (one && pickedCurves.length) { nodeLabel(curves[pickedCurves[0]].a); nodeLabel(curves[pickedCurves[0]].b); }
-    if (tags) { for (let i = 0; i < n; i++) if (tags[i]) nodeLabel(i); for (let k = 0; k < m; k++) if (pathCurves?.[k]) linkLabel(k); }
+    if (tags) { for (let i = 0; i < n; i++) if (tags[i]) nodeLabel(i, false, state.alone ? ROUTE : 1); for (let k = 0; k < m; k++) if (pathCurves?.[k]) linkLabel(k); }
     for (const F0 of frames) if (F0.on) { const at = project(v1.fromArray(posData, (maxNodes + F0.slot) * 4)); if (!at) continue; const line = atlas.line(`${F0.name}  ×${F0.x.count}`), sel = state.selFrames?.[F0.i]; F0.w = line.w + 0.9; const e = EM * Math.sqrt(1 + at[0] ** 2 + at[1] ** 2); taken.push([at[0] - F0.w / 2 * e, at[1], at[0] + F0.w / 2 * e, at[1] + 1.7 * e]); out.push({ key: `f${F0.i}${sel ? 's' : ''}${hoverFrame === F0.i ? 'h' : ''}`, text: F0.x.caption, pull: 0, frame: F0.i, i: maxNodes + F0.slot, d: at[2], line, w: F0.w, h: 1.5, sel, hot: hoverFrame === F0.i }); }
     let pool = 0; for (let i = 0; i < n; i++) { const q = i * 4; rank[i] = -1e9; if (scr[q + 3] < 0 || grey?.[i] || wDim[i] > 0.6 || Math.abs(scr[q]) > 1.25 || Math.abs(scr[q + 1]) > 1.1) continue; rank[i] = (base[i] / BASE_RADIUS - 1) * 0.5 + Math.min(1.5, Math.log10(1 + (nodes[i].degree || 0)) * 0.42) + scr[q + 2] * 12 + (hadNode.has(i) ? 0.35 : 0) - 0.25 * Math.hypot(scr[q], scr[q + 1]) + (selNodes?.[i] ? 9 : path?.[i] ? 7 : halo?.[i] ? 4 : 0); sorted[pool++] = rank[i]; }
     const most = round ? 600 : 160, cut = pool > most ? sorted.subarray(0, pool).sort()[pool - most] : -1e8, best = []; for (let i = 0; i < n; i++) if (rank[i] >= cut && best.length < most + 40) best.push(i); best.sort((a, b) => rank[b] - rank[a]);
@@ -803,8 +805,8 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     if (picked.length <= CARDS) for (const i of picked) quad({ i, born: -9 }, 4, 0, 0, 5.2, 5.2, Z4, C.accent, theme.dark ? 0.42 : 0.34, 0, 0); // a glow behind what is selected
     for (const l of list.slice().sort((a, b) => (a.card ? 1 : 0) - (b.card ? 1 : 0) || b.d - a.d)) {
       if (l.link !== undefined) {
-        plate(l, 0, l.w, l.h, l.sel ? C.accent : l.coral ? C.coral : C.line, EM_LINK, 0.36); const c = l.sel ? C.accent : l.coral ? mix(C.coral, C.text, 0.15) : l.card ? C.text : C.muted;
-        l.lines.forEach((q, i) => letters(l, q, -q.w / 2, ((l.lines.length - 1) / 2 - i) * 1.1, 1, c, EM_LINK, false));
+        plate(l, 0, l.w, l.h, l.sel ? C.accent : l.coral ? C.coral : C.line, EM_LINK * (l.small || 1), 0.36); const c = l.sel ? C.accent : l.coral ? mix(C.coral, C.text, 0.15) : l.card ? C.text : C.muted;
+        l.lines.forEach((q, i) => letters(l, q, -q.w / 2, ((l.lines.length - 1) / 2 - i) * 1.1, 1, c, EM_LINK * (l.small || 1), false));
       } else if (l.frame !== undefined) { plate(l, 0.95, l.w, l.h, l.sel ? C.accent : l.hot ? C.text : C.line, EM, 0.38); letters(l, l.line, -l.line.w / 2, 0.95, 1, l.sel ? C.accent : C.text, EM, false); }
       else if (l.card) {
         const y = -l.top - l.h / 2 - 0.1; plate(l, y, l.w, l.h, l.sel ? C.accent : C.line, EM, 0.38); letters(l, l.line, -l.line.w / 2, y + 0.42, 1, C.text, EM, false); letters(l, l.sub, -l.sub.w * 0.39, y - 0.62, 0.78, C.muted, EM, false);
@@ -836,7 +838,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     const tri = g => !g.index ? g.attributes.position.count / 3 : g.index.count / 3 * (g.isInstancedBufferGeometry ? g.instanceCount : 1), on = x => x.visible;
     return { nodes: n, links: m, cut: cut_, near: D.node.k, labels: shown.length, glyphs, shrink, draws: meshes.filter(on).length, trisPerEye: meshes.filter(x => on(x) && !x.isPoints).reduce((s, x) => s + tri(x.geometry), 0), updateMs: ms };
   }
-  const api = { /** What is drawn: { nodes, links, loops, merged, version }. links has the loops in it, and every link that a merged line stands for. */ tally, /** Names that stand in the room already: meshes with a plane. No caption goes over them. */ setSigns: list => { signs.length = 0; signs.push(...list); dirty = true; }, setTheme, setFloors, pickFloor, lightFloor, floorPoints, foldFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; placeShelves(); }, setShelves, setState, setStroke, setStrands, setBrush, pulse, minimap, tint,
+  const api = { /** What is drawn: { nodes, links, loops, merged, version }. links has the loops in it, and every link that a merged line stands for. */ tally, /** Names that stand in the room already: meshes with a plane. No caption goes over them. */ setSigns: list => { signs.length = 0; signs.push(...list); dirty = true; }, setTheme, setFloors, pickFloor, lightFloor, floorPoints, foldFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; placeShelves(); }, setShelves, setAreas, setState, setStroke, setStrands, setBrush, pulse, minimap, tint,
     /** How large the captions are, 1 = as made. */ labelSize: k => { if (EM === 1.12 * DEG * k) return; EM = 1.12 * DEG * k; EM_LINK = 0.92 * DEG * k; shown = []; dirty = true; },
     /** 0..1: fades the graph behind a dialog. */ setVeil: k => { u.uVeil.value = Math.max(0, Math.min(1, k)); },
     /** Metres in the graph: as drawn now, and before the common factor. */ radius: i => rad[i] || 0, baseRadius: i => base[i] || 0,
