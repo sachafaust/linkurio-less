@@ -11,6 +11,7 @@ import cypher from './panels/cypher.js';
 import datamodel from './panels/datamodel.js';
 import views from './panels/views.js';
 import exporting from './panels/export.js';
+import shot from './panels/shot.js';
 import budget from './panels/budget.js';
 import status from './panels/status.js';
 import diagnostics from './panels/diagnostics.js';
@@ -25,12 +26,14 @@ import design from './panels/design.js';
 import layout from './panels/layout.js';
 import groups from './panels/groups.js';
 import minimap from './panels/minimap.js';
+import { card as fetched, display as wrist, kit } from './panels/wrist.js';
+import { bar as powerBar, exit, picker as powers } from './panels/powers.js';
 
-export const PANELS = [chips, commands, expand, help, landing, search, queries, cypher, datamodel, views, exporting, budget, status, diagnostics, settings, connection,
-  selection, table, advsearch, path, filters, design, layout, groups, minimap].flat();
+export const PANELS = [chips, commands, expand, help, landing, search, queries, cypher, datamodel, views, exporting, shot, budget, status, diagnostics, settings, connection,
+  selection, table, advsearch, path, filters, design, layout, groups, minimap, powers, powerBar, exit, wrist, kit, fetched].flat();
 
 // Names that menus.js, _frame.js and the panels use for panels and dialogs, and commands that wait for one of them.
-const TOOLS = ['filters', 'design', 'layout', 'nodegroup', 'edgegroup', 'queries'], DIALOGS = ['connection', 'diagnostics', 'datamodel', 'budget', 'selective-expand', 'hub-filter', 'canvas-full'];
+const TOOLS = ['filters', 'design', 'layout', 'nodegroup', 'edgegroup', 'queries'], DIALOGS = ['connection', 'diagnostics', 'budget', 'selective-expand', 'hub-filter', 'canvas-full'];
 const NEEDS = { 'cypher.open': 'cypher', 'export.data': 'export', 'export.image': 'export', 'view.open': 'views', 'view.saveAs': 'save-as', minimap: 'minimap', search: 'search', commands: 'commands', help: 'help', 'link.open': 'links', 'rule.add': 'nodegroup', 'rule.delete': 'nodegroup' };
 /** For env.missing of menus.js: 'panel/<name>', 'dialog/<name>' and command names. has(name): is that panel registered? */
 export function missing(has) {

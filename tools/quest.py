@@ -15,6 +15,8 @@ read endpoints, so nothing on the headset can change .env, the budget, the cache
 The server it starts keeps its settings in .run/quest/, apart from your own gx.local.json.
 
 If the local gx-neo4j container is stopped, this starts it. It never creates, wipes, or seeds one.
+The page also gets a Wiz source to switch to: the connection you saved on this machine, or, when there is
+none, the made-up estate of tools/wiz_sample.py, which this process serves. --no-wiz leaves it out.
 It keeps the Mac from idle sleep while it runs. Ctrl+C undoes the port mapping and
 stops what this process started. The adb daemon stays, as it does after any adb command.
 
@@ -54,13 +56,16 @@ PAGE = "/vr-next.html?quest=1"
 CHANGES = "&changes=1"      # tells the page to offer what --allow-changes lets through. The gate decides
 CONTAINER = "gx-neo4j"
 BODY_LIMIT = 1024 * 1024
+SHOT_LIMIT = 24 * 1024 * 1024   # a screenshot of 1920 pixels is 1 to 4 MB
+SHOTS = Path.home() / "Pictures" / "Linkurio-Less"
+SHOTS_KEPT = 1000            # a page that goes wrong cannot fill the disk
 STATIC_SUFFIXES = (".html", ".js", ".css", ".png", ".jpg", ".ttf")
 READ_GET = {"/api/status", "/api/sources", "/api/schema", "/api/cache", "/api/styles", "/api/queries", "/api/search"}
-READ_POST = {"/api/cypher", "/api/expand", "/api/neighbors", "/api/nodes", "/api/edges-between"}
+READ_POST = {"/api/cypher", "/api/graphql", "/api/expand", "/api/neighbors", "/api/nodes", "/api/edges-between"}
 # Only with --allow-changes. /api/connection is in no list: addresses and passwords are typed on this machine.
 CHANGE_GET = {"/api/diagnostics"}
 CHANGE_POST = {"/api/source", "/api/cache/refresh", "/api/cache/clear", "/api/budget", "/api/budget/suggest", "/api/budget/refine",
-               "/api/graphql", "/api/queries", "/api/queries/validate", "/api/queries/import", "/api/queries/restore-builtins"}
+               "/api/queries", "/api/queries/validate", "/api/queries/import", "/api/queries/restore-builtins"}
 QUERY = "/api/queries/"
 # Python's HTTPServer looks up the name of 127.0.0.1 before it listens. On some networks that takes minutes.
 START = ("import runpy, socket, sys; socket.getfqdn = lambda name='': name or 'localhost'; "
@@ -117,11 +122,43 @@ class LocalServer(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
+def page_version(root=None):
+    """Changes when a file of the VR page does. An open page that sees a new one twice loads again. None when a file goes away while it is read."""
+    root = Path(root or ROOT / "static")
+    try:
+        files = [root / "vr-next.html", *sorted((root / "vr").rglob("*"))]
+        marks = [(f.relative_to(root).as_posix(), hashlib.sha256(f.read_bytes()).hexdigest()) for f in files if f.is_file()]
+    except OSError:
+        return None
+    return hashlib.sha256(json.dumps(marks).encode()).hexdigest()[:16]
+
+
+def keep_shot(folder, data, now=None):
+    """Writes a screenshot under a name of our own and gives that name. None: the folder is full, or it cannot be written."""
+    folder, stem = Path(folder), time.strftime("screenshot-%Y-%m-%d-%H-%M-%S", time.localtime(now))
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        if sum(1 for _ in folder.glob("screenshot-*.png")) >= SHOTS_KEPT:
+            return None
+        for n in range(1, 100):
+            path = folder / f"{stem}{'' if n == 1 else f'-{n}'}.png"
+            try:
+                with open(path, "xb") as f:      # never over one that is there
+                    f.write(data)
+                return path.name
+            except FileExistsError:
+                continue
+    except OSError:
+        return None
+    return None
+
+
 class Gate(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     upstream = None      # port of our server.py
     seen = {}            # the last ping from the page
     changes = False      # --allow-changes
+    shots = SHOTS        # where screenshots go
 
     def log_message(self, *_):
         pass
@@ -149,8 +186,10 @@ class Gate(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         if host.rsplit(":", 1)[0] not in ("localhost", "127.0.0.1"):
             return self.refuse(403, "This address is not allowed.")
-        raw = self.headers.get("Content-Length") or "0"
-        if self.headers.get("Transfer-Encoding") or not raw.isdigit() or int(raw) > BODY_LIMIT:
+        raw, shot = self.headers.get("Content-Length") or "0", self.command == "POST" and self.path == "/quest/shot"
+        if shot and urlsplit(self.headers.get("Origin") or "").netloc.lower() != host:
+            return self.refuse(403, "A request from another site is refused.")
+        if self.headers.get("Transfer-Encoding") or not raw.isdigit() or int(raw) > (SHOT_LIMIT if shot else BODY_LIMIT):
             return self.refuse(413, "The request body is not accepted.")
         body = self.rfile.read(int(raw))
         if self.command == "POST" and self.path == "/quest/ping":
@@ -163,7 +202,15 @@ class Gate(BaseHTTPRequestHandler):
                 return self.refuse(400, "Not JSON.")
             if isinstance(ping, dict):
                 type(self).seen = {**ping, "at": time.time()}
-            return self.answer(200, b"{}")
+            return self.answer(200, json.dumps({"version": page_version()}).encode())
+        if shot:
+            if self.headers.get("Content-Type") != "image/png" or not body.startswith(b"\x89PNG\r\n\x1a\n"):
+                return self.refuse(400, "Not a picture.")
+            name = keep_shot(self.shots, body)
+            if not name:
+                return self.refuse(507, f"The picture could not be written to {'/'.join(Path(self.shots).parts[-2:])}.")
+            say(f"Screenshot: {self.shots}/{name}")
+            return self.answer(200, json.dumps({"name": name, "folder": "/".join(Path(self.shots).parts[-2:])}).encode())
         if self.own():
             return None
         if not allowed(self.command, self.path, self.changes):
@@ -221,8 +268,39 @@ def port_open(host, port):
         return s.connect_ex((host, port)) == 0
 
 
+def wiz_env(changes=False):
+    """What server.py needs for its Wiz source. {} when it finds the connection by itself, None when there is no connection."""
+    sys.path.insert(0, str(ROOT))
+    from graphql_source import load_graphql_env, sources_from_config
+    load_graphql_env()
+    if (os.environ.get("GRAPHQL_ENDPOINT") or "").strip():
+        return {}
+    try:
+        saved = sources_from_config(json.loads(Path(os.environ.get("GX_CONFIG") or ROOT / "gx.local.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        saved = []
+    first = next((s for s in saved if s.get("adapter") == "wiz"), None)
+    if not first:
+        return None
+    if changes:      # the server reads that file itself
+        return {}
+    return {"GRAPHQL_" + k.upper(): str(first[k]) for k in ("endpoint", "id", "label", "adapter", "token_env", "project_id") if first.get(k)}
+
+
+def serve_wiz_sample():
+    """Starts the made-up estate on this machine and gives its settings for server.py."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import wiz_sample
+    # The same port each time, so that the server finds the data schema it saved.
+    server = LocalServer(("127.0.0.1", 0 if port_open("127.0.0.1", wiz_sample.PORT) else wiz_sample.PORT), wiz_sample.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return wiz_sample.env(server.server_port)
+
+
 class Explorer:
     """Our own server.py, checked against the sample data."""
+    wiz = True           # --no-wiz
+    wiz_settings = None
 
     def __init__(self, any_data, run=RUN, gate=Gate):
         self.any_data, self.proc, self.port, self.starts, self.log = any_data, None, free_port(), 0, None
@@ -275,6 +353,8 @@ class Explorer:
         env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(self.port), "QUIET": "1", "CYPHER_ROW_LIMIT": "1000",
                "GX_CONFIG": str(self.run_dir / "gx.local.json"), "GX_CACHE_DIR": str(self.run_dir / "cache")}
         env.pop("GX_QUERIES", None)
+        env.setdefault("NEO4J_LABEL", "Cartography")
+        env.update(self.wiz_source())
         if self.gate.changes:  # the same queries, settings and cache as the 2D explorer
             env.pop("GX_CONFIG"), env.pop("GX_CACHE_DIR")
             env.update({k: os.environ[k] for k in ("GX_CONFIG", "GX_CACHE_DIR", "GX_QUERIES") if k in os.environ})
@@ -283,6 +363,18 @@ class Explorer:
         self.proc = subprocess.Popen([sys.executable, "-c", START, str(ROOT / "server.py")], env=env, cwd=ROOT,
                                      stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
         self.gate.upstream = self.port
+
+    def wiz_source(self):
+        if not self.wiz:
+            return {"GX_NO_GRAPHQL": "1"}
+        if self.wiz_settings is None:
+            found = wiz_env(self.gate.changes)
+            if found is None:
+                say("There is no Wiz connection on this machine, so Wiz shows placeholder data, which is made up.")
+            else:
+                say("The page can switch to the connection saved on this machine.")
+            self.wiz_settings = serve_wiz_sample() if found is None else found
+        return self.wiz_settings
 
     def ask(self, query):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=75)
@@ -587,11 +679,13 @@ def main():
     ap.add_argument("--serial", help="the adb serial, when several devices are connected")
     ap.add_argument("--once", action="store_true", help="exit once the page is on screen")
     ap.add_argument("--any-data", action="store_true", help="also show a Neo4j that does not hold the sample graph")
+    ap.add_argument("--no-wiz", action="store_true", help="show Neo4j only")
     ap.add_argument("--allow-changes", action="store_true",
-                    help="let the headset save, edit and delete queries, switch the source, refresh the cache, save the budget and read diagnostics")
+                    help="let the headset save, edit and delete queries, refresh the cache, save the budget and read diagnostics")
     ap.add_argument("--emulate", action="store_true", help="no headset: open an emulated Quest 2 in Chrome")
     ap.add_argument("--no-open", action="store_true", help="with --emulate: print the address and open no window")
     args = ap.parse_args()
+    Explorer.wiz = not args.no_wiz
     if args.allow_changes:
         global PAGE
         Gate.changes, PAGE = True, PAGE + CHANGES

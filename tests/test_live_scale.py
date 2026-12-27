@@ -123,7 +123,7 @@ def main():
     check("DETACH DELETE stays forbidden", code == 403, f"HTTP {code} {denied}")
 
     code, schema, elapsed = call("/api/schema?refresh=1", timeout=180)
-    check("the data model is counts and bounded samples",
+    check("the data schema is counts and bounded samples",
           code == 200 and elapsed < 180 and isinstance(schema.get("categories"), dict) and schema.get("categories"),
           f"HTTP {code}, {elapsed:.1f}s, categories={len((schema.get('categories') or {}))}")
     if FAILS:

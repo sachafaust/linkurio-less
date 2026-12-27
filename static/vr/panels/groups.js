@@ -43,7 +43,7 @@ const rule = {
   name: 'grouping-rule', slot: 'dialog', title: 'Create a node grouping rule', icon: 'SelectGroup', size: [38, 36],
   state: () => ({ prop: null, off: new Set(), title: null }),
   layout(l, m) {
-    const s = l.state, cats = m.S.schema?.categories; if (!cats) return void l.empty('Loading the data model…', { busy: true });
+    const s = l.state, cats = m.S.schema?.categories; if (!cats) return void l.empty('Loading the data schema…', { busy: true });
     const props = [...new Set(Object.values(cats).flatMap(c => Object.keys(c.props || {})))].filter(p => !SKIP.has(p)).sort(), prop = s.prop ?? (props.includes('region') ? 'region' : props[0]), all = Object.keys(cats).filter(c => prop in (cats[c].props || {})).sort(), on = all.filter(c => !s.off.has(c));
     l.footer(3.2, () => l.buttons([{ id: 'cancel', label: 'Cancel', do: { close: true } }, { id: 'ok', label: 'Create', tone: 'primary', off: on.length ? null : 'Pick at least one category', do: () => [cmd('rule.create', { title: l.value('title').trim() || 'Group', prop, categories: on }), { close: true }] }], { align: 'right' }));
     l.field('title', { label: 'Title', value: s.title ?? titleOf(prop), change: t => { s.title = t; } });

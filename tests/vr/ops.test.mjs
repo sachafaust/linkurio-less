@@ -277,6 +277,20 @@ test('P-63 P-65 P-66 P-67 run layout: one step, the root is kept, radial has a l
   const big = rig({ nodes: Array.from({ length: 1501 }, (_, i) => N(`b${i}`)) }); await big.ops.setLayout({ name: 'radial' }); assert.equal((await big.ops.runLayout()).reason, 'refused'); assert.equal(big.layouts.length, 0); assert.equal((await rig().ops.runLayout()).changed, false);
   const failing = rig({ nodes: [N('a')], arrange: () => { throw new Error('no worker'); } }); assert.equal((await failing.ops.runLayout()).ok, false); assert.equal(failing.steps(), 0); assert.equal(failing.busy.at(-1).label, null);
 });
+test('a picture is chosen and laid out in one step, and one undo gives the former places and name', async () => {
+  const r = rig({ nodes: [N('a'), N('b'), N('c')], edges: [E('1', 'a', 'b'), E('2', 'b', 'c')] }), was = r.doc(), at = r.steps(); assert.equal((await r.ops.pickLayout({ name: 'layers' })).changed, true); assert.equal(r.steps(), at + 1); assert.equal(r.doc().layout.name, 'layers'); assert.notDeepEqual(r.doc().pos, was.pos); assert.equal(r.history.list().labels.at(-1), 'the Layers layout');
+  r.history.undo(); assert.deepEqual(r.doc().pos, was.pos); assert.equal(r.doc().layout.name, was.layout.name);
+});
+test('the newest picture wins: one step. One that fails leaves none', async () => {
+  const wait = [], r = rig({ nodes: [N('a'), N('b')], arrange: req => new Promise(ok => wait.push(() => ok({ ok: req.name === 'layers', pos: new Map([['a', [9, 9, 9]]]), root: null }))) }), at = r.steps(), was = r.doc();
+  const one = r.ops.pickLayout({ name: 'families' }); assert.equal(r.doc().layout.name, 'families'); const two = r.ops.pickLayout({ name: 'layers' }); await tick(); assert.equal(r.steps(), at + 1); wait.forEach(f => f()); await one; await tick(); wait.forEach(f => f()); assert.ok((await two).changed); assert.ok(!(await one).changed); assert.equal(r.steps(), at + 1); assert.equal(r.doc().layout.name, 'layers'); assert.deepEqual(r.doc().pos.get('a'), [9, 9, 9]);
+  const bad = r.ops.pickLayout({ name: 'sphere' }); await tick(); wait.at(-1)(); assert.ok(!(await bad).changed); assert.equal(r.steps(), at + 1); assert.equal(r.doc().layout.name, 'layers'); r.history.undo(); assert.deepEqual(r.doc().pos, was.pos); assert.equal(r.doc().layout.name, 'force');
+  const back = r.ops.pickLayout({ name: 'families' }); await tick(); r.history.undo(); wait.at(-1)(); await back; assert.equal(r.steps(), at); assert.ok(!r.history.canRedo, 'undone while it worked: nothing to redo'); assert.equal(r.doc().layout.name, 'force');
+});
+test('a star begins at the selected node, also when another is saved; the same press twice is one', async () => {
+  const r = rig({ nodes: [N('a'), N('b'), N('c')], edges: [E('1', 'a', 'b'), E('2', 'b', 'c')] }); r.history.reset(D.setLayout(r.doc(), { root: 'a' })); r.select(['c']); await r.ops.pickLayout({ name: 'radial' }); assert.equal(r.layouts[0].root, 'c'); assert.equal(r.doc().layout.root, 'c');
+  assert.ok(!(await r.ops.pickLayout({ name: 'radial' })).changed); assert.equal(r.layouts.length, 1); r.select([]); await r.ops.pickLayout({ name: 'hierarchical' }); assert.equal(r.layouts[1].root, 'c', 'the saved one'); const n = r.steps(); assert.equal((await rig().ops.pickLayout({ name: 'layers' })).changed, false); assert.equal(r.steps(), n);
+});
 test('P-103 replace: New clears the history, a scene can be undone, its layout is in the step', async () => {
   const r = star(3); await r.ops.expand(['hub']); const next = D.merge(D.emptyDoc(), { nodes: [N('q')], edges: [] }, { budget: r.limits }).doc; r.layouts.length = 0; await r.ops.replace(next, { undoable: true, label: 'opening Accounts', arrange: true }); assert.deepEqual(r.doc().pos.get('q'), [1, 0, 0]); assert.equal(r.steps(), 2); r.history.undo(); assert.equal(r.doc().nodes.size, 4); r.select(['hub']); await r.ops.replace(next, {}); assert.equal(r.history.canUndo, false); assert.equal(S.isEmpty(r.sel()), true); assert.deepEqual(r.frames.at(-1), { do: 'fit' });
 });

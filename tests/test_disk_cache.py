@@ -130,6 +130,9 @@ class FakeNeo4j:
         match = re.match(r"MATCH \(n:`([^`]+)`\) RETURN n LIMIT 30", query)
         if match:
             return [{"n": FakeNode([match.group(1)], dict(self.props))}]
+        match = re.match(r"MATCH \(n:`([^`]+)`\) WITH labels\(n\)", query)
+        if match:       # one of the AWS accounts is a rare kind, that the first 30 did not show
+            return [{"ls": [match.group(1)]}] + ([{"ls": ["AWSAccount", "AWSRareAccountKind"]}] if match.group(1) == "AWSAccount" else [])
         if re.match(r"MATCH \(a\)-\[r:`([^`]+)`\]->\(b\)", query):
             names = sorted(self.labels)
             return [{"la": [names[0]], "lb": [names[-1]]}]
@@ -215,14 +218,14 @@ def test_neo4j_restart(tmp):
     folder = Path(tmp) / "neo"
     first = make_graph(sc.DiskCache(folder))
     model = first.schema()
-    check("a first start reads the data model from Neo4j",
+    check("a first start reads the data schema from Neo4j",
           len(first.read.schema_reads()) > 0 and "AWSAccount" in (model.get("categories") or {}), model)
     check("the first start saves one cache file", len(files(folder)) == 1, files(folder))
     second = make_graph(sc.DiskCache(folder))
     started = time.perf_counter()
     again = second.schema()
     took = time.perf_counter() - started
-    check("a restart serves the saved data model and sends no schema query",
+    check("a restart serves the saved data schema and sends no schema query",
           second.read.schema_reads() == [] and again == model and took < 1.0,
           {"reads": second.read.schema_reads(), "took": took})
     info = second.schema_slot.info()
@@ -579,7 +582,7 @@ def test_read_only(tmp):
             graph = make_graph(cache)
             model = graph.schema()
         lines = [line for line in out.getvalue().splitlines() if "schema cache" in line.lower()]
-        check("a read-only cache folder still serves each data model",
+        check("a read-only cache folder still serves each data schema",
               values == [{"n": 0}, {"n": 1}, {"n": 2}] and "AWSAccount" in (model.get("categories") or {}))
         check("a read-only folder turns the cache off with one log line",
               not cache.enabled and len(lines) == 1, lines)
@@ -728,7 +731,7 @@ def test_two_slots_one_key(tmp):
 
 
 def test_secret_guard(tmp):
-    print("credential guard on the data model")
+    print("credential guard on the data schema")
     folder = Path(tmp) / "guard"
     old = os.environ.get("NEO4J_PASSWORD")
     os.environ["NEO4J_PASSWORD"] = "password"
@@ -775,7 +778,7 @@ def test_no_secrets(tmp):
         guarded = make_graph(sc.DiskCache(risky), fake=fake)
         model = guarded.schema()
     note = guarded.schema_slot.info().get("note") or ""
-    check("a data model that holds the password as a value is served and not saved",
+    check("a data schema that holds the password as a value is served and not saved",
           PASSWORD in json.dumps(model) and files(risky) == [] and "credential" in note, note)
     view = server._cache_items(guarded) if hasattr(server, "_cache_items") else []
     check("the cache view carries the refusal note, so the page can say why", any(
@@ -977,7 +980,8 @@ def test_headed(tmp, mock, mock_port, delay, cache_dir):
     data["built_at"] = time.time() - 7200
     path.write_text(json.dumps(data), encoding="utf-8")
     delay["seconds"] = 2.0
-    explorer = Explorer(mock_port, cache_dir, tmp, {"GX_CACHE_MAX_AGE": "3600"})
+    # This page reads the schema of the tenant, not the shipped data/schemas/wiz.json.
+    explorer = Explorer(mock_port, cache_dir, tmp, {"GX_CACHE_MAX_AGE": "3600", "GX_SCHEMAS": str(tmp)})
     where = "start"
     try:
         if explorer.status is None:
@@ -1051,7 +1055,7 @@ def test_headed(tmp, mock, mock_port, delay, cache_dir):
             page.wait_for_function(toast_has, arg="Wiz search shape refreshed", timeout=20000)
             check("the Refresh button shows a spinner, reads the source, and ends with a toast",
                   disabled and counts(mock.tenant)[0] > probes, counts(mock.tenant))
-            where = "data model"
+            where = "data schema"
             page.click("[data-act=data-model]")
             page.wait_for_function(
                 "() => (document.querySelector('[data-dm-foot]') || {}).textContent.includes('node categories')",
@@ -1061,7 +1065,7 @@ def test_headed(tmp, mock, mock_port, delay, cache_dir):
                 timeout=10000)
             dm_text = page.evaluate("() => document.querySelector('[data-dm-cache]').textContent")
             land_text = page.evaluate(land)
-            check("the data model window names the full schema, and the landing names the search shape",
+            check("the data schema window names the full schema, and the landing names the search shape",
                   re.search(r"Wiz full schema cached .+ ago \(built in (<0\.1|[\d.]+) s\)", dm_text)
                   and land_text.startswith("Wiz search shape cached"), {"dm": dm_text, "land": land_text})
             # Pick the last category, so a reload that jumps back to the first one shows.
@@ -1079,7 +1083,7 @@ def test_headed(tmp, mock, mock_port, delay, cache_dir):
             page.click("[data-dm-refresh]")
             page.wait_for_selector("[data-dm-cache] .land-spin", timeout=5000)
             page.wait_for_function(toast_has, arg="Wiz full schema refreshed", timeout=25000)
-            check("the data model Refresh rebuilds the full schema", counts(mock.tenant)[1] > fulls,
+            check("the data schema Refresh rebuilds the full schema", counts(mock.tenant)[1] > fulls,
                   counts(mock.tenant))
             page.wait_for_function("() => document.querySelector('.modal.dm')._dm && !document.querySelector('[data-dm-cache] .land-spin')")
             page.wait_for_timeout(300)
@@ -1089,7 +1093,7 @@ def test_headed(tmp, mock, mock_port, delay, cache_dir):
                 return { shown: (box.querySelector('[data-dminfo] .chip, [data-dminfo]') || {}).textContent || '',
                          x: n ? n.position('x') : null, y: n ? n.position('y') : null };
             }""", picked["first"])
-            check("a data model Refresh keeps the chosen category and the layout",
+            check("a data schema Refresh keeps the chosen category and the layout",
                   picked["cat"] != picked["first"] and picked["cat"] in after["shown"]
                   and abs((after["x"] or 0) - picked["x"]) < 0.5 and abs((after["y"] or 0) - picked["y"]) < 0.5,
                   {"picked": picked, "after": after})

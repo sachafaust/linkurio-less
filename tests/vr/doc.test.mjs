@@ -195,6 +195,11 @@ test('P-26 five edits, undos and redos give equal documents; depth 50; a new cha
   h.commit(D.setPins(h.doc, ['f'], true), 'new'); assert.equal(h.canRedo, false); assert.deepEqual(h.list(), { labels: ['step 0', 'step 1', 'new'], at: 3 });
   for (let i = 0; i < 60; i++) h.commit(D.moveBy(h.doc, ['f'], [1, 0, 0]), `m${i}`); assert.equal(h.list().labels.length, 50); assert.equal(h.jump(-99).steps, 50); assert.equal(h.canUndo, false);
 });
+test('an older document can be looked at without going there', () => {
+  const h = D.createHistory({ doc: build([N('a')]) }), seen = [h.doc]; for (let i = 0; i < 3; i++) { h.commit(D.moveBy(h.doc, ['a'], [1, 0, 0]), `m${i}`); seen.push(h.doc); }
+  assert.deepEqual([0, -1, -3].map(n => h.peek(n)), [seen[3], seen[2], seen[0]]); assert.equal(h.peek(-4), null); assert.equal(h.peek(1), null); assert.equal(h.doc, seen[3]); assert.equal(h.list().at, 3);
+  h.jump(-2); assert.equal(h.peek(1), seen[2]); assert.equal(h.peek(-1), seen[0]);
+});
 test('P-26 late parts of a step, facts, drop and reset', () => {
   const why = [], h = D.createHistory({ doc: build([N('a')]), onChange: (_, w) => why.push(w) });
   const t = h.commit(load([N('b')], [], {}, h.doc).doc, 'one'), u = h.commit(load([N('c')], [], {}, h.doc).doc, 'two');
