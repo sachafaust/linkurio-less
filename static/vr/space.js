@@ -8,19 +8,21 @@ import { bend } from './schema.js';
 export const DEG = Math.PI / 180, EYE = 1.5, NEAREST = 0.4;
 const DIST = 1.8, DIST_SCREEN = 2.05, HEIGHT = 0.02, SCALE = [0.3, 3];
 const KEEP = { one: 0.85, two: 0.3, screen: 0.8 }; // how much of its size the graph keeps at least when panels open at one side, at both, or on a flat screen
-const CLOSE = 1.15, FAR = 2.8, FACE = 0.45, OUT = 0.97; // the wall: metres to the part that is nearest, a little behind the panels, and how many times its first distance it goes away; all of it is in view there. What was pulled out of the wall comes no nearer to the face than FACE; it is out when it stands nearer than OUT of the radius
+/** How far away a picture stands when it first shows, after Fit, another layout, another source: the choice in Settings. far: times DIST. clear: no node is nearer than this, in metres. view: how many degrees of the view all of the data schema takes, 0 for a start inside it. */
+export const START = { near: { far: 1, clear: NEAREST + 0.1, view: 0 }, normal: { far: 1.3, clear: 1.25, view: 78 }, far: { far: 1.7, clear: 1.6, view: 62 } };
+const CLOSE = 1.15, FAR = 3.3, FACE = 0.45, OUT = 0.97; // the wall: metres to the part that is nearest, a little behind the panels, and how many times its first distance it goes away; all of it is in view there. What was pulled out of the wall comes no nearer to the face than FACE; it is out when it stands nearer than OUT of the radius
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * env: { rest() positions the nodes come to rest at, count(), hidden() bytes, radius(i), floors() or null, free() degrees between the
  * panels, lens() [half width, half height as tangents, radians it looks down], screen() one flat picture, live() panels are shown,
- * still() Reduce motion, gaze() the point of the wall that is looked at }
+ * still() Reduce motion, start() a name in START, gaze() the point of the wall that is looked at }
  */
 export function createSpace(env) {
-  const place = () => new THREE.Vector3(0, HEIGHT, env.screen() ? -DIST_SCREEN : -DIST);
+  const start = () => START[env.start?.()] || START.normal, place = () => new THREE.Vector3(0, HEIGHT, -(env.screen() ? DIST_SCREEN : DIST) * start().far);
   const pose = { yaw: 0, pitch: 0, scale: 1, spin: 0, roll: 0, out: 1, pos: place(), to: null }; // relative to the head as it was at the start
   const v = new THREE.Vector3(), w = new THREE.Vector3(), w0 = new THREE.Vector3(), axis = new THREE.Vector3(1, 0, 0), q0 = new THREE.Quaternion(), e0 = new THREE.Euler();
-  let far = FAR, free = []; // free: the nodes that stand in front of the wall
+  let far = FAR, wide = 200, tall = 46, free = []; // free: the nodes that stand in front of the wall
   let loose = false; // a power holds the graph: any size, any place
   let inside = 0; // the radius of a wall the wearer stands in the middle of, or 0: the graph is in front of them
   let framed = true, size = 0.85;   // framed: the page keeps the graph fitted, until the wearer carries or scales it. size: radius that holds nearly every node
@@ -75,7 +77,7 @@ export function createSpace(env) {
       if (k > 1.0001) { const to = wallAt(t, d) * k; t.pos.multiplyScalar(k ** -3); t.out = clamp(w0.copy(d).multiplyScalar(to).sub(t.pos).length() / inside, was, far); } // what is left of a pull on another side goes as the wall unbends, and here it never comes nearer
     }
     if (t.out !== was) { // what dir points at stays there; the further away, the more the middle of the wall comes to the front
-      const a = Math.atan2(d.x, -d.z), at = wrap(a + t.yaw) * was / t.out - a, z = 1 / t.out, most = Math.max(0, 170 * DEG * (z - 0.42) / 0.58), y = clamp(wrap(at + a), -most, most) - a; t.yaw += wrap(y - t.yaw); t.pitch *= was / t.out;
+      const a = Math.atan2(d.x, -d.z), at = wrap(a + t.yaw) * was / t.out - a, z = 1 / t.out, most = Math.max(0, 170 * DEG * (z - 0.42) / 0.58), y = clamp(wrap(at + a), -most, most) - a; t.yaw += wrap(y - t.yaw); t.pitch *= Math.sqrt(was / t.out);
     }
     framed = false; keepClear(t); if (by > 1) for (let i = 0; i < 4 && wallAt(t, d) < first - 1e-4; i++) { t.pos.addScaledVector(d, first - wallAt(t, d)); keepClear(t); } // a push never brings it nearer
     if (eased) go(t); else pose.to = null;
@@ -89,13 +91,17 @@ export function createSpace(env) {
   }
   const spin = t => q0.setFromEuler(e0.set(t.pitch, t.yaw, t.roll || 0, 'ZXY'));
   const turned = (i, t, q, g, out) => tilt(out.fromArray(env.rest(), i * 3).multiplyScalar(t.scale).applyQuaternion(q).add(t.pos), g);
+  /** All of the picture at once has air round it: this part of the free view, about its middle. */
+  const airy = R => { const k = 1 / start().far, x = (R.l + R.r) / 2, y = (R.t + R.b) / 2; return { ...R, l: x + (R.l - x) * k, r: x + (R.r - x) * k, b: y + (R.b - y) * k, t: y + (R.t - y) * k }; };
+  /** How far the data schema goes away so that all of it is in one view. */
+  const first = () => { const { view } = start(); return view ? clamp(Math.max(wide / view, (tall / 50) ** 2, START.normal.far), 1, far) : 1; };
   /** The size and place at which these nodes, or all that are shown, fill the free part of the view. */
   function fitPose(yaw, pitch, ids = null, most = 2, R = room(), least = 0) {
-    const far = place().length(), q = spin({ yaw, pitch }), pts = [], off = env.hidden(), rest = env.rest();
+    if (!ids) R = airy(R); const far = place().length(), clear = ids ? NEAREST + 0.1 : start().clear, q = spin({ yaw, pitch }), pts = [], off = env.hidden(), rest = env.rest();
     const put = r => { tilt(v.applyQuaternion(q), R.g); pts.push(v.x, v.y, v.z, r); };
     for (const i of ids || Array(env.count()).keys()) if (!off[i]) { v.fromArray(rest, i * 3); put(env.radius(i) * 1.2); }
-    if (!ids) for (const f of env.floors() || []) for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { v.set(a * f.rx, f.y, b * f.rz).applyAxisAngle(axis, TILT); put(0); }
-    let front = 0.01; for (let i = 0; i < pts.length; i += 4) front = Math.max(front, pts[i + 2] + pts[i + 3]); const cap = clamp((far - NEAREST - 0.1) / front, 0.3, most), low = clamp(least, 0.3, cap), W = R.r - R.l; // what is nearest to the wearer stays half a metre away
+    if (!ids) for (const f of env.floors() || []) for (const [a, b] of [[-0.97, -0.9], [0.97, -0.9], [-0.97, 0.9], [0.97, 0.9]]) { v.set(a * f.rx, f.y, b * f.rz - f.y * Math.tan(TILT)).applyAxisAngle(axis, TILT); put(0); }
+    let front = 0.01; for (let i = 0; i < pts.length; i += 4) front = Math.max(front, pts[i + 2] + pts[i + 3]); const cap = clamp((far - clear) / front, 0.3, most), low = clamp(least, 0.3, cap), W = R.r - R.l; // what is nearest to the wearer keeps clear of them
     let k = Math.min(1, cap), x = (R.l + R.r) / 2 * far, y = (R.t + R.b) / 2 * far;
     for (let round = 0; round < 24 && pts.length; round++) {
       let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
@@ -147,7 +153,7 @@ export function createSpace(env) {
   }
   /** Fit: everything, seen from the front. */
   function fit(animate = true) {
-    framed = true; pose.spin = 0; measure(); if (inside) { const t = { yaw: animate ? pose.yaw - wrap(pose.yaw) : 0, pitch: 0, scale: 1, out: 1, pos: new THREE.Vector3() }; if (animate) go(t); else Object.assign(pose, t, { to: null }); return; } const n = env.count() ? fitPose(animate ? pose.yaw - wrap(pose.yaw) : 0, 0) : { yaw: 0, pitch: 0, scale: 1, pos: place() }; keepClear(n); if (animate) go(n); else Object.assign(pose, n, { to: null });
+    framed = true; pose.spin = 0; measure(); if (inside) { const t = { yaw: animate ? pose.yaw - wrap(pose.yaw) : 0, pitch: 0, scale: 1, out: first(), pos: new THREE.Vector3() }; if (animate) go(t); else Object.assign(pose, t, { to: null }); return; } const n = env.count() ? fitPose(animate ? pose.yaw - wrap(pose.yaw) : 0, 0) : { yaw: 0, pitch: 0, scale: 1, pos: place() }; keepClear(n); if (animate) go(n); else Object.assign(pose, n, { to: null });
   }
   /** Locate: these nodes fill the view, as far as nothing comes too close. most: how much larger than the whole graph in view they may get. */
   function locate(ids, most = 0) {
@@ -159,7 +165,7 @@ export function createSpace(env) {
     keepClear(t); go(t);
   }
   /** Brings the middle of these nodes to the front, at eye height and about a metre away. */
-  function centre(ids, near = 1) {
+  function centre(ids, near = Math.max(1, start().clear)) {
     if (!ids.length) return; if (inside) return toFront(ids, pose.out > 1 ? 1.2 : null); const p = new THREE.Vector3(); for (const i of ids) p.add(w.fromArray(env.rest(), i * 3)); p.divideScalar(ids.length);
     const yaw = Math.hypot(p.x, p.z) < 0.02 ? pose.yaw : pose.yaw + wrap(-Math.atan2(p.x, p.z) - pose.yaw), scale = clamp(Math.max(pose.scale, 1.2), ...SCALE), t = { yaw, pitch: 0, scale, pos: new THREE.Vector3(0, -0.04 - p.y * scale, -(near + Math.hypot(p.x, p.z) * scale)) };
     keepClear(t); clearOf(ids, t); framed = false; go(t);
@@ -183,5 +189,5 @@ export function createSpace(env) {
   return { pose, measure, goal, room, fitPose, settle, fit, locate, centre, turn, zoom, push, nearness, move, step, keepClear, go, camera,
     /** A stored camera or an earlier goal(). */
     restore(c, animate = true) { const t = { yaw: c.yaw, pitch: c.pitch, scale: c.scale, out: inside ? c.out ?? 1 : 1, pos: Array.isArray(c.pos) ? new THREE.Vector3(...c.pos) : c.pos.clone() }; framed = !!c.framed; keepClear(t); if (animate) go(t); else { Object.assign(pose, t, { spin: 0, to: null }); } },
-    get framed() { return framed; }, set framed(on) { framed = on; }, get size() { return size; }, get loose() { return loose; }, set loose(on) { loose = !!on; }, follow, isOut, /** How wide the wall is, in degrees: a wider one goes further away until all of it is in view. */ set wide(deg) { far = FAR * Math.max(1, deg / 200); pose.out = Math.min(pose.out, far); if (pose.to?.out > far) pose.to.out = far; }, get inside() { return inside; }, set inside(r) { inside = r; pose.out = 1; pose.to = null; } };
+    get framed() { return framed; }, set framed(on) { framed = on; }, get size() { return size; }, get loose() { return loose; }, set loose(on) { loose = !!on; }, follow, isOut, /** How wide the wall is, in degrees: a wider one goes further away until all of it is in view. */ set wide(deg) { wide = deg; far = FAR * Math.max(1, deg / 200); pose.out = Math.min(pose.out, far); if (pose.to?.out > far) pose.to.out = far; }, /** How high it is, in degrees. */ set tall(deg) { tall = deg; }, get first() { return first(); }, get inside() { return inside; }, set inside(r) { inside = r; pose.out = 1; pose.to = null; } };
 }

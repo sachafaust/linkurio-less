@@ -37,6 +37,7 @@ def opened(b, url, hand=False):
 def views(b, url, hand=False):
     who = "hand" if hand else "controller"
     pg = opened(b, url, hand)
+    run(pg, "pref", key="start", value="near")      # what the hands do is measured from the inside
     for source in ("neo4j", "wiz"):
         if source == "wiz":
             run(pg, "source.switch", id="wiz")
@@ -104,6 +105,151 @@ def views(b, url, hand=False):
 
 def views_hand(b, url):
     views(b, url, hand=True)
+
+
+SEEN = """() => { const h = dev.position, G = __vr.S.G; let x0 = 9, x1 = -9, y0 = 9, y1 = -9, near = 99; for (let i = 0; i < G.nodes.length; i++) { if (G.hidden[i]) continue; const w = __vr.world(i), x = w.x - h.x, y = w.y - h.y, z = w.z - h.z, a = Math.atan2(x, -z), e = Math.atan2(y, Math.hypot(x, z)); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, e); y1 = Math.max(y1, e); near = Math.min(near, Math.hypot(x, y, z)); }
+  return { wide: (x1 - x0) * 57.3, high: (y1 - y0) * 57.3, low: y0 * 57.3, near, out: __vr.space.pose.out, far: __vr.space.pose.pos.length() }; }"""
+LIT = "() => { const V = __vr.graphView; let n = 0; __vr.S.G.curves.forEach((_, k) => { if (V.linkLook(k).dim < 0.1) n++; }); return n; }"
+
+
+def distance(b, url):
+    """How far away the graph and the data schema stand when they show, and that nothing but the wearer brings them nearer."""
+    for scene in ("homer", "aws"):
+        pg = new_page(b, url + f"?scene={scene}&layout=force")
+        pg.writes = False
+        ready(pg)
+        enter(pg)
+        settle(pg)
+
+        def graph():
+            out = []
+
+            def look(what):
+                settle(pg)
+                pg.wait_for_timeout(300)
+                g = js(pg, SEEN)
+                expect(g["near"] >= 1.2 and g["wide"] < 72 and g["high"] < 40, (what, g))
+                out.append(f"{what} {g['wide']:.0f} x {g['high']:.0f} from {g['near']:.2f} m")
+            look("on entering")
+            for name in ("layers", "sphere", "families", "hierarchical", "radial", "force"):
+                run(pg, "layout.pick", name=name)
+                look(name)
+            run(pg, "zoom", by=1.8)
+            run(pg, "fit")
+            look("Fit")
+            run(pg, "zoom", by=1.8)
+            press(pg, "zoom", "fit") if js(pg, "!!__vr.ui.panel('zoom')") else run(pg, "fit")
+            look("Reset view")
+            return ", ".join(out)
+        check(f"the graph {scene} has room round it and nothing in the face", graph, pg)
+
+        def choice():
+            got = []
+            for v in ("near", "normal", "far"):
+                run(pg, "pref", key="start", value=v)
+                settle(pg)
+                pg.wait_for_timeout(300)
+                got.append(js(pg, SEEN))
+            expect(got[0]["wide"] > got[1]["wide"] * 1.15 > got[2]["wide"] * 1.3, got)
+            run(pg, "pref", key="start", value="normal")
+            return " / ".join(f"{g['wide']:.0f} degrees from {g['near']:.2f} m" for g in got)
+        check(f"Start distance counts at once in {scene}", choice, pg)
+        pg.context.close()
+    pg = opened(b, url)
+
+    def schema():
+        out = []
+        for source in ("neo4j", "wiz"):
+            if source == "wiz":
+                run(pg, "zoom", by=3)
+                run(pg, "source.switch", id="wiz")
+                pg.wait_for_function("__vr.S.source.id === 'wiz' && __vr.S.room === 'model' && __vr.S.nodes.length > 100 && !__vr.S.busy", timeout=40000)
+                settle(pg)
+            for name in (None, *VIEWS):
+                if name:
+                    run(pg, "zoom", by=3)
+                    D.view(pg, name)
+                settle(pg)
+                pg.wait_for_timeout(1500)
+                s = js(pg, SEEN)
+                expect(s["wide"] < 82 and s["high"] < 52 and s["near"] > 2.5 and s["low"] > -17, (source, name, s))
+                out.append(f"{source} {name or 'at first'} {s['wide']:.0f} x {s['high']:.0f} from {s['near']:.1f} m")
+        T.aim_node(pg, js(pg, "__vr.S.nodes.findIndex((_, i) => { const w = __vr.world(i); return Math.abs(w.x / w.z) < 0.1; })"), "right")
+        pg.wait_for_timeout(200)
+        push(pg, "squeeze", 0.35)
+        inside = js(pg, SEEN)["near"]
+        expect(inside < 2.1, inside)
+        pg.wait_for_timeout(500)
+        expect(abs(js(pg, SEEN)["near"] - inside) < 0.02, "it went back by itself")
+        return ", ".join(out) + f"; one pull comes to {inside:.1f} m"
+    check("all of the schema is in one view at first, and one pull goes inside", schema, pg)
+    pg.context.close()
+
+
+OPENING = """name => new Promise(done => { const s = [], t0 = performance.now(), low = (a, k) => { const p = __vr.S.pos, r = __vr.S.rest; let most = 0; for (let i = 0; i < r.length; i++) most = Math.max(most, Math.abs(p[i] - r[i])); return most; }; let began = 0;
+  const tick = () => { const f = __vr.folding(); if (f) { began ||= performance.now(); s.push([...f]); } else if (began || performance.now() - t0 > 9000) return done({ steps: s.length, ms: performance.now() - began, first: s[0], half: s[s.length >> 1], off: low() }); requestAnimationFrame(tick); };
+  __vr.run({ cmd: __vr.S.room === 'model' ? 'model.layout' : 'layout.pick', args: { name } }); tick(); })"""
+
+
+def shelves(b, url):
+    """Layers: solid shelves that open one after the other, and their names, which light and select what is on them."""
+    for room in ("graph", "neo4j", "wiz"):
+        if room == "graph":
+            pg = new_page(b, url + "?scene=aws&layout=force")
+            pg.writes = False
+            ready(pg)
+            enter(pg)
+        elif room == "neo4j":
+            pg = opened(b, url)
+        else:
+            run(pg, "source.switch", id="wiz")
+            pg.wait_for_function("__vr.S.source.id === 'wiz' && __vr.S.room === 'model' && __vr.S.nodes.length > 100 && !__vr.S.busy", timeout=40000)
+        settle(pg)
+
+        def opens():
+            o = js(pg, OPENING, "layers")
+            expect(o["steps"] > 5 and o["ms"] < 2500, o)
+            h = o["half"]
+            expect(h[-1] > h[0] and all(a <= c + 1e-6 for a, c in zip(h, h[1:])), o)
+            settle(pg)
+            expect(js(pg, "Math.max(...__vr.S.pos.map((v, i) => Math.abs(v - __vr.S.rest[i])))") < 0.01, "not at rest")
+            D.shot(pg, f"shelves-{room}")
+            return f"{len(h)} shelves in {o['ms'] / 1000:.1f} s, half way {[round(x, 2) for x in h]}"
+        check(f"{room}: the shelves unfold one after the other", opens, pg)
+
+        def name():
+            at = js(pg, "() => __vr.boardPoints()")
+            expect(len(at) > 3, at)
+            js(pg, "__vr.ui.closeMenu()")
+            k, before = len(at) // 2, js(pg, LIT)
+            T.aim(pg, at[k])
+            pg.wait_for_timeout(900)
+            expect(js(pg, "__vr.onBoard()") == k, (k, js(pg, "__vr.onBoard()")))
+            lit = js(pg, LIT)
+            expect(lit > before, (before, lit))
+            D.shot(pg, f"shelves-{room}-pointed")
+            T.pull(pg, "right")
+            settle(pg)
+            want, got = js(pg, "k => __vr.shelf(k).sort()", k), js(pg, "[...__vr.S.sel.nodes].sort()")
+            expect(want == got and got, (len(want), len(got)))
+            D.shot(pg, f"shelves-{room}-chosen")
+            run(pg, "select.clear")
+            return f"{lit} links lit, {len(got)} selected"
+        check(f"{room}: the name of a shelf lights its links and selects what is on it", name, pg)
+
+        def still():
+            run(pg, "model.layout" if room != "graph" else "layout.pick", name="force")
+            settle(pg)
+            run(pg, "pref", key="reduceMotion", value=True)
+            js(pg, "() => { window.folded = 0; const f = () => { if (__vr.folding()) window.folded++; window.watch = requestAnimationFrame(f); }; f(); }")
+            run(pg, "model.layout" if room != "graph" else "layout.pick", name="layers")
+            settle(pg)
+            js(pg, "cancelAnimationFrame(window.watch)")
+            expect(js(pg, "window.folded") == 0, js(pg, "window.folded"))
+            run(pg, "pref", key="reduceMotion", value=False)
+        check(f"{room}: with Reduce motion they are there at once", still, pg)
+        if room != "neo4j":
+            pg.context.close()
 
 
 def part(b, url):
@@ -258,7 +404,7 @@ def everything_hand(b, url):
     everything(b, url, hand=True)
 
 
-T.GROUPS = [everything, everything_hand, views, views_hand, part]
+T.GROUPS = [everything, everything_hand, views, views_hand, part, distance, shelves]
 if __name__ == "__main__":
     os.environ.update({"NEO4J_LABEL": "Cartography", **T.quest.serve_wiz_sample()})
     sys.exit(T.main())

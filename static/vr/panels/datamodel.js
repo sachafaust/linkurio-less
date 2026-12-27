@@ -42,11 +42,11 @@ const nameOf = id => nodeAt(id)?.category || 'a category';
 
 /** What to say when a model shows. All of it, or what the limit left out. */
 function told(name = '') {
-  const { model, known: k, area } = M(), own = k && area === '*' ? model.total - k.total : 0, who = name ? `${name}: ` : '', all = `${plural(model.total, 'type')} and ${plural(model.links.length + model.selfs.length, 'link')}`, lone = M().full.lone.length;
+  const { model, known: k, area } = M(), own = k && area === '*' ? model.total - k.total : 0, who = name ? `${name}: ` : '', all = `${plural(model.total, 'type')} and ${plural(model.links.length + model.selfs.length, 'link')}`, lone = M().full.lone.length, hint = !toldPull && app.space.first > 1.05 ? ' Grab it and pull to come inside.' : ''; if (hint) toldPull = true;
   const part = M().area && M().area !== '*' && M().known.areas.find(a => a.id === M().area);
   if (part) return app.say({ ms: 7000, text: `${part.label}: ${plural(part.total, 'type')} of ${num(M().full.types)}${part.have == null ? '' : part.have === part.total ? ', all in your data' : `, ${num(part.have)} in your data. The grey ones are not`}.` });
   app.say({ ms: 9000, text: model.left ? `${who}${name ? 'the' : 'The'} ${num(model.nodes.size)} categories with the most links, of ${num(model.total)}. Find lists them all.`
-    : area === '*' && k ? `${name || `All of ${k.name}${k.version ? ` ${k.version}` : ''}${own > 0 ? `, and ${num(own)} of your own` : ''}`}: ${all}.${k.have == null || k.have === k.total ? '' : k.have ? ` Your data holds ${num(heldOf(model))}; the others are grey.` : ' Your data holds none of them yet, so all are grey.'}${lone > 9 ? ` ${num(lone)} have no link in the schema: their ring is broken.` : ''}` : `${who || 'What your data holds: '}${all}.` });
+    : area === '*' && k ? `${name || `All of ${k.name}${k.version ? ` ${k.version}` : ''}${own > 0 ? `, and ${num(own)} of your own` : ''}`}: ${all}.${k.have == null || k.have === k.total ? '' : k.have ? ` Your data holds ${num(heldOf(model))}; the others are grey.` : ' Your data holds none of them yet, so all are grey.'}${lone > 9 && !hint ? ` ${num(lone)} have no link in the schema: their ring is broken.` : ''}${hint}` : `${who || 'What your data holds: '}${all}.${hint}` });
 }
 const heldOf = model => [...model.nodes.values()].filter(n => n.count !== 0).length;
 /** The first time in the headset the controllers say what they do here, the left one too. */
@@ -55,7 +55,7 @@ let shownControls = false; function controls() { if (shownControls || !app.inVr(
 const homeOf = (d = app.S.doc) => (d.layout.name === 'wall' ? M().pos : d.layout.home) || null, onTheWall = () => app.S.doc.layout.name === 'wall';
 const moved = () => { const d = app.S.doc, at = homeOf(d); return !at ? [] : [...d.nodes.keys()].filter(id => { const a = d.pos.get(id), b = at.get(id); return a && b && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.02; }); };
 const names = ids => (ids.length === 1 ? nameOf(ids[0]) : plural(ids.length, 'category', 'categories'));
-let toldMove = false;
+let toldMove = false, toldPull = false;
 const commands = {
   async 'model.open'({ at } = {}) {
     if (here()) return at ? commands['model.go']({ name: at }) : true; if (app.S.busy || app.ops.running) return app.refuse(WAIT); app.ui.close('search'); app.ui.close('commands');

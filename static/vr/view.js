@@ -95,7 +95,7 @@ function distance(rgba, w, h) {
 const FRONT = 0.6; // metres of the graph
 const W = 1024;    // texels in a row
 const COMMON = /* glsl */`
-uniform highp sampler2D uPos, uNode, uState, uLink, uFx; uniform vec3 uHead, uFog, uGaze; uniform float uTime, uVeil, uFront, uRound;
+uniform highp sampler2D uPos, uNode, uState, uLink, uFx; uniform vec3 uHead, uFog, uGaze; uniform float uTime, uVeil, uFront, uRound; uniform vec3 uShelf;
 vec4 nodeAt(float i) { int k = int(i + 0.5); return texelFetch(uPos, ivec2(k % ${W}, k / ${W}), 0); }
 vec4 pick(highp sampler2D t, float i, int row) { int k = int(i + 0.5); return texelFetch(t, ivec2(k % ${W}, k / ${W} * 2 + row), 0); }
 vec4 linkFx(float i) { int k = int(i + 0.5); return texelFetch(uFx, ivec2(k % ${W}, k / ${W}), 0); }
@@ -113,27 +113,34 @@ const FAN = 0.045, FAN_MOST = 0.8, LOOP_IN = 0.55, LOOP_R = 0.72, LOOP_STEP = 0.
 // In the data model, which stands all the way round the wearer, a long link goes along the wall and a little behind it. A straight one
 // would run across the room, and through the face when its ends lie opposite each other.
 const ARC = Math.cos(14 * DEG), ARC_DEEP = 0.045, ARC_BOW = 0.17, ARC_MOST = 0.42, ARC_MID = 0.12; // from which angle on; how far behind, in shares of the radius; how far it bows out, in shares of its length and at most, in radians. Above ARC_MID it bows up and below it down, so the long ones leave the middle of the wall to the types and their names
+const BUNDLE = 0.86, LIE = 0.018; // how much of the way to its cable a link goes; radians that one along a shelf rises
 const PATH = /* glsl */`
-vec3 gA, gB, gC, gX, gY, gP, gQ; vec2 gBow; float gR, gLen, gRa, gRb, gDeep; bool gLoop, gGone, gArc;
+vec3 gA, gB, gC, gX, gY, gP, gQ; vec2 gBow; float gR, gLen, gRa, gRb, gDeep; bool gLoop, gGone, gArc, gCable;
 vec3 polar(vec3 p) { float r = length(p); return vec3(atan(p.x, -p.z), asin(clamp(p.y / r, -1., 1.)), r); }
 vec3 along(float t) {
-  if (gArc) { vec3 p = mix(gP, gQ, t); float k = 4. * t * (1. - t), c; p.xy += gBow * k; p.z += gDeep * k; c = cos(p.y); return (modelMatrix * vec4(vec3(sin(p.x) * c, sin(p.y), -cos(p.x) * c) * p.z, 1.)).xyz; }
+  if (gArc) { vec3 p = mix(gP, gQ, t); float m = 2. * t - 1., k = 1. - m * m, c; if (gCable) k = 1. - (1. - k) * (1. - k); p.xy += gBow * k; p.z += gDeep * k; c = cos(p.y); return (modelMatrix * vec4(vec3(sin(p.x) * c, sin(p.y), -cos(p.x) * c) * p.z, 1.)).xyz; }
   if (gLoop) { float a = 6.2831853 * t; return gC + (gX * cos(a) + gY * sin(a)) * gR; }
   float u = 1. - t; return gA * u * u + gC * 2. * u * t + gB * t * t;
 }
-void line(vec4 e, float s) {
+// fx.w: 1 for a dashed line, and with shelves 2 for a link that stays on its shelf, 4 for one that goes to another. Those run behind the
+// shelves, side by side as cables do, and come to the front when they are lit. uShelf: how far out in front and behind, and from one cable to the next.
+void line(vec4 e, float s, vec4 fx) {
+  float shelf = floor(fx.w * 0.5 + 0.1), hide = smoothstep(0.2, 0.55, fx.x); gCable = shelf > 1.5;
   vec4 A = nodeAt(e.x), B = nodeAt(e.y); gA = (modelMatrix * vec4(A.xyz, 1.)).xyz; gB = (modelMatrix * vec4(B.xyz, 1.)).xyz;
   gRa = (A.w * 1.04 + 0.0012) * s; gRb = (B.w * 1.04 + 0.0012) * s; gLoop = e.x == e.y; gGone = A.w <= 0. || B.w <= 0.;
-  gArc = uRound > 0.5 && !gLoop && dot(A.xyz, B.xyz) < ${ARC.toFixed(5)} * length(A.xyz) * length(B.xyz);
+  gArc = uRound > 0.5 && !gLoop && (gCable || dot(A.xyz, B.xyz) < ${ARC.toFixed(5)} * length(A.xyz) * length(B.xyz));
   if (gArc) {
     gP = polar(A.xyz); gQ = polar(B.xyz); vec2 d = gQ.xy - gP.xy; float l = max(length(d), 1e-4), r = (gP.z + gQ.z) * 0.5; gDeep = min(${ARC_DEEP.toFixed(3)}, l * 0.05) * r;
-    gBow = vec2(-d.y, d.x) / l * ((d.x < 0. ? -1. : 1.) * (gP.y + gQ.y < ${(2 * ARC_MID).toFixed(2)} ? -0.7 : 1.) * min(${ARC_MOST.toFixed(2)}, ${ARC_BOW.toFixed(2)} * l) + e.z * min(${FAN.toFixed(3)} / r, ${FAN_MOST.toFixed(1)} * l / max(1., e.w - 1.))); gLen = length(vec2(d.x * cos((gP.y + gQ.y) * 0.5), d.y)) * r * s;
+    gBow = vec2(-d.y, d.x) / l * ((d.x < 0. ? -1. : 1.) * (gP.y + gQ.y < ${(2 * ARC_MID).toFixed(2)} ? -0.7 : 1.) * min(${ARC_MOST.toFixed(2)}, ${ARC_BOW.toFixed(2)} * l) + e.z * min(${FAN.toFixed(3)} / r, ${FAN_MOST.toFixed(1)} * l / max(1., e.w - 1.)));
+    if (gCable) { float m = (gP.x + gQ.x) * 0.5; gBow = vec2(((floor(m / uShelf.z + 0.5)) * uShelf.z - m) * ${BUNDLE.toFixed(2)} * hide + e.z * 0.008, 0.); gDeep = mix(uShelf.x, uShelf.y, hide) - r; }
+    else if (shelf > 0.5) { gBow = vec2(0., min(${LIE.toFixed(3)}, 0.08 * l) + e.z * 0.006); gDeep = 0.; }
+    gLen = length(vec2(d.x * cos((gP.y + gQ.y) * 0.5), d.y)) * r * s;
   } else if (gLoop) {
     vec3 x, y, f; facing(gA, x, y, f); vec3 o = (y - x) * 0.70710678; gR = gRa * (${LOOP_R.toFixed(2)} + ${LOOP_STEP.toFixed(2)} * e.z);
     gC = gA + o * (gRa * ${LOOP_IN.toFixed(2)} + gR); gX = -o; gY = (x + y) * 0.70710678; gLen = 6.2831853 * gR;
   } else {
     vec3 d = gB - gA, side = cross(d, uHead - (gA + gB) * 0.5); float len = length(d), l = length(side), gap = min(${FAN.toFixed(3)} * s, ${FAN_MOST.toFixed(1)} * len / max(1., e.w - 1.));
-    gC = (gA + gB) * 0.5 + (l > 1e-6 ? side / l : vec3(0.)) * e.z * gap * 2.; gLen = (2. * len + distance(gA, gC) + distance(gC, gB)) / 3.; gGone = gGone || len - gRa - gRb < 0.0015 * s;
+    gC = (gA + gB) * 0.5 + (l > 1e-6 ? side / l : vec3(0.)) * e.z * gap * 2.; if (gCable) { vec3 back = gC - uHead; back.y = 0.; gC += normalize(back + 1e-5) * uShelf.y * s * hide; } gLen = (2. * len + distance(gA, gC) + distance(gC, gB)) / 3.; gGone = gGone || len - gRa - gRb < 0.0015 * s;
   }
 }
 // Where the line leaves a ball of radius r round its source (or, from the other end, its target).
@@ -217,7 +224,7 @@ uniform float uPlain; attribute float part, aIndex; attribute vec2 aDash;
 varying vec3 vColor, vN, vP; varying float vDim, vAt, vLen, vFlow, vHead;
 void main() {
   vec4 e = pick(uLink, aIndex, 0), look = pick(uLink, aIndex, 1), fx = linkFx(aIndex); float s = length(modelMatrix[0].xyz);
-  gl_Position = vec4(2., 2., 2., 1.); line(e, s); if (gGone || uPlain > 0.5 && part > 0.5 || fx.w > 0.5 && aDash.x > 0.5) return; // every other piece of a dashed line is left out
+  gl_Position = vec4(2., 2., 2., 1.); line(e, s, fx); if (gGone || uPlain > 0.5 && part > 0.5 || mod(fx.w, 2.) > 0.5 && aDash.x > 0.5) return; // every other piece of a dashed line is left out
   float w1 = look.a * fx.y, w = ${TUBE} * w1 * s, room = gLoop ? gLen * 0.5 : gLen - gRa - gRb, h = min((0.0125 + 0.0045 * w1) * s, room * 0.42) * (1. - uPlain);
   float t0 = leave(gRa, false), t1 = leave(gRb, true), t2 = gLoop ? t1 - h / gLen : leave(gRb + h, true); vec3 q = position, p, n;
   if (part < 0.5) {
@@ -231,7 +238,7 @@ void main() {
   vAt /= s; vLen = gLen / s; vFlow = fx.z; vN = n; vColor = look.rgb; vDim = 1. - (1. - fx.x) * (1. - fogAt(p) * (1. - 0.6 * min(1., fx.z))) * (1. - uVeil);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
   // Faded links are tested as if they lay further back, so they do not scratch the faces of the nodes behind them.
-  vec4 c = projectionMatrix * viewMatrix * vec4(p + normalize(p - uHead) * (fx.x * 0.8 + 0.15 * step(0.01, fx.x)) * s, 1.); gl_Position.z = c.z / c.w * gl_Position.w;
+  vec4 c = projectionMatrix * viewMatrix * vec4(p + normalize(p - uHead) * (fx.w > 1.5 ? 0. : fx.x * 0.8 + 0.15 * step(0.01, fx.x)) * s, 1.); gl_Position.z = c.z / c.w * gl_Position.w;
 }`;
 const LINK_FS = /* glsl */`
 uniform vec3 uBg, uPulse; uniform float uTime;
@@ -268,7 +275,7 @@ const TEXT_VS = /* glsl */`${COMMON}${PATH}
 attribute vec4 aAnchor, aRect, aUv, aColor, aMisc; varying vec2 vUv, vQ, vHalf; varying vec4 vColor; varying float vKind, vCorner;
 void main() { // aAnchor: node or link, 1 for a link, place on the link, how far to come forward (negative: a card)
   float s = length(modelMatrix[0].xyz), drop = 0., near = 0.02, wide = 0.; vec3 p; bool gone;
-  if (aAnchor.y > 0.5) { line(pick(uLink, aAnchor.x, 0), s); p = along(aAnchor.z); gone = gGone; }
+  if (aAnchor.y > 0.5) { line(pick(uLink, aAnchor.x, 0), s, linkFx(aAnchor.x)); p = along(aAnchor.z); gone = gGone; }
   else { vec4 A = nodeAt(aAnchor.x); p = (modelMatrix * vec4(A.xyz, 1.)).xyz; wide = A.w * s; drop = aAnchor.y < -0.5 ? 0. : wide; near = drop + 0.03; gone = A.w <= 0.; }
   vec3 x, y, f; facing(p, x, y, f); float dist = distance(p, uHead);
   { // neighbours lie in one plane, so rows of text stay level
@@ -366,7 +373,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   const cell = (i, row) => ((Math.floor(i / W) * 2 + row) * W + i % W) * 4; // where a property of node or link i starts in a table of two rows
   const P = table(SLOTS, 1), NT = table(maxNodes, 2), ST = table(maxNodes, 2), LT = table(maxLinks, 2), FT = table(maxLinks, 1), posData = P.data;
   const val = (v = new THREE.Vector3()) => ({ value: v });
-  const u = { uPos: val(P.tex), uNode: val(NT.tex), uState: val(ST.tex), uLink: val(LT.tex), uFx: val(FT.tex), uAtlas: val(atlas.tex), uHead: val(new THREE.Vector3(0, 1.5, 0)), uFront: val(FRONT), uFog: val(new THREE.Vector3(1, 3, 0.6)), uGaze: val(new THREE.Vector3(0, 0, 1)), uTime: val(0), uVeil: val(0), uPlain: val(0), uRound: val(0), uDark: val(1),
+  const u = { uPos: val(P.tex), uNode: val(NT.tex), uState: val(ST.tex), uLink: val(LT.tex), uFx: val(FT.tex), uAtlas: val(atlas.tex), uHead: val(new THREE.Vector3(0, 1.5, 0)), uFront: val(FRONT), uFog: val(new THREE.Vector3(1, 3, 0.6)), uGaze: val(new THREE.Vector3(0, 0, 1)), uTime: val(0), uVeil: val(0), uPlain: val(0), uRound: val(0), uShelf: val(new THREE.Vector3(1, 1, 1)), uDark: val(1),
     uCream: val(new THREE.Vector3(...CREAM)), uDigit: val(Array.from({ length: 12 }, () => new THREE.Vector4())), uPin: val(new THREE.Vector4()), uCell: val(new THREE.Vector2(1, 1)) };
   for (const k of ['uBg', 'uZenith', 'uFloor', 'uGrid', 'uAccent', 'uPulse', 'uCoral', 'uHalo', 'uText', 'uLine', 'uGreyNode']) u[k] = val();
   const material = (vertexShader, fragmentShader, extra) => new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader, toneMapped: false, ...extra });
@@ -396,33 +403,45 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aSize', new THREE.BufferAttribute(z, 1));
     const d = new THREE.Points(g, material(DUST_VS, DUST_FS, { transparent: true, depthWrite: false })); d.frustumCulled = false; d.renderOrder = -5; d.name = 'dust'; d.raycast = () => {}; scene.add(d); meshes.push(d);
   }
-  // The Layers layout stands on named plates, one faint ellipse per floor with its name at the left end.
-  const slab = new THREE.Group(), PLATE_F = `uniform vec3 tint; uniform float fill; varying vec2 q; void main() { float d = length(q), w = fwidth(d); if (d > 1.) discard; float rim = smoothstep(0.985 - w, 0.985, d) * (1. - smoothstep(1. - w, 1., d)); gl_FragColor = vec4(tint, max(fill * (0.35 + 0.65 * d * d), rim * 0.8)); }`;
-  slab.name = 'floors'; slab.visible = false; graph.add(slab); let floors = [];
+  // The Layers layout stands on solid shelves, one above the other, with a clear gap between them. All of them are one draw, and each has its name at its front edge.
+  const slab = new THREE.Group(), THICK = 0.034, ROUND = 0.16, CORNER = 8, folded = Array.from({ length: 16 }, () => 1); slab.name = 'floors'; slab.visible = false; graph.add(slab); let floors = [], planks = null, litFloor = -1;
+  const PLANK_V = 'attribute vec3 tone; attribute float floor_; uniform float fold[16]; uniform float hot; varying vec3 c; void main() { int k = int(floor_ + .5); float e = fold[k]; c = mix(tone, vec3(1.), abs(floor_ - hot) < .5 ? .22 : 0.); gl_Position = e < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * modelViewMatrix * vec4(position * e, 1.); }', PLANK_F = 'uniform vec3 uBg; uniform float uVeil; varying vec3 c; void main() { gl_FragColor = vec4(mix(c, uBg, uVeil), 1.); }';
+  /** The edge of a shelf: a rectangle with round corners, counted round from its right side. */
+  const edgeOf = (rx, rz, less = 0) => { const R = Math.min(ROUND, rx * 0.5, rz * 0.5), out = []; for (const [sx, sz, from] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= CORNER; i++) { const a = (from + i / CORNER) * Math.PI / 2; out.push([sx * (rx - R) + Math.cos(a) * (R - less), sz * (rz - R) + Math.sin(a) * (R - less)]); } return out; };
   function setFloors(list, tilt = 0) { // [{ y, rx, rz, color, label }], or null
-    for (const f of floors) for (const x of [f.plate, f.tag]) { x.removeFromParent(); x.geometry.dispose(); x.material.map?.dispose(); x.material.dispose(); }
-    slab.rotation.x = tilt; slab.visible = !!list?.length;
-    floors = (list || []).map(f => {
-      const c = nodeColor(f.color), plate = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { tint: { value: new THREE.Vector3(...c) }, fill: { value: theme.dark ? 0.13 : 0.10 } },
-        vertexShader: 'varying vec2 q; void main() { q = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: PLATE_F }));
-      plate.rotation.x = -Math.PI / 2; plate.scale.set(f.rx, f.rz, 1); plate.position.y = f.y; plate.renderOrder = 2;
-      const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = `600 44px ${FONT}`; g.font = font; const tw = Math.ceil(g.measureText(f.label).width); cv.width = tw + 72; cv.height = 68;
-      g.font = font; g.beginPath(); g.roundRect(2, 2, cv.width - 4, 64, 32); g.fillStyle = theme.card; g.fill(); g.strokeStyle = theme.line; g.lineWidth = 3; g.stroke(); g.beginPath(); g.arc(34, 34, 12, 0, 7); g.fillStyle = f.color; g.fill(); g.strokeStyle = '#f3ead7'; g.stroke(); g.fillStyle = theme.text; g.fillText(f.label, 56, 49);
-      const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const tag = new THREE.Mesh(new THREE.PlaneGeometry(cv.width / 68, 1).translate(-cv.width / 136, 0, 0), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false })); tag.renderOrder = 3;
-      for (const x of [plate, tag]) { x.frustumCulled = false; x.raycast = () => {}; slab.add(x); } return { ...f, plate, tag };
+    for (const f of floors) { f.tag.removeFromParent(); f.tag.geometry.dispose(); f.tag.material.map?.dispose(); f.tag.material.dispose(); } if (planks) { planks.removeFromParent(); planks.geometry.dispose(); planks.material.dispose(); planks = null; }
+    slab.rotation.x = tilt; slab.visible = !!list?.length; litFloor = -1; folded.fill(1); const p = [], tone = [], of = [], index = []; floors = (list || []).slice(0, 16).map((f, k) => {
+      f = { ...f, z: -f.y * Math.tan(tilt) }; const own = nodeColor(f.color), at = (w, x = 0) => mix(mix(C.bg, own, w), WHITE, x), put = (x, y, z, c) => { p.push(x, y, z + f.z); tone.push(...c); of.push(k); return of.length - 1; };
+      const rim = edgeOf(f.rx, f.rz), inner = edgeOf(f.rx, f.rz, 0.014), n = rim.length, top = f.y, low = f.y - THICK, mid = put(0, top, 0, at(0.3)), a = inner.map(([x, z]) => put(x, top, z, at(0.42 + 0.14 * z / f.rz))), b = inner.map(([x, z]) => put(x, top, z, at(1, 0.2))), c = rim.map(([x, z]) => put(x, top, z, at(1, 0.2))), d = rim.map(([x, z]) => put(x, low, z, at(0.8))), e = rim.map(([x, z]) => put(x, low, z, at(0.2))), under = put(0, low, 0, at(0.12));
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; index.push(mid, a[j], a[i], b[i], b[j], c[i], b[j], c[j], c[i], c[i], c[j], d[i], c[j], d[j], d[i], under, e[i], e[j]); }
+      const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = `600 48px ${FONT}`; g.font = font; const tw = Math.ceil(g.measureText(f.label).width); cv.width = tw + 40; cv.height = 68;
+      g.font = font; g.beginPath(); g.roundRect(2, 2, cv.width - 4, 64, 14); g.fillStyle = theme.card; g.fill(); g.strokeStyle = f.color; g.lineWidth = 5; g.stroke(); g.fillStyle = theme.text; g.fillText(f.label, 20, 51);
+      const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const tag = new THREE.Mesh(new THREE.PlaneGeometry(cv.width / 68, 1).translate(cv.width / 136, -0.5, 0), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); tag.renderOrder = 5; tag.frustumCulled = false; tag.raycast = () => {}; slab.add(tag); return { ...f, tag, wide: cv.width / 68 };
+    });
+    if (!floors.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3)); g.setAttribute('floor_', new THREE.Float32BufferAttribute(of, 1)); g.setIndex(index);
+    planks = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { fold: { value: folded }, hot: { value: -1 }, uBg: u.uBg, uVeil: u.uVeil }, vertexShader: PLANK_V, fragmentShader: PLANK_F, side: THREE.DoubleSide, toneMapped: false })); planks.name = 'shelves'; planks.renderOrder = -1; planks.frustumCulled = false; planks.raycast = () => {}; slab.add(planks);
+  }
+  function placeFloors() { // the names hang from the front edge, wherever that is as the graph is turned, and face the head
+    if (!slab.visible) return; slab.updateWorldMatrix(true, false); const s = v2.setFromMatrixScale(slab.matrixWorld).x; m1.copy(slab.matrixWorld).invert(); slab.getWorldQuaternion(q1).invert(); const lift = BASE_RADIUS * shrink * 1.15; planks.position.y = -lift; // what stands on a shelf is not cut by it
+    floors.forEach((f, k) => {
+      v1.copy(head).applyMatrix4(m1).sub(v2.set(0, f.y, f.z)).setY(0).normalize(); const fx = v1.x, fz = v1.z, a = fx - fz * 0.9, b = fz + fx * 0.9, r = 1 / Math.max(Math.abs(a), Math.abs(b)), x = a * r * f.rx, z = b * r * f.rz; // the corner at the front on the left
+      const e = folded[k]; f.tag.visible = e > 0.6; f.tag.position.set(x * e, (f.y - THICK * 0.4 - lift) * e, (z + f.z) * e); const d = v1.copy(f.tag.position).applyMatrix4(slab.matrixWorld).distanceTo(head); f.size = 2 * DEG * d / s * Math.min(1, e * 2.5 - 1.5); f.tag.scale.setScalar(Math.max(1e-3, f.size)); f.tag.quaternion.copy(q1).multiply(eye);
     });
   }
-  function placeFloors() { // the names stay at the left end of their plates and face the head, however the graph is turned
-    if (!slab.visible) return; slab.updateWorldMatrix(true, false); const s = v2.setFromMatrixScale(slab.matrixWorld).x; m1.copy(slab.matrixWorld).invert();
-    v3.set(-1, 0, 0).applyQuaternion(eye).transformDirection(m1).setY(0).normalize(); slab.getWorldQuaternion(q1).invert();
-    for (const f of floors) { const r = 1 / Math.hypot(v3.x / f.rx, v3.z / f.rz); f.tag.position.set(v3.x * r, f.y, v3.z * r); const d = v1.copy(f.tag.position).applyMatrix4(slab.matrixWorld).distanceTo(head); f.tag.scale.setScalar(1.75 * DEG * d / s); f.tag.quaternion.copy(q1).multiply(eye); }
+  /** The shelf whose name a ray meets, or -1. */
+  function pickFloor(ray) {
+    if (!slab.visible || !graph.visible) return -1; let best = -1, near_ = Infinity; floors.forEach((f, k) => { if (!f.tag.visible) return; f.tag.updateWorldMatrix(true, false); m1.copy(f.tag.matrixWorld).invert(); localRay.copy(ray).applyMatrix4(m1); const t = -localRay.origin.z / localRay.direction.z; if (!(t > 0) || t > near_) return; const x = localRay.origin.x + localRay.direction.x * t, y = localRay.origin.y + localRay.direction.y * t; if (x >= -0.1 && x <= f.wide + 0.1 && y <= 0.1 && y >= -1.1) { best = k; near_ = t; } }); return best;
   }
+  /** The middle of each name, in the world. */ const floorPoints = () => floors.map(f => { f.tag.updateWorldMatrix(true, false); return new THREE.Vector3(f.wide / 2, -0.5, 0).applyMatrix4(f.tag.matrixWorld); });
+  function lightFloor(k) { if (planks && k !== litFloor) planks.material.uniforms.hot.value = litFloor = k; }
+  /** How far each shelf is unfolded. */
+  function foldFloors(list) { for (let k = 0; k < 16; k++) folded[k] = list?.[k] ?? 1; }
   let theme = THEMES.dark, C = {}, nodes = [], curves = [], pairs = [], groups = [], n = 0, m = 0, look = null, always = false, names = [], subs = [], colors = [], fontOk = false, budget = 28, structure = 0;
   const EMPTY = { selNodes: null, halo: null, dim: null, selCurves: null, haloCurves: null, dimCurves: null, pathCurves: null, grey: null, curveGrey: null, hidden: null, curveHidden: null, pinned: null, badge: null, peel: null, path: null, tags: null, selFrames: null }, KEYS = Object.keys(EMPTY);
   let state = { ...EMPTY }, hoverNode = -1, hoverCurve = -1, hoverFrame = -1, sums = 0, picked = [], pickedCurves = [], tagged = [];
   const pos = new Float32Array(maxNodes * 3), base = new Float32Array(maxNodes), rad = new Float32Array(maxNodes), off = new Uint8Array(maxNodes), offLink = new Uint8Array(maxLinks); // off: hidden 1, peeled 2
   const f32 = k => new Float32Array(k), nDim = f32(maxNodes), nHot = f32(maxNodes), nGrey = f32(maxNodes), nRing = f32(maxNodes), lDim = f32(maxLinks), lWide = f32(maxLinks), wDim = f32(maxNodes), wHot = f32(maxNodes), wGrey = f32(maxNodes), wRing = f32(maxNodes), wL = f32(maxLinks), wW = f32(maxLinks);
-  let round = false, arcs = new Uint8Array(maxLinks), polarOld = true; const polars = new Float32Array(maxNodes * 3), signs = []; // arcs: 0 straight, else how long: 1 for each 60 degrees
+  let round = false, arcs = new Uint8Array(maxLinks), polarOld = true; const polars = new Float32Array(maxNodes * 3), signs = []; let shelves = null, shelfPlace = null; const shelf = new Uint8Array(maxLinks); // shelf: 1 for a link that stays on its shelf of Layers, 2 for one that goes to another // arcs: 0 straight, else how long: 1 for each 60 degrees
   let easing = false, shrink = 1, wantShrink = 1, sizing = false, still = 1e9, posSeen = false, dirty = true, detail = true, framesDirty = true, labelT = 0, detailT = 0, shown = [], clock = 0, ms = 0, glyphs = 0, frames = [], pulses = [], cut_ = 0;
   const head = new THREE.Vector3(0, 1.5, 0), headL = new THREE.Vector3(), eye = new THREE.Quaternion(), lastHead = new THREE.Vector3(), lastEye = new THREE.Quaternion();
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q1 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), localRay = new THREE.Ray(), upL = new THREE.Vector3(0, 1, 0);
@@ -475,18 +494,24 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
       lDim[k] = was === undefined ? 1 : old.lDim[was]; lWide[k] = was === undefined ? 1 : old.lWide[was]; // new links come out of the haze
     }
     tagged = []; curves.forEach((c, k) => { if (c.labelAlways && c.label) tagged.push(k); });
-    polarOld = true; arcs.fill(0); LT.tex.needsUpdate = true; state = { ...EMPTY }; sums = 0; hoverNode = hoverCurve = hoverFrame = -1; picked = []; pickedCurves = []; off.fill(0); offLink.fill(0); pulses = [];
+    shelves = null; shelf.fill(0); polarOld = true; arcs.fill(0); LT.tex.needsUpdate = true; state = { ...EMPTY }; sums = 0; hoverNode = hoverCurve = hoverFrame = -1; picked = []; pickedCurves = []; off.fill(0); offLink.fill(0); pulses = [];
     frames = groups.map((x, i) => ({ x, i, members: [], slot: -1, w: 0, on: false, name: clip(x.caption, 34) })).filter(f => f.x.open).slice(0, FRAMES);
     const index = new Map(nodes.map((d, i) => [d.id, i])); frames.forEach((f, k) => { f.slot = k; f.members = f.x.members.map(id => index.get(id)).filter(i => i !== undefined); atlas.line(`${f.name}  ×${f.x.count}`); }); frameMesh.visible = frames.length > 0; gg.instanceCount = frames.length;
     shown = []; tg.instanceCount = 0; labelT = 1; still = 0; posSeen = dirty = detail = framesDirty = sizing = true; upload(); retarget(false);
   }
+  /** The shelves of Layers. of: the number of its shelf for each node, -1 for none, or null. front, back: how far out a link to another shelf runs in front when it is lit, and behind; for a graph that stands in front of the wearer only back counts, in metres. */
+  function setShelves(of, front = 0, back = 0) {
+    if (!of && !shelves) return; shelves = of; shelfPlace = [front, back]; placeShelves(); for (let k = 0; k < m; k++) { const c = curves[k], a = of?.[c.a] ?? -1, b = of?.[c.b] ?? -1; shelf[k] = a < 0 || b < 0 || c.a === c.b ? 0 : a === b ? 1 : 2; } detail = dirty = true; retarget(false);
+  }
+  const placeShelves = () => { if (shelfPlace) u.uShelf.value.set(shelfPlace[0] * farther, shelfPlace[1] * (round ? farther : 1), 13 * DEG / farther); };
   /** The signed place of a curve in its fan, or its number among the loops of its node. Seen from the lower index, so opposite directions part. */
   function bend(c) { return c.loop || c.a === c.b ? c.slot || 0 : (c.slot - (c.slots - 1) / 2) * (c.a < c.b ? 1 : -1) || 0; }
   function upload() { for (let i = 0; i < n; i++) { const q = i * 4, p = i * 3; posData[q] = pos[p]; posData[q + 1] = pos[p + 1]; posData[q + 2] = pos[p + 2]; posData[q + 3] = off[i] & 1 ? 0 : rad[i]; } P.tex.needsUpdate = true; }
   function setPositions(p) { const k = Math.min(p.length, n * 3); for (let q = 0; q < k; q++) pos[q] = p[q]; if (farther !== 1) for (let q = 0; q + 2 < k; q += 3) bendWall(pos, q, farther); polarOld = true; upload(); still = 0; posSeen = dirty = framesDirty = true; }
   const roomOf = new Float32Array(maxNodes).fill(9); // round the wearer: how large each node may be before it touches another, or a link between two would be nowhere
+  /** The most a type may grow: further away there is more room above and below it. */ const grow = () => (round ? GROW * Math.min(1.45, Math.sqrt(farther)) : GROW);
   function crowding() { // one factor for all nodes, so that sizes keep their meaning: as large as it goes while hardly any two touch
-    roomOf.fill(9); if (n < 2) return GROW; const room = new Float32Array(n).fill(GROW); let most = 0; for (let i = 0; i < n; i++) most = Math.max(most, base[i]);
+    const GROW = grow(); roomOf.fill(9); if (n < 2) return GROW; const room = new Float32Array(n).fill(GROW); let most = 0; for (let i = 0; i < n; i++) most = Math.max(most, base[i]);
     near(pos, n, most * 2.2 * GROW, (i, j) => { if (off[i] & 1 || off[j] & 1) return; const p = i * 3, q = j * 3, d = Math.hypot(pos[p] - pos[q], pos[p + 1] - pos[q + 1], pos[p + 2] - pos[q + 2]) * 0.86 / (base[i] + base[j]); if (d < room[i]) room[i] = d; if (d < room[j]) room[j] = d; });
     if (round) roomOf.set(room); return Math.max(0.35, Math.min(GROW, room.sort()[Math.min(n - 1, Math.max(2, Math.floor(n * 0.08)))])); // two nodes put on top of each other do not make all others small
   }
@@ -520,8 +545,9 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
       if (curveGrey?.[k]) { col = C.greyLink; d = 0; } else if (pathCurves?.[k]) { col = route ? C.accent : C.coral; d = 0; w = route ? 1.9 : 1.3; flow = route ? 1 : 0; }
       if (haloCurves?.[k] && !curveGrey?.[k]) { if (!pathCurves?.[k]) col = c.coral ? C.coral : mix(own, C.bright, many ? 0.35 : 0.7); d = 0; w = Math.max(w, many ? 1.15 : 1.35); }
       if (dimCurves?.[k]) d = haloCurves?.[k] ? 0.66 : 0.86; if (hot) { const beside = path && !pathCurves?.[k]; col = c.coral ? C.coral : beside ? mix(own, C.bright, 0.4) : C.bright; d = beside ? 0.3 : 0; w = beside ? 1.2 : 1.8; flow = beside ? 0 : 1; } /* next to a route nothing is brighter than the route */ if (sel) { col = C.accent; d = 0; w = 1.9; flow = 1; }
+      else if (shelf[k] && !hot && !haloCurves?.[k] && !pathCurves?.[k]) { d = Math.max(d, shelf[k] > 1 ? 0.72 : 0.42); w = Math.min(w, shelf[k] > 1 ? 0.6 : 0.8); } // the shelves are what one sees first
       else if (arcs[k] && !hot && !haloCurves?.[k] && !pathCurves?.[k] ) { d = Math.max(d, thin + 0.03 * Math.min(4, arcs[k])); w = Math.min(w, 0.7); } // a long one is there, and does not cover the rest
-      wL[k] = d; wW[k] = w / Math.max(1, Math.sqrt((c.width || 1) / 1.5)); FT.data[k * 4 + 2] = flow; FT.data[k * 4 + 3] = c.dashed ? 1 : 0; const at = cell(k, 1); LT.data[at] = col[0]; LT.data[at + 1] = col[1]; LT.data[at + 2] = col[2]; LT.data[at + 3] = c.width || 1;
+      wL[k] = d; wW[k] = w / Math.max(1, Math.sqrt((c.width || 1) / 1.5)); FT.data[k * 4 + 2] = flow; FT.data[k * 4 + 3] = (c.dashed ? 1 : 0) + shelf[k] * 2; const at = cell(k, 1); LT.data[at] = col[0]; LT.data[at + 1] = col[1]; LT.data[at + 2] = col[2]; LT.data[at + 3] = c.width || 1;
     }
     LT.tex.needsUpdate = true; if (now) { lWide.set(wW); lDim.set(wL); } easing = true; ease(now ? 1 : 0);
   }
@@ -544,7 +570,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     for (let i = 0; i < n; i++) if (off[i] === 2) put(D.peeled, i); else if (!off[i]) put(far[i] <= nodeCut ? D.node : D.farNode, i);
     if (round) spans(); tally.nodes = tally.links = tally.loops = tally.merged = 0; for (let i = 0; i < n; i++) if (!off[i] && rad[i] > 0) tally.nodes++;
     for (let i = 0; i < n; i++) far[i] = gap(i); k = 0; for (let j = 0; j < m; j++) if (!offLink[j]) sorted[k++] = far[curves[j].a] + far[curves[j].b]; const linkCut = limit(k, ALL_LINKS, NEAR_LINKS);
-    for (let j = 0; j < m; j++) { if (offLink[j]) continue; const c = curves[j]; count(c); if (arcs[j]) { put(arcs[j] > 1 ? D.longArc : D.arc, j); continue; } const close = far[c.a] + far[c.b] <= linkCut, straight = LT.data[cell(j, 0) + 2] === 0 && c.a !== c.b && !c.dashed; put(straight ? close ? D.line : D.farLine : close || c.dashed || c.a === c.b ? D.bent : D.farBent, j); }
+    for (let j = 0; j < m; j++) { if (offLink[j]) continue; const c = curves[j]; count(c); if (arcs[j]) { put(arcs[j] > 1 ? D.longArc : D.arc, j); continue; } const close = far[c.a] + far[c.b] <= linkCut, straight = LT.data[cell(j, 0) + 2] === 0 && c.a !== c.b && !c.dashed && shelf[j] < 2; put(straight ? close ? D.line : D.farLine : close || c.dashed || c.a === c.b ? D.bent : D.farBent, j); }
     for (const key in D) { const d = D[key]; d.geo.instanceCount = d.k; d.mesh.visible = d.k > 0; d.index.clearUpdateRanges(); d.index.addUpdateRange(0, d.k); d.index.needsUpdate = true; }
     const says = `${tally.nodes}/${tally.links}/${tally.loops}/${tally.merged}`; if (says !== told_) { told_ = says; tally.version++; }
   }
@@ -558,28 +584,29 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   /** Which links go along the wall, and how long they are. The shader decides the same way. */
   function spans() {
     let other = false; polarNow(); for (let k = 0; k < m; k++) {
-      const c = curves[k], a = c.a * 3, b = c.b * 3; let v = 0; if (a !== b && pos[a] * pos[b] + pos[a + 1] * pos[b + 1] + pos[a + 2] * pos[b + 2] < ARC * polars[a + 2] * polars[b + 2]) v = 1 + Math.min(4, Math.floor(Math.hypot(polars[a] - polars[b], polars[a + 1] - polars[b + 1]) / (60 * DEG)));
+      const c = curves[k], a = c.a * 3, b = c.b * 3; let v = 0; if (a !== b && (shelf[k] > 1 || pos[a] * pos[b] + pos[a + 1] * pos[b + 1] + pos[a + 2] * pos[b + 2] < ARC * polars[a + 2] * polars[b + 2])) v = 1 + Math.min(4, Math.floor(Math.hypot(polars[a] - polars[b], polars[a + 1] - polars[b + 1]) / (60 * DEG)));
       if (v !== arcs[k]) { arcs[k] = v; other = true; }
     } if (other) retarget(false);
   }
 
   // ---------- the line of a link, as the shader draws it, in graph space ----------
-  const line = { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, cx: 0, cy: 0, cz: 0, loop: false, R: 0, xx: 0, xy: 0, xz: 0, yx: 0, yy: 0, yz: 0, arc: false, p: 0, q: 0, bx_: 0, by_: 0, deep: 0 };
+  const line = { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, cx: 0, cy: 0, cz: 0, loop: false, R: 0, xx: 0, xy: 0, xz: 0, yx: 0, yy: 0, yz: 0, arc: false, cable: false, p: 0, q: 0, bx_: 0, by_: 0, deep: 0 };
   function aim(k) { // false when it is too short to be drawn
-    const c = curves[k], a = c.a * 3, b = c.b * 3, L = line, off_ = LT.data[cell(k, 0) + 2]; L.ax = pos[a]; L.ay = pos[a + 1]; L.az = pos[a + 2]; L.bx = pos[b]; L.by = pos[b + 1]; L.bz = pos[b + 2]; L.loop = c.a === c.b; L.arc = arcs[k] > 0;
+    const c = curves[k], a = c.a * 3, b = c.b * 3, L = line, off_ = LT.data[cell(k, 0) + 2]; L.ax = pos[a]; L.ay = pos[a + 1]; L.az = pos[a + 2]; L.bx = pos[b]; L.by = pos[b + 1]; L.bz = pos[b + 2]; L.loop = c.a === c.b; L.arc = arcs[k] > 0; L.cable = shelf[k] > 1; const h_ = Math.max(0, Math.min(1, (lDim[k] - 0.2) / 0.35)), hide = h_ * h_ * (3 - 2 * h_);
     if (L.arc) {
-      polarNow(); L.p = a; L.q = b; const dx = polars[b] - polars[a], dy = polars[b + 1] - polars[a + 1], l = Math.max(1e-4, Math.hypot(dx, dy)), r = (polars[a + 2] + polars[b + 2]) / 2, w = (dx < 0 ? -1 : 1) * (polars[a + 1] + polars[b + 1] < 2 * ARC_MID ? -0.7 : 1) * Math.min(ARC_MOST, ARC_BOW * l) + off_ * Math.min(FAN / r, FAN_MOST * l / Math.max(1, c.slots - 1)); L.bx_ = -dy / l * w; L.by_ = dx / l * w; L.deep = Math.min(ARC_DEEP, l * 0.05) * r; return true;
+      polarNow(); L.p = a; L.q = b; const dx = polars[b] - polars[a], dy = polars[b + 1] - polars[a + 1], l = Math.max(1e-4, Math.hypot(dx, dy)), r = (polars[a + 2] + polars[b + 2]) / 2, w = (dx < 0 ? -1 : 1) * (polars[a + 1] + polars[b + 1] < 2 * ARC_MID ? -0.7 : 1) * Math.min(ARC_MOST, ARC_BOW * l) + off_ * Math.min(FAN / r, FAN_MOST * l / Math.max(1, c.slots - 1)); L.bx_ = -dy / l * w; L.by_ = dx / l * w; L.deep = Math.min(ARC_DEEP, l * 0.05) * r;
+      if (L.cable) { const S = u.uShelf.value, m_ = (polars[a] + polars[b]) / 2; L.bx_ = (Math.round(m_ / S.z) * S.z - m_) * BUNDLE * hide + off_ * 0.008; L.by_ = 0; L.deep = S.x + (S.y - S.x) * hide - r; } else if (shelf[k]) { L.bx_ = 0; L.by_ = Math.min(LIE, 0.08 * l) + off_ * 0.006; L.deep = 0; } return true;
     }
     if (L.loop) {
       const f = v1.set(headL.x - L.ax, headL.y - L.ay, headL.z - L.az).normalize(), r = v2.crossVectors(upL, f); if (r.length() < 0.02) r.set(1, 0, 0).transformDirection(m1); r.normalize(); const up = v3.crossVectors(f, r), h = Math.SQRT1_2, ra = rad[c.a] * 1.04 + 0.0012;
       L.R = ra * (LOOP_R + LOOP_STEP * off_); const D_ = ra * LOOP_IN + L.R, ox = (up.x - r.x) * h, oy = (up.y - r.y) * h, oz = (up.z - r.z) * h; L.cx = L.ax + ox * D_; L.cy = L.ay + oy * D_; L.cz = L.az + oz * D_; L.xx = -ox; L.xy = -oy; L.xz = -oz; L.yx = (r.x + up.x) * h; L.yy = (r.y + up.y) * h; L.yz = (r.z + up.z) * h; return true;
     }
-    const dx = L.bx - L.ax, dy = L.by - L.ay, dz = L.bz - L.az, len = Math.sqrt(dx * dx + dy * dy + dz * dz), mx = (L.ax + L.bx) / 2, my = (L.ay + L.by) / 2, mz = (L.az + L.bz) / 2; L.cx = mx; L.cy = my; L.cz = mz; if (len < rad[c.a] + rad[c.b] + 0.003) return false; if (!off_) return true;
+    const dx = L.bx - L.ax, dy = L.by - L.ay, dz = L.bz - L.az, len = Math.sqrt(dx * dx + dy * dy + dz * dz), mx = (L.ax + L.bx) / 2, my = (L.ay + L.by) / 2, mz = (L.az + L.bz) / 2; L.cx = mx; L.cy = my; L.cz = mz; if (len < rad[c.a] + rad[c.b] + 0.003) return false; if (L.cable) { v1.set(mx - headL.x, my - headL.y, mz - headL.z).addScaledVector(upL, -((mx - headL.x) * upL.x + (my - headL.y) * upL.y + (mz - headL.z) * upL.z)).normalize().multiplyScalar(u.uShelf.value.y * hide); L.cx += v1.x; L.cy += v1.y; L.cz += v1.z; } if (!off_) return true;
     const hx = headL.x - mx, hy = headL.y - my, hz = headL.z - mz, sx = dy * hz - dz * hy, sy = dz * hx - dx * hz, sz = dx * hy - dy * hx, l = Math.sqrt(sx * sx + sy * sy + sz * sz); if (l < 1e-6) return true;
     const w = off_ * Math.min(FAN, FAN_MOST * len / Math.max(1, c.slots - 1)) * 2 / l; L.cx += sx * w; L.cy += sy * w; L.cz += sz * w; return true;
   }
   function pointAt(t, out) {
-    const L = line; if (L.arc) { const k = 4 * t * (1 - t), az = polars[L.p] + (polars[L.q] - polars[L.p]) * t + L.bx_ * k, el = polars[L.p + 1] + (polars[L.q + 1] - polars[L.p + 1]) * t + L.by_ * k, r = polars[L.p + 2] + (polars[L.q + 2] - polars[L.p + 2]) * t + L.deep * k, c = Math.cos(el) * r; return out.set(Math.sin(az) * c, Math.sin(el) * r, -Math.cos(az) * c); }
+    const L = line; if (L.arc) { let k = 4 * t * (1 - t); if (L.cable) k = 1 - (1 - k) * (1 - k); const az = polars[L.p] + (polars[L.q] - polars[L.p]) * t + L.bx_ * k, el = polars[L.p + 1] + (polars[L.q + 1] - polars[L.p + 1]) * t + L.by_ * k, r = polars[L.p + 2] + (polars[L.q + 2] - polars[L.p + 2]) * t + L.deep * k, c = Math.cos(el) * r; return out.set(Math.sin(az) * c, Math.sin(el) * r, -Math.cos(az) * c); }
     if (L.loop) { const a = t * Math.PI * 2, c = Math.cos(a) * L.R, s = Math.sin(a) * L.R; return out.set(L.cx + L.xx * c + L.yx * s, L.cy + L.xy * c + L.yy * s, L.cz + L.xz * c + L.yz * s); }
     const w = 1 - t, p = w * w, q = 2 * w * t, r = t * t; return out.set(L.ax * p + L.cx * q + L.bx * r, L.ay * p + L.cy * q + L.by * r, L.az * p + L.cz * q + L.bz * r);
   }
@@ -606,13 +633,13 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     for (let k = 0; k < m; k++) {
       if (offLink[k]) continue; const c = curves[k], a = c.a * 3, b = c.b * 3, L = line, arc = arcs[k] > 0; let at = 0;
       if (arc) { // where the ray meets the wall says which piece of it could be the one. A faint one must be met more exactly, or there would be no empty place left to press
-        polarNow(); const lit = k === hoverCurve || state.selCurves?.[k] || state.haloCurves?.[k] || state.pathCurves?.[k]; if (!lit && state.dimCurves?.[k]) continue; const h = onWall((polars[a + 2] + polars[b + 2]) / 2); if (!h) continue;
-        const dx = polars[b] - polars[a], dy = polars[b + 1] - polars[a + 1], hx = h[0] - polars[a], hy = h[1] - polars[a + 1], l2 = dx * dx + dy * dy, u_ = Math.max(0, Math.min(1, (hx * dx + hy * dy) / l2)), miss = Math.abs(hx * dy - hy * dx) / Math.sqrt(l2); if (miss > ARC_MOST + 0.15) continue; aim(k);
-        const w = 4 * u_ * (1 - u_), ex = hx - dx * u_ - L.bx_ * w, ey = hy - dy * u_ - L.by_ * w; if (ex * ex + ey * ey > (wide * 2 + 0.05) ** 2) continue; at = Math.max(0.03, Math.min(0.97, u_));
+        polarNow(); const lit = k === hoverCurve || state.selCurves?.[k] || state.haloCurves?.[k] || state.pathCurves?.[k]; if (!lit && (state.dimCurves?.[k] || shelf[k] > 1)) continue; const h = onWall((polars[a + 2] + polars[b + 2]) / 2); if (!h) continue;
+        const dx = polars[b] - polars[a], dy = polars[b + 1] - polars[a + 1], hx = h[0] - polars[a], hy = h[1] - polars[a + 1], l2 = dx * dx + dy * dy || 1e-9, u_ = shelf[k] > 1 && Math.abs(dy) > 0.02 ? Math.max(0, Math.min(1, hy / dy)) : Math.max(0, Math.min(1, (hx * dx + hy * dy) / l2)), miss = Math.abs(hx * dy - hy * dx) / Math.sqrt(l2); if (miss > ARC_MOST + 0.15) continue; aim(k);
+        let w = 4 * u_ * (1 - u_); if (L.cable) w = 1 - (1 - w) * (1 - w); const ex = hx - dx * u_ - L.bx_ * w, ey = hy - dy * u_ - L.by_ * w; if (ex * ex + ey * ey > (wide * 2 + 0.05) ** 2) continue; at = Math.max(0.03, Math.min(0.97, u_));
       } else { // far from the ray: most of them
         const mx = (pos[a] + pos[b]) / 2 - o.x, my = (pos[a + 1] + pos[b + 1]) / 2 - o.y, mz = (pos[a + 2] + pos[b + 2]) / 2 - o.z, ex = pos[b] - pos[a], ey = pos[b + 1] - pos[a + 1], ez = pos[b + 2] - pos[a + 2], half = Math.sqrt(ex * ex + ey * ey + ez * ez) / 2, t = mx * d.x + my * d.y + mz * d.z, r = half * 1.3 + (c.a === c.b ? 0.25 : 0.03) + Math.max(0, t) * wide; if (mx * mx + my * my + mz * mz - t * t > r * r) continue;
       }
-      if (!arc && !aim(k)) continue; const cone = arc && !(k === hoverCurve || state.selCurves?.[k] || state.haloCurves?.[k]) ? wide * 0.35 : wide, straight = arc || !L.loop && LT.data[cell(k, 0) + 2] === 0, parts = straight ? 1 : PIECES, thick = TUBE * (c.width || 1), len = L.loop ? 1 : Math.hypot(L.bx - L.ax, L.by - L.ay, L.bz - L.az), from = arc ? Math.max(0, at - 0.03) : L.loop ? 0.12 : rad[c.a] / len, to = arc ? at + 0.03 : L.loop ? 0.88 : 1 - rad[c.b] / len;
+      if (!arc && !aim(k)) continue; const cone = arc && !(k === hoverCurve || state.selCurves?.[k] || state.haloCurves?.[k]) ? wide * 0.35 : wide, straight = arc || !L.loop && !L.cable && LT.data[cell(k, 0) + 2] === 0, parts = straight ? 1 : PIECES, thick = TUBE * (c.width || 1), len = L.loop ? 1 : Math.hypot(L.bx - L.ax, L.by - L.ay, L.bz - L.az), from = arc ? Math.max(0, at - 0.03) : L.loop ? 0.12 : rad[c.a] / len, to = arc ? at + 0.03 : L.loop ? 0.88 : 1 - rad[c.b] / len;
       pointAt(from, v1); for (let q = 1; q <= parts; q++) {
         const u0 = from + (to - from) * (q - 1) / parts, u1 = from + (to - from) * q / parts; pointAt(u1, v2);
         let ex = v2.x - v1.x, ey = v2.y - v1.y, ez = v2.z - v1.z; const l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-9; ex /= l; ey /= l; ez /= l; const wx = v1.x - o.x, wy = v1.y - o.y, wz = v1.z - o.z, ed = ex * d.x + ey * d.y + ez * d.z, we = wx * ex + wy * ey + wz * ez, wd = wx * d.x + wy * d.y + wz * d.z, q2 = 1 - ed * ed;
@@ -769,7 +796,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
   function letters(l, line, x, y, k, c, em, halo) { for (const [cell_, at] of line.chars) quad(l, halo ? 1 : 0, x + (at + (cell_.w - 2 / FS) / 2 - 8 / FS) * k, y, cell_.w * k, cell_.h * k, cell_.uv, c, halo ? 0.9 : 1, em, 0); }
   function plate(l, y, w, h, edge, em, corner) { quad(l, 2, 0, y, w + 0.16, h + 0.16, Z4, edge, 1, em, corner + 0.08); quad(l, 2, 0, y, w, h, Z4, C.card, 1, em, corner); }
   function writeLabels(list) {
-    const born = new Map(shown.map(l => [l.key, l.born])); for (const l of list) l.born = born.get(l.key) ?? clock; shown = list; g_ = 0;
+    const born = new Map(shown.map(l => [l.key, l.born])); for (const l of list) { l.born = born.get(l.key) ?? clock; if (shelves && round) l.pull = Math.max(l.pull, 0.45 * farther); /* in front of the board of the shelf above */ } shown = list; g_ = 0;
     if (picked.length <= CARDS) for (const i of picked) quad({ i, born: -9 }, 4, 0, 0, 5.2, 5.2, Z4, C.accent, theme.dark ? 0.42 : 0.34, 0, 0); // a glow behind what is selected
     for (const l of list.slice().sort((a, b) => (a.card ? 1 : 0) - (b.card ? 1 : 0) || b.d - a.d)) {
       if (l.link !== undefined) {
@@ -789,7 +816,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     if (edges && (Math.abs(edges[0] - walls[0]) > 0.02 || Math.abs(edges[1] - walls[1]) > 0.02)) { walls = [...edges]; dirty = true; }
     const t0 = performance.now(); if (headPos) head.copy(headPos); if (headQuat) eye.copy(headQuat); clock += dt; u.uTime.value = clock; u.uHead.value.copy(head); u.uGaze.value.set(0, 0, 1).applyQuaternion(eye); still += dt;
     v1.setFromMatrixPosition(graph.matrixWorld); const D_ = v1.distanceTo(head), R = R95 * Math.max(1, Math.cbrt(n / 700)) * v2.setFromMatrixScale(graph.matrixWorld).x; u.uFog.value.set(Math.max(0.2, D_ - R * 0.1), D_ + R * 1.7, theme.fog); if (inside) u.uFog.value.set(40, 60, 0);
-    if (posSeen && still > 0.12) { posSeen = false; detail = true; const k = crowding(); if (Math.abs(k - wantShrink) > 0.06 || k === GROW) wantShrink = k; sizing = true; }
+    if (posSeen && still > 0.12) { posSeen = false; detail = true; const k = crowding(); if (Math.abs(k - wantShrink) > 0.06 || k === grow()) wantShrink = k; sizing = true; }
     if (sizing) { left = 0; const k = Math.min(1, dt * 9); shrink = wantShrink; for (let i = 0; i < n; i++) { const to = base[i] * Math.min(shrink, roomOf[i]), d = to - rad[i]; if (Math.abs(d) < 1e-5) rad[i] = to; else { rad[i] += d * k; left++; } } upload(); sizing = left > 0; if (!sizing) detail = true; dirty = framesDirty = true; }
     if (easing) ease(Math.min(1, dt * 10)); if (pulses.length) beat(); placeFloors();
     labelT += dt; detailT += dt; const turned = head.distanceToSquared(lastHead) > 4e-4 || eye.angleTo(lastEye) > 0.05, stir = turned || graphMoving || still < 0.1;
@@ -806,7 +833,7 @@ export function createView({ scene, graph, maxNodes = 4096, maxLinks = 8000, ico
     const tri = g => !g.index ? g.attributes.position.count / 3 : g.index.count / 3 * (g.isInstancedBufferGeometry ? g.instanceCount : 1), on = x => x.visible;
     return { nodes: n, links: m, cut: cut_, near: D.node.k, labels: shown.length, glyphs, shrink, draws: meshes.filter(on).length, trisPerEye: meshes.filter(x => on(x) && !x.isPoints).reduce((s, x) => s + tri(x.geometry), 0), updateMs: ms };
   }
-  const api = { /** What is drawn: { nodes, links, loops, merged, version }. links has the loops in it, and every link that a merged line stands for. */ tally, /** Names that stand in the room already: meshes with a plane. No caption goes over them. */ setSigns: list => { signs.length = 0; signs.push(...list); dirty = true; }, setTheme, setFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; }, setState, setStroke, setStrands, setBrush, pulse, minimap, tint,
+  const api = { /** What is drawn: { nodes, links, loops, merged, version }. links has the loops in it, and every link that a merged line stands for. */ tally, /** Names that stand in the room already: meshes with a plane. No caption goes over them. */ setSigns: list => { signs.length = 0; signs.push(...list); dirty = true; }, setTheme, setFloors, pickFloor, lightFloor, floorPoints, foldFloors, setGraph, setPositions, /** For the next setPositions(). */ setFar: k => { farther = k; placeShelves(); }, setShelves, setState, setStroke, setStrands, setBrush, pulse, minimap, tint,
     /** How large the captions are, 1 = as made. */ labelSize: k => { if (EM === 1.12 * DEG * k) return; EM = 1.12 * DEG * k; EM_LINK = 0.92 * DEG * k; shown = []; dirty = true; },
     /** 0..1: fades the graph behind a dialog. */ setVeil: k => { u.uVeil.value = Math.max(0, Math.min(1, k)); },
     /** Metres in the graph: as drawn now, and before the common factor. */ radius: i => rad[i] || 0, baseRadius: i => base[i] || 0,
