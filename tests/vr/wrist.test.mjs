@@ -120,10 +120,10 @@ const words = m => dry(display, m).texts.map(t => (Array.isArray(t) ? t.join(' '
 const DEG = 36;
 test('the first line says where one is, and how much is on show', () => {
   const m = model(); assert.equal(placeName(m), 'AWS account'); assert.equal(countOf(m).text, '164 nodes'); m.S.view = { saved: true, title: 'My view' }; assert.equal(placeName(m), 'My view');
-  assert.equal(placeName(wall(312, 312, 312)), 'Data schema'); assert.deepEqual(countOf(wall(312, 312, 312)), { text: 'All 312 categories', short: false }); assert.equal(countOf(wall(12, 312, 312)).text, '12 of 312 categories');
+  assert.equal(placeName(wall(312, 312, 312)), 'Data schema'); assert.deepEqual(countOf(wall(312, 312, 312)), { text: 'All 312 types', short: false }); assert.equal(countOf(wall(12, 312, 312)).text, '12 of 312 types');
   assert.equal(countOf(wall(48, 48, 48, { d: { area: 'ec2' } })).text, '48 in EC2'); assert.equal(countOf(wall(212, 212, 212, { d: { area: '' } })).text, '212 in your data');
 });
-test('it never says "All" when the model had to leave something out', () => { for (const area of ['*', '', 'ec2']) { const c = countOf(wall(300, 300, 1312, { d: { area } })); assert.equal(c.text, '300 of 1,312 categories'); assert.equal(c.short, true); } });
+test('it never says "All" when the model had to leave something out', () => { for (const area of ['*', '', 'ec2']) { const c = countOf(wall(300, 300, 1312, { d: { area } })); assert.equal(c.text, '300 of 1,312 types'); assert.equal(c.short, true); } });
 test('six pictures in their places in both rooms, one lit, nothing scrolls', () => {
   for (const [m, first, lit] of [[model(), 'sphere', 'force'], [wall(9, 9, 9), 'wall', 'wall']]) {
     const r = dry(display, m), at = r.zones.filter(z => z.id.startsWith('layout/')); assert.deepEqual(at.map(z => z.id.slice(7)), [first, 'layers', 'force', 'radial', 'hierarchical', 'families']); assert.ok(!r.l.body, 'no scrolling');

@@ -119,7 +119,7 @@ export default {
     signs(false); view.labelBudget(5);
 
     return {
-      rate: 6, hide: [glass], get clear() { return inside || wall; }, get inside() { return inside; }, /** Both hands are full: the panels would shine through the glass. */ get alone() { return !inside && hold?.n === 2; }, get now() { return now; }, get held() { return hold?.n || 0; },
+      rate: 6, hide: [glass], get clear() { return inside || wall; }, get inside() { return inside; }, /** Both hands are full: the panels would shine through the glass. */ get alone() { return !inside && hold?.n === 2; }, get now() { return now; }, get held() { return hold?.n || 0; }, /** A globe that is turned brings the back of a hand before the eyes, as a look at a watch does. */ uses: () => hold?.n === 2,
       positions: () => (inside !== wall ? places : null), // on the graph the places are those of inside, in the schema those of the globe
       paint(shown) { if (nearMask) shown.hidden = nearMask; if (inside && !wall) shown.curveHidden = noLinks; },
       frame(dt) {

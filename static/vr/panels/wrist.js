@@ -27,9 +27,9 @@ export function placeName(m) {
 /** How much is on show: { text, short }. In the data schema it says whether that is everything. short: something had to be left out. */
 export function countOf(m) {
   const { S, G } = m; if (S.room !== 'model') return { text: plural(G.counts?.nodes ?? G.nodes.length, 'node'), short: false };
-  const d = m.data?.datamodel, n = G.nodes.length, total = d?.model?.total ?? n, held = d?.model?.nodes?.size ?? n; if (d?.model?.left > 0) return { text: `${num(n)} of ${num(total)} categories`, short: true };
-  if (n < held) return { text: `${num(n)} of ${num(held)} categories`, short: false }; if (d?.area && d.area !== '*') return { text: `${num(n)} in ${d.known?.areas?.find(a => a.id === d.area)?.label || d.area}`, short: false };
-  return { text: !d?.area && d?.known ? `${num(n)} in your data` : `All ${plural(n, 'category', 'categories')}`, short: false };
+  const d = m.data?.datamodel, n = G.nodes.length, total = d?.model?.total ?? n, held = d?.model?.nodes?.size ?? n; if (d?.model?.left > 0) return { text: `${num(n)} of ${num(total)} types`, short: true };
+  if (n < held) return { text: `${num(n)} of ${num(held)} types`, short: false }; if (d?.area && d.area !== '*') return { text: `${num(n)} in ${d.known?.areas?.find(a => a.id === d.area)?.label || d.area}`, short: false };
+  return { text: !d?.area && d?.known ? `${num(n)} in your data` : `All ${plural(n, 'type')}`, short: false };
 }
 /** The powers: { id, label, tip, on, off, do }. They stand there in both rooms; one that cannot be used says why. */
 const SHORT = { lens: 'Frame' };
