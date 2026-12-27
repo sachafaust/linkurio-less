@@ -29,7 +29,7 @@ import { createWheel } from './wheel.js';
 import { shortcut } from './shortcuts.js';
 import { createCarry } from './carry.js';
 import { createPair } from './pair.js';
-import { bend, sizeOf, WALL } from './schema.js';
+import { bend, SHELF, shelfAt, sizeOf, unfolded, unfolding, WALL } from './schema.js';
 import { redact } from './text.js';
 
 const $ = s => document.querySelector(s), params = new URLSearchParams(location.search), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -105,7 +105,7 @@ const bent = (v, back) => { if (space.inside && pose.out !== 1) v.fromArray(bend
 const worldOf = (i, out = new THREE.Vector3()) => bent(out.fromArray(S.pos, i * 3)).applyMatrix4(graph.matrixWorld), where = i => worldOf(i, v4).toArray(), local = (p, out) => bent(out.copy(p).applyMatrix4(inverse.copy(graph.matrixWorld).invert()), true);
 
 const space = createSpace({
-  rest: () => S.rest, count: () => S.G.nodes.length, hidden: () => S.G.hidden, radius: i => view.radius(i), floors: () => floors, free: () => ui.free(), screen: () => screen, live, still: () => prefs.reduceMotion, gaze: () => rig.worldToLocal(v1.set(0, 0, -WALL.radius).applyQuaternion(head.q).add(head.pos)).clone(),
+  rest: () => S.rest, count: () => S.G.nodes.length, hidden: () => S.G.hidden, radius: i => view.radius(i), floors: () => floors, free: () => ui.free(), screen: () => screen, live, still: () => prefs.reduceMotion, start: () => prefs.start, gaze: () => rig.worldToLocal(v1.set(0, 0, -WALL.radius).applyQuaternion(head.q).add(head.pos)).clone(),
   lens() { if (flat()) { const h = Math.tan(camera.fov / 2 * DEG); return [h * camera.aspect, h, -camera.rotation.x]; } if (onePicture()) { const h = Math.tan(window.__emulate.device.fovy / 2); return [h * innerWidth / innerHeight, h, 5 * DEG]; } return twoEyes() ? [0.9, 0.62, 5 * DEG] : [1, 0.78, 5 * DEG]; }, // what a wearer takes in without turning the head
 });
 const { pose } = space, lens = createCamera({ renderer, scene });
@@ -177,14 +177,14 @@ function rebuild() {
   if (!sameList(shape, now)) { shape = now; view.setGraph({ nodes: G.nodes, curves: G.curves, pairs: G.pairs, groups: G.groups, look: room === plan ? d => ({ ...style.node(d), size: sizeOf(d), ...(d.absent ? { color: ABSENT } : null), ...(d.lone ? { ring: 'dashed' } : null) }) : d => style.node(d), caption: d => d.caption && d.kind !== 'node' ? d.caption : style.nodeCaption(d), always: style.always, round: room === plan, plain: room === plan && data.datamodel?.known?.directed === false }); }
   S.sel = Sel.prune(G, S.sel); if (S.path && (!G.index.has(S.path.from) || S.path.route?.some(id => !G.index.has(id)))) endPath();
   if (gestures.size && same) { simOld = true; for (let i = 0; i < n; i++) if (sim.pinned[i] !== G.pinned[i]) sim.pin(i, G.pinned[i]); } else { loadSim(); if (prefs.reduceMotion) S.pos.set(goalPos()); } S.moving = far(S.pos, goalPos());
-  view.setPositions(S.pos); standIn(); space.measure(); if (!kept) powers.changed(G, same); /* before it paints: its masks are for the graph that was */ masksOld = true; paintState(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); if (S.mode.peel) peelNow(true); touchUi();
+  view.setPositions(S.pos); standIn(); space.measure(); if (!kept) powers.changed(G, same); /* before it paints: its masks are for the graph that was */ masksOld = true; paintState(); floors = null; if (laid && doc.layout.name === 'layers' && fits(laid)) floors = laid.floors; showFloors(); onShelves(); if (S.mode.peel) peelNow(true); touchUi();
 }
 /** The wearer stands in the middle of the data model, however it is laid out. The graph stands in front of them. */
 /** The patches and names behind the categories: the products on the wall, or the tiers of Layers. */
 const behind = () => (room !== plan ? null : history.doc.layout.name === 'wall' ? data.datamodel?.districts || null : history.doc.layout.bands || null);
 let onWall = false, wallAt = null; // where the wall stood when another picture of the model took its place
 function standIn() {
-  const on = room === plan, wall = on && history.doc.layout.name === 'wall', was = space.inside > 0, from = onWall; if (was && from && !wall) wallAt = space.goal(); onWall = wall; signs.show(behind(), theme === 'dark'); view.setSigns(signs.names()); if (on) space.wide = (wall ? data.datamodel?.wide : history.doc.layout.wide) || WALL.wide; if (on && was) { if (wall && !from && wallAt) space.restore(wallAt, false); return; } if (on === was) return;
+  const on = room === plan, wall = on && history.doc.layout.name === 'wall', was = space.inside > 0, from = onWall; if (was && from && !wall) wallAt = space.goal(); onWall = wall; signs.show(behind(), theme === 'dark'); view.setSigns(signs.names()); if (on) { space.wide = (wall ? data.datamodel?.wide : history.doc.layout.wide) || WALL.wide; const b = history.doc.layout.bands; space.tall = b?.length ? b[0].y + b[0].h - b.at(-1).y : 46; } if (on && was) { if (wall && !from && wallAt) space.restore(wallAt, false); return; } if (on === was) return;
   const left = room !== plan ? null : was ? space.goal() : stood; space.inside = on ? WALL.radius : 0; stood = on ? null : left; stand(); view.labelBudget(captions()); pose.spin = 0; space.fit(false); if (on && left) space.restore(left, false); seenRoom = '';
 }
 /** Changes the room. Each keeps its selection, its place and its way back; nothing of the data model is ever saved as the user's graph. */
@@ -219,7 +219,7 @@ function takeSource(st) {
   room = own; layouts++; sim.stop(); laying = false; stream = null; S.chip = null; hovers.clear(); hover = null; before = null; S.sel = Sel.EMPTY; lost = null; laid = null; walks.list = [{ sel: Sel.EMPTY, cam: null }]; walks.at = 0; useStyle(); show(aside.graph); if (own.doc.nodes.size) keep();
 }
 const finite = a => { for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
-const goalPos = () => { const p = stream?.pos || powers.positions(); return p?.length === S.rest.length ? p : S.rest; }, far = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return true; return false; };
+const goalPos = () => { const p = fold?.to || stream?.pos || powers.positions(); return p?.length === S.rest.length ? p : S.rest; }, far = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return true; return false; };
 /** Where the nodes come to rest: as the document says, except that the nodes of a route on show stand far enough apart to be read. One that the user has moved since stays where it was put. */
 function placed(G) {
   if (!S.path?.places || S.path.places.size < 2) return G.pos; const out = G.pos.slice(); for (const [id, { from, to }] of S.path.places) { const i = G.index.get(id) ?? G.index.get(G.groupOf.get(id)); if (i !== undefined && from.every((v, q) => Math.abs(v - G.pos[i * 3 + q]) < 1e-5)) out.set(to, i * 3); } return out;
@@ -229,11 +229,32 @@ function loadSim() { simOld = false; sim.load({ ...job(S.G), pos: S.rest }); }
 function changed(why) { if (why !== 'reset' || S.phase === 'on') rebuild(); if (S.phase === 'on') keep(); }
 const keep = () => { const h = own, source = S.source; if (room === h) store.touch(() => ({ doc: h.doc, camera: room === h ? space.camera() : aside.graph.cam && { yaw: aside.graph.cam.yaw, pitch: aside.graph.cam.pitch, scale: aside.graph.cam.scale, pos: aside.graph.cam.pos.toArray() }, source })); };
 let floorsShown = null; function showFloors() { if (floors !== floorsShown) view.setFloors(floorsShown = floors, TILT); }
+/** The shelves of Layers, in either room: { list, of: the shelf of each node, or -1 }, or null. */
+let shelves = null; function onShelves() {
+  const bands = room === plan ? behind() : null, list = floors || (bands?.[0]?.head ? bands : null), n = S.G.nodes.length; if (fold && fold.list !== list) endFold(); if (!list) { shelves = null; unfoldNext = false; view.setShelves(null); return; }
+  const of = new Int16Array(n).fill(-1); if (floors) floors.forEach((f, k) => { for (const i of f.of) of[i] = k; }); else for (let i = 0; i < n; i++) of[i] = shelfAt(bands, S.rest, i * 3); shelves = { list, of };
+  if (floors) view.setShelves(of, 0, 2.4 * Math.max(...floors.map(f => f.rz))); else view.setShelves(of, SHELF.front - 0.07, SHELF.front + SHELF.lean + 0.16);
+  if (unfoldNext) { unfoldNext = false; if (!prefs.reduceMotion) { fold = { list, t: 0, from: S.pos.slice(), to: S.pos.slice(), open: new Float32Array(list.length) }; foldTo(0); } }
+}
+/** The shelves unfold one after the other, and what stands on each comes along with it. */
+let fold = null, unfoldNext = false; function foldTo(dt) {
+  fold.t += dt; const { from, to, open } = fold, K = open.length, done = unfolded(K, fold.t); for (let k = 0; k < K; k++) open[k] = unfolding(k, K, fold.t);
+  if (from.length === S.rest.length) for (let i = 0; i < shelves.of.length; i++) { const e = shelves.of[i] < 0 ? open[0] : open[shelves.of[i]]; if (space.inside) roundTo(from, S.rest, to, i * 3, e); else for (let q = i * 3; q < i * 3 + 3; q++) to[q] = from[q] + (S.rest[q] - from[q]) * e; }
+  if (done) endFold(); else if (floors) view.foldFloors(open); else signs.unfold(open); S.moving = true;
+}
+/** Part of the way from a to b round the wearer: straight across would go through their head. */
+function roundTo(a, b, to, i, e) { const ra = Math.hypot(a[i], a[i + 1], a[i + 2]) || 1, rb = Math.hypot(b[i], b[i + 1], b[i + 2]) || 1, mix = (x, y) => x + (y - x) * e, r = mix(ra, rb), az = mix(Math.atan2(a[i], -a[i + 2]), Math.atan2(b[i], -b[i + 2])), el = mix(Math.asin(a[i + 1] / ra), Math.asin(b[i + 1] / rb)), c = Math.cos(el) * r; to[i] = Math.sin(az) * c; to[i + 1] = Math.sin(el) * r; to[i + 2] = -Math.cos(az) * c; }
+function endFold() { fold = null; view.foldFloors(null); signs.unfold(null); }
+/** The shelf whose name is pointed at, or -1: it is lit, and so are the links to the others. */
+let onBoard = -1; const boardAtRay = ray => (!shelves || fold ? -1 : floors ? view.pickFloor(R.set(v1.fromArray(ray.o), v2.fromArray(ray.d))) : signs.pick(ray));
+function watchBoards() { let k = -1; if (shelves && !gestures.size && !modal()) for (const [src, h] of hovers) if (h.on === 'empty') { const ray = src === MOUSE ? mouseRay : hands.slot(src)?.ray, at = ray ? boardAtRay(ray) : -1; if (at >= 0) k = at; } if (k === onBoard) return; onBoard = k; view.lightFloor(floors ? k : -1); signs.light(floors ? -1 : k); masksOld = true; }
+/** Lights the links of the shelf that is pointed at, when nothing is selected. */
+function lightShelf(m) { if (onBoard < 0 || !shelves || !Sel.isEmpty(S.sel) || S.path) return; const { of } = shelves, lit = Uint8Array.from(S.G.curves, c => (of[c.a] === onBoard || of[c.b] === onBoard) && c.a !== c.b ? 1 : 0); m.haloCurves = lit; m.dimCurves = lit.map(x => 1 - x); m.halo = null; m.dim = null; }
 // The plates of the Layers layout. They are shown only while the nodes still stand on them, also after an undo.
 function floorsOf(G, to) {
-  const c = Math.cos(TILT), s = Math.sin(TILT), rows = [], fams = new Map(style.families(G).map(f => [f.id, f])); let rx = 0, rz = 0;
-  G.nodes.map((_, i) => [to[i * 3 + 1] * c + to[i * 3 + 2] * s, i]).filter(([, i]) => !G.hidden[i]).sort((a, b) => b[0] - a[0]).forEach(([y, i]) => { if (!rows.length || rows.at(-1).y - y > 0.02) rows.push({ y, of: [] }); rows.at(-1).of.push(i); rx = Math.max(rx, Math.abs(to[i * 3])); rz = Math.max(rz, Math.abs(to[i * 3 + 2] * c - to[i * 3 + 1] * s)); });
-  return rows.map(({ y, of }) => { const top = f => { const m = new Map(); for (const i of of) { const k = f(G.nodes[i]); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]; }, f = top(n => style.familyOf(n.category)), g = top(n => n.category), named = fams.get(f[0]), label = named && f[1] >= of.length * 0.5 ? named.label : g[1] >= of.length * 0.7 ? g[0] : 'Other'; return { y, of, name: label, rx: rx + 0.09, rz: rz + 0.07, label: `${label}  ${of.length}`, color: label === 'Other' ? '#8a8f98' : label === g[0] ? style.cat(label).color : named.color }; });
+  const c = Math.cos(TILT), s = Math.sin(TILT), lean = Math.tan(TILT), rows = [], fams = new Map(style.families(G).map(f => [f.id, f])); let rx = 0, rz = 0;
+  G.nodes.map((_, i) => [to[i * 3 + 1] * c + to[i * 3 + 2] * s, i]).filter(([, i]) => !G.hidden[i]).sort((a, b) => b[0] - a[0]).forEach(([y, i]) => { if (!rows.length || rows.at(-1).y - y > 0.02) rows.push({ y, of: [] }); rows.at(-1).of.push(i); rx = Math.max(rx, Math.abs(to[i * 3])); rz = Math.max(rz, Math.abs(to[i * 3 + 2] * c - to[i * 3 + 1] * s + y * lean)); });
+  return rows.map(({ y, of }) => { const top = f => { const m = new Map(); for (const i of of) { const k = f(G.nodes[i]); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]; }, f = top(n => style.familyOf(n.category)), g = top(n => n.category), named = fams.get(f[0]), label = named && f[1] >= of.length * 0.5 ? named.label : g[1] >= of.length * 0.7 ? g[0] : 'Other'; return { y, of, name: label, rx: rx + 0.1, rz: rz + 0.09, label: `${label}  ${of.length}`, color: label === 'Other' ? '#8a8f98' : label === g[0] ? style.cat(label).color : named.color }; });
 }
 function fits(l) { const c = Math.cos(TILT), s = Math.sin(TILT); let on = 0, all = 0; for (let i = 0; i < S.G.nodes.length; i++) if (!S.G.hidden[i]) { all++; const y = S.rest[i * 3 + 1] * c + S.rest[i * 3 + 2] * s; if (l.floors.some(f => Math.abs(f.y - y) < 0.021)) on++; } return all > 0 && on >= all * 0.8; }
 
@@ -246,7 +267,7 @@ async function arrange(req) {
   else {
     const at = req.root == null ? -1 : G.index.get(req.root) ?? -1, tell = req.live && !growIn ? (p => { if (mine === layouts && S.G.nodes.length === n && finite(p)) { stream = { G: S.G, pos: p, done: false }; S.moving = true; } }) : null; loadSim(); laying = true; touchUi();
     try { to = await sim.layout(req.name, { root: at, orientation: req.orientation, onStep: tell }); } finally { if (mine === layouts) laying = false; touchUi(); }
-    const plates = to && req.name === 'layers' ? floorsOf(G, to) : null; if (to && req.shape) to = req.shape(to, plates); if (!to || mine !== layouts) { if (mine === layouts) { stream = null; S.moving = true; } return { ok: false }; } if (req.root != null) root = req.root; if (plates && !req.shape) laid = { floors: plates }; // what is bent round the wearer has bands instead
+    unfoldNext = !!to && req.name === 'layers' && !growIn; const plates = to && req.name === 'layers' ? floorsOf(G, to) : null; if (to && req.shape) to = req.shape(to, plates); if (!to || mine !== layouts) { if (mine === layouts) { stream = null; S.moving = true; } return { ok: false }; } if (req.root != null) root = req.root; if (plates && !req.shape) laid = { floors: plates }; // what is bent round the wearer has bands instead
   }
   if (!finite(to)) { stream = null; S.moving = true; say({ text: 'The layout found no place for every node. The graph stays as it was.', ms: 5000, error: true, cue: 'refused' }); return { ok: false }; }
   if (gestures.size) handleAll(input.cancel('replaced')); if (S.G.nodes.length === n) { stream = { G: S.G, pos: to, done: true }; S.moving = true; }
@@ -269,7 +290,7 @@ const indexes = ids => [...new Set([...ids].map(id => S.G.index.get(id) ?? S.G.i
 function selIndexes() { const out = []; for (const id of S.sel.nodes) { const g = S.G.groups.find(x => x.id === id && x.open); if (g) out.push(...g.members); else out.push(id); } for (const id of S.sel.edges) { const c = S.G.curves[S.G.curveOf.get(id)]; if (c) out.push(S.G.nodes[c.a].id, S.G.nodes[c.b].id); } return indexes(out); }
 let hover = null; const NOPEEL = { mask: null, curves: null };
 function paintState() {
-  if (masksOld) { masksOld = false; M = Sel.masks(S.G, { sel: S.sel, hover, result: room === plan && S.sel.nodes.size ? { on: 'neighbors', roots: [...S.sel.nodes] } : history.doc.result, path: S.path?.route }); const at = S.path ? indexes(S.path.route || [S.path.from]) : null; M.path = at && Uint8Array.from(S.G.nodes, () => 0); at?.forEach(i => { M.path[i] = 1; }); M.tags = null; S.path?.paint?.(M, S.G); M.selFrames = Uint8Array.from(S.G.groups, g => S.sel.nodes.has(g.id) ? 1 : 0); }
+  if (masksOld) { masksOld = false; M = Sel.masks(S.G, { sel: S.sel, hover, result: room === plan && S.sel.nodes.size ? { on: 'neighbors', roots: [...S.sel.nodes] } : history.doc.result, path: S.path?.route }); const at = S.path ? indexes(S.path.route || [S.path.from]) : null; M.path = at && Uint8Array.from(S.G.nodes, () => 0); at?.forEach(i => { M.path[i] = 1; }); M.tags = null; S.path?.paint?.(M, S.G); lightShelf(M); M.selFrames = Uint8Array.from(S.G.groups, g => S.sel.nodes.has(g.id) ? 1 : 0); }
   const G = S.G, p = S.mode.peel || NOPEEL; Object.assign(shown, M, { grey: G.grey, curveGrey: G.curveGrey, hidden: G.hidden, curveHidden: VR.linksOff = G.curveHidden, pinned: G.pinned, badge: G.badge, peel: p.mask }); shown.hover.node = hover && hover.id != null && hover.on !== 'link' && hover.on !== 'frame' ? G.index.get(hover.id) ?? -1 : -1; shown.hover.curve = hover?.on === 'link' ? G.curveIndex.get(hover.id) ?? -1 : -1; shown.hover.frame = hover?.on === 'frame' ? G.groups.findIndex(g => g.id === hover.id) : -1; powers.paint(shown); view.setState(shown);
 }
 const shown = { hover: { node: -1, curve: -1, frame: -1 } };
@@ -299,7 +320,7 @@ const readQueries = () => api('/api/queries').then(q => (Array.isArray(q) ? q : 
 function step(got, word) { if (!got) return refuse(word === 'Undid' ? 'Nothing to undo' : 'Nothing to redo'); const s = got.sel && !Sel.isEmpty(got.sel) ? got.sel : S.sel; setSel(s, 'restore'); if (S.path?.route) void table['path.reframe']({}); else space.settle([], {}); cue(word === 'Undid' ? 'undo' : 'redo'); say(`${word}: ${got.steps > 1 ? plural(got.steps, 'step') : got.label}`); return true; }
 const mayStep = () => ops.running || S.busy && !laying && !S.looking ? refuse(BUSY) : [...gestures.values()].some(g => EDITING.has(g.verb)) ? refuse('Let go of the node first') : true;
 /** Ends a layout that is on its way. */
-function halt() { layouts++; sim.stop(); laying = false; stream = null; }
+function halt() { if (fold) endFold(); layouts++; sim.stop(); laying = false; stream = null; }
 function jump(n) { if (!mayStep()) return false; halt(); return step(history.jump(n), n < 0 ? 'Undid' : 'Redid'); }
 function walk(by) {
   const w = walks; w.list[w.at].cam = space.goal(); w.list[w.at].cam.framed = space.framed;
@@ -370,7 +391,7 @@ function learn(x) { if (room === own && coach.active && coach.saw(x)) { cue('arr
 function saveView({ title, asNew = false }) { const r = store.save({ doc: history.doc, camera: space.camera(), source: S.source }, { title, asNew }); say(r.ok ? { text: `Saved as ${store.view.title}`, cue: 'arrive' } : { text: r.message, error: true, ms: 5000 }); return r.ok; }
 function setTheme(t) { theme = t; if (signs.group.visible) { signs.show(behind(), t === 'dark'); view.setSigns(signs.names()); } try { localStorage.setItem('gx:vr:theme', t); } catch { /* storage is off */ } view.setTheme(t); ui.setTheme(t); labels.setTheme(t); wheel.setTheme(t); wear.setTheme(t); document.body.classList.toggle('light', t === 'light'); touchUi(); }
 function setPref(key, value) { const r = store.setPref(key, value); if (!r.ok) say({ text: r.message, error: true }); usePrefs(key); }
-function usePrefs(key) { prefs = store.prefs(); input.setMain(prefs.mainHand); input.setSingle(prefs.single); input.setHold(prefs.holdMs); feedback.set({ sound: prefs.sound, haptics: prefs.haptics, volume: prefs.volume }); if (key === 'volume') cue('notch'); view.labelSize(prefs.labelSize); place(); if (key === 'hideFiltered' || key === 'made') rebuild(); touchUi(); }
+function usePrefs(key) { prefs = store.prefs(); input.setMain(prefs.mainHand); input.setSingle(prefs.single); input.setHold(prefs.holdMs); feedback.set({ sound: prefs.sound, haptics: prefs.haptics, volume: prefs.volume }); if (key === 'volume') cue('notch'); view.labelSize(prefs.labelSize); place(); if (key === 'hideFiltered' || key === 'made') rebuild(); if (key === 'start' || key === 'made') { space.framed = true; space.fit(); } touchUi(); }
 function place() { const bare = hands.bare && !flat(); data.kind = flat() ? 'mouse' : bare ? 'hand' : 'controller'; ui.arrange({ stage, low: flat() ? false : prefs.low ?? true, mirror: prefs.mirror, hands: bare, still: prefs.reduceMotion, tune: { up: prefs.panelHeight, size: prefs.panelSize, dist: prefs.panelDist, see: prefs.panelSee } }); }
 function openFinder(name) { handleAll(input.cancel('replaced')); ui.closeMenu(); ui.open(name); if (name === 'search' || flat()) ui.focus(name, 'q'); touchUi(); }
 let before = null; function locate(back) { if (back && before) { space.restore(before); before = null; return; } before = space.goal(); before.framed = space.framed; const at = selIndexes(); if (at.length) space.locate(at); else space.fit(); }
@@ -411,6 +432,7 @@ function hit(ray, aim, slot = 3) {
   const dist = i >= 0 ? worldOf(i, v1).distanceTo(R.origin) : 0; if (h && !(i >= 0 && dist < h.dist)) return panel();
   if (!h && S.mode.tool === 'point' && room === own) { const b = view.pickBadge(R, aim.badge); if (b >= 0 && G.nodes[b].kind === 'node') { view.badgePoint(b, v3).sub(R.origin); const off = v3.angleTo(R.direction); if (near?.id !== G.nodes[b].id && (i < 0 || i === b && off < v1.sub(R.origin).angleTo(R.direction) || i !== b && off < Math.atan(view.radius(b) * pose.scale * 0.42 / v3.length()))) return hitAt(targetOf('badge', G.nodes[b].id, 'node'), v3.length(), ray); } }
   if (i >= 0) return hitAt(targetOf('node', G.nodes[i].id, G.nodes[i].kind), dist, ray); if (near && G.index.has(near.id)) return hitAt(near, near.dist, ray); // the second half of a double tap may slip a little
+  if (shelves && boardAtRay(ray) >= 0) return EMPTY; // the board of a shelf is solid: no link behind it is meant
   const k = view.pickLink(R, aim.link); if (k >= 0) return hitAt(targetOf('link', G.curves[k].key, null, G.curves[k].ids), view.lastT, ray); const f = view.pickFrame(R, aim.link); if (f >= 0) return hitAt(targetOf('frame', G.groups[f].id, 'group'), view.lastT, ray);
   if (handle.visible) { handle.getWorldPosition(v1).sub(R.origin); const t = v1.dot(R.direction), q = v2.copy(R.direction).multiplyScalar(t).sub(v1); if (t > 0 && Math.abs(q.y) < Math.max(0.02, t * 1.5 * DEG) && Math.hypot(q.x, q.z) < 0.1 + t * DEG) return hitAt(targetOf('handle', 'graph'), t, ray); }
   return EMPTY;
@@ -503,6 +525,7 @@ function setHover(i) {
   hovers.set(i.src, i.hit); for (const t of app.things) { t.hot = false; for (const x of hovers.values()) if (x.on === 'thing' && x.id === t.id) t.hot = true; } let h = null; for (const x of hovers.values()) if (['node', 'link', 'frame', 'badge'].includes(x.on)) h = x; if (h?.key === hover?.key) return; hover = h; if (Sel.isEmpty(S.sel)) masksOld = true; }
 function tap(i) {
   comeAlong(); const h = i.hit, m = modsOf(i), tool = S.mode.tool; first = room === plan && i.src !== MOUSE && h.on === 'node' && !m.add && !m.near ? { src: i.src, d: [...rayOf(i.src)], t: performance.now(), hit: h } : null; let was = null; if (ui.menuOpen()) { const loose = ui.menuLoose(); was = loose ? S.mode.menu?.target?.id : null; ui.closeMenu(); if (!loose) return; } if (!S.ready) return refuse('Initializing…', i); // a press outside a menu only closes it, unless the menu came with a selection
+  if (h.on === 'empty' && shelves && !capture && !LOOP.has(tool)) { const k = boardAtRay(i.src === MOUSE ? mouseRay : hands.slot(i.src)?.ray || mouseRay); if (k >= 0) { const nodes = S.G.nodes.filter((d, j) => shelves.of[j] === k && !S.G.hidden[j]).map(d => d.id); setSel(m.add ? Sel.add(S.sel, { nodes }) : Sel.only({ nodes })); cue('select', i); say({ text: `${shelves.list[k].name || shelves.list[k].label}: ${plural(nodes.length, room === plan ? 'type' : 'node')} selected`, ms: 3000 }); return; } } // the name of a shelf stands for all that is on it
   if (h.on === 'empty' || h.on === 'handle') { if (tool === 'point' && !m.add && !m.near) clearSel(); return; } if (LOOP.has(tool)) return refuse('Hold and draw a loop around the nodes', i);
   if (capture) { if (h.on !== 'node' && h.on !== 'badge') return refuse('Choose a node', i); if (capture(h.id, i) !== false) { cue('select', i); return; } }
   if (i.count === 2 && !i.mods.add && !m.near && h.on !== 'link') { if (tool === 'add' && !S.sel.nodes.has(h.id)) setSel(Sel.add(S.sel, { nodes: [h.id] })); return void run({ cmd: 'expand.default', args: { id: h.id } }, { src: i.src, kind: i.kind }); }
@@ -546,7 +569,7 @@ function drag(i) {
   gestures.delete(i.id); if (i.phase === 'end' && g.turned) learn({ type: 'drag', verb: i.verb, phase: 'end', travel: g.turned }); DROP[i.verb]?.(g, i, i.phase === 'end'); if (simOld && !gestures.size) loadSim(); touchUi();
 }
 const busyHand = (src, on) => { const s = hands.slot(src); if (s) s.busy = on; };
-const settled = i => { if (laying || ops.running && stream) { refuse('Laying out. Try again in a moment.', i); return false; } if (S.moving) { S.pos.set(goalPos()); S.moving = false; view.setPositions(S.pos); } return true; };
+const settled = i => { if (laying || ops.running && stream) { refuse('Laying out. Try again in a moment.', i); return false; } if (fold) endFold(); if (S.moving) { S.pos.set(goalPos()); S.moving = false; view.setPositions(S.pos); } return true; };
 const GRAB = {
   node(g, i) {
     if (!settled(i)) return false; const h = i.hit, id = h.id, G = S.G, open = x => G.groups.find(q => q.id === x && q.open), of = x => open(x)?.members || [x]; g.wall = space.inside > 0; g.ids = S.sel.nodes.has(id) && !g.wall ? [id, ...[...S.sel.nodes].filter(x => x !== id)] : [id]; g.id = id; const at = indexes(g.ids.flatMap(of)); if (sim.active || simOld) loadSim();
@@ -669,10 +692,10 @@ let drawnAt = 0, lastT = 0, frameDt = 0.014, veil = 0, pulseAt = 0, firstSession
 renderer.setAnimationLoop((t, frame) => {
   const now = performance.now(), vr = !flat(), dt = frameDt = clamp((t - lastT) / 1000 || 0.014, 0.001, 0.1); if (vr) watchFrames((t - lastT) / 1000); lastT = t; renderer.info.reset(); readHead(frame);
   const s0 = stage; screen = !vr || onePicture(); stage = screen ? 'screen' : twoEyes() ? 'eyes' : 'head'; if (s0 !== stage) place(); let moving = S.moving;
-  readInput(now, dt); powers.frame(dt, now); exit.frame(dt, !!powers.name && !flat()); carry.frame(dt, now); for (const x of app.things) x.frame(dt, now); if (!S.moving && powers.positions()) S.moving = far(S.pos, goalPos()); if (S.moving) { S.moving = chase(S.pos, goalPos(), dt, growing > now ? 4 : powers.on?.rate || 9); view.setPositions(S.pos); } else if (sim.active && sim.step(dt, S.pos)) { view.setPositions(S.pos); moving = true; }
+  readInput(now, dt); powers.frame(dt, now); exit.frame(dt, !!powers.name && !flat()); carry.frame(dt, now); for (const x of app.things) x.frame(dt, now); if (!S.moving && powers.positions()) S.moving = far(S.pos, goalPos()); if (fold) foldTo(dt); if (S.moving) { S.moving = chase(S.pos, goalPos(), dt, fold ? 40 : growing > now ? 4 : powers.on?.rate || 9); view.setPositions(S.pos); } else if (sim.active && sim.step(dt, S.pos)) { view.setPositions(S.pos); moving = true; }
   const held = gestures.size > 0; if (space.step(dt, [...gestures.values()].some(g => !EDITING.has(g.verb)))) moving = true; if (!live() && !pose.to && !prefs.reduceMotion && S.G.nodes.length) { pose.yaw += dt * 0.07; moving = true; } if (stand()) moving = true; graph.position.copy(pose.pos); graph.scale.setScalar(pose.scale); graph.rotation.set(pose.pitch, pose.yaw, space.inside ? 0 : pose.roll, 'ZXY'); graph.updateWorldMatrix(true, true); watchRoom(now);
   if (S.chip?.until && now > S.chip.until) { S.chip = S.mode.peel ? peelChip() : null; touchUi(); } if (S.mode.peel && (moving || held)) peelNow(); if (S.busy?.ids.length && now - pulseAt > 1300) { pulseAt = now; view.pulse(indexes(S.busy.ids)); }
-  if (uiOld) refreshUi(); wear.frame(dt); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() === 'settings' ? 0.25 : ui.dialog() || data.finding ? 0.65 : 0; /* a setting shows on the graph as it is changed */ if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
+  watchBoards(); if (uiOld) refreshUi(); wear.frame(dt); if (masksOld || hover?.key !== paintedHover) { paintedHover = hover?.key; paintState(); } const wantVeil = ui.dialog() === 'settings' ? 0.25 : ui.dialog() || data.finding ? 0.65 : 0; /* a setting shows on the graph as it is changed */ if (veil !== wantVeil) { veil += (wantVeil - veil) * Math.min(1, dt * 9); if (Math.abs(veil - wantVeil) < 0.01) veil = wantVeil; view.setVeil(veil); }
   if (S.path?.follow) { const s = pointer(), h = hovers.get(s?.id); S.path.follow(view, whereId, s?.ray, h?.on === 'node' || h?.on === 'badge' ? whereId(h.id) : h?.on === 'panel' && h.dist > 0.05 ? h.dist : 0); } headOf.graphMoving = moving || held; headOf.inside = space.inside > 0 || !!powers.on?.clear; view.update(dt, headOf); if (room === plan && drawnAt !== view.tally.version) { drawnAt = view.tally.version; touchUi(); } ui.update(dt); wheel.update(dt, prefs.reduceMotion);
   if (vr) { drawing.dark = theme === 'dark'; drawing.scale = screen ? 0.6 : 1; hands.draw(dt, drawing); labelOf.now = now; labelOf.firstSession = firstSession; labelOf.open = ui.dialog() === 'help'; labelOf.on = S.power && !labelOf.open ? false : null; /* a power gives the buttons other work, and hands that are held up would cover it */ labelOf.call = data.coach?.call || null; labelOf.skip = carry.hand || wear.hand; labelOf.clear = wear.clear; labels.update(dt, labelOf); feedback.listener(frameIn.head.p, frameIn.head.q); }
   else canvas.style.cursor = !live() ? 'pointer' : held ? 'grabbing' : LOOP.has(S.mode.tool) || S.mode.tool === 'brush' ? 'crosshair' : mouseHit.on === 'panel' ? mouseHit.control && !mouseHit.off ? 'pointer' : 'default' : mouseHit.on === 'empty' ? 'grab' : 'pointer';
@@ -761,6 +784,8 @@ if (params.has('quest')) {
 // ---------- probes for the tests and for emulate.js ------------------------------------------------------
 window.enterVR = enterVR; const AIM = { node: 1.5 * DEG, link: 0.9 * DEG, badge: 1.25 * DEG, stickyKey: null, peek: false }, aimBy = () => hands.bare ? { ...AIM, node: 2.5 * DEG, link: 1.5 * DEG } : AIM, plain = r => ({ o: r.origin.toArray(), d: r.direction.toArray() });
 Object.assign(VR, {
+  /** The shelves of Layers, for the tests: how far each is open while they unfold, the one whose name is pointed at, where each name stands in the world, and what is on it. */
+  folding: () => (fold ? [...fold.open] : null), onBoard: () => onBoard, boardPoints: () => (floors ? view.floorPoints() : signs.points()).map(p => p.toArray()), shelf: k => S.G.nodes.filter((d, i) => shelves?.of[i] === k && !S.G.hidden[i]).map(d => d.id),
   powers, wheel, wear, enterVR, run, ui, sim, input, history, store, ops, camera, space, view: pose, graphView: view, app, masks: () => shown, gestures, coach, labels, model, setSel, scenes: SCENES, G: () => S.G, id: i => S.G.nodes[i]?.id, index: id => S.G.index.get(id) ?? -1, sel: () => ({ nodes: [...S.sel.nodes], edges: [...S.sel.edges] }), style: n => ({ color: style.node(n).color, caption: style.nodeCaption(n) }), theme: () => theme,
   get panels() { return ui.panels; }, world: i => worldOf(i), radius: i => view.radius(i) * pose.scale, buttonAt: (name, id) => { const w = ui.buttonWorld(name, id); return w && new THREE.Vector3(...w); }, reveal: (name, id) => ui.reveal(name, id), typing: () => !!ui.typing(), typeKey: (key, e) => onKey(e?.key ? e : { key }), finderOpen: () => data.finding,
   idle: () => VR.ready && !(roomWaits && live() && S.mode.tool === 'point' && !S.mode.mods.add && !S.mode.mods.near && S.chip?.kind !== 'loop' && !modal() && !ui.menuOpen()) && !S.moving && !S.busy && !laying && !stream && !pose.to && !sim.active && !uiOld && gestures.size === 0 && ui.group.children.length > 0,

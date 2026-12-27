@@ -15,6 +15,7 @@ const BASE_PREFS = {
   follow: false, hideFiltered: false, reduceMotion: false, sound: true, haptics: true,
   mainHand: 'right', askedHand: false, mirror: false, single: false, low: null, minimap: false, coached: false,
   toldFetch: false, wrist: true, cuff: true, knowsWrist: false, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, as a cuff that is worn, opened once, quick wheel, flick to fetch, turning in steps
+  start: 'normal', // how far away the graph and the data schema stand at first: 'near', 'normal' or 'far'
   blade: 'pointer', // the light blade: 'pointer' along the ray, or 'sword' out of the fist or the top of the handle
 };
 /** Settings with a range: [as it was made, least, most]. */
@@ -52,6 +53,7 @@ function cleanPrefs(saved) {
   if (saved?.selPanel === 'closed') out.selPanel = 'closed';
   if (saved?.mainHand === 'left') out.mainHand = 'left';
   if (saved?.blade === 'sword') out.blade = 'sword';
+  if (saved?.start === 'near' || saved?.start === 'far') out.start = saved.start;
   return out;
 }
 function cleanCamera(c) {

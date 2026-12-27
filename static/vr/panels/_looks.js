@@ -7,7 +7,7 @@ export const STAR_MOST = 1500, STAR_OFF = 'Star takes at most 1,500 nodes';
 /** id -> name, icon where there is room for no more, what it does. In the order of the places: two rows of three. */
 const LOOKS = {
   wall: ['Around you', 'Earth', 'Everything in its place, by name or by module'], sphere: ['Sphere', 'Earth', 'All nodes on a ball, the most connected ones apart'],
-  layers: ['Layers', 'FormatListBulleted', 'One tier for each family, one above the other'], force: ['Web', 'GraphOutline', 'What is linked stands together'],
+  layers: ['Layers', 'FormatListBulleted', 'One shelf for each family. Press its name to select what is on it'], force: ['Web', 'GraphOutline', 'What is linked stands together'],
   radial: ['Star', 'Star', 'Rings round the selected node'], hierarchical: ['Tree', 'SitemapOutline', 'Rows, from the selected node down'], families: ['Families', 'SelectionDrag', 'One cluster for each family'],
 };
 const PLACES = { graph: ['sphere', 'layers', 'force', 'radial', 'hierarchical', 'families'], model: ['wall', 'layers', 'force', 'radial', 'hierarchical', 'families'] };

@@ -56,15 +56,16 @@ export const sizeOf = n => 0.8 + Math.min(0.9, Math.log10(1 + (n.count || 0)) * 
 export const onWall = (az, el, r = WALL.radius) => [Math.sin(az * DEG) * Math.cos(el * DEG) * r, Math.sin(el * DEG) * r, -Math.cos(az * DEG) * Math.cos(el * DEG) * r];
 
 /**
- * The wall further away: out times as far, and as wide as it was, so it takes less of the view and bends less. Works on p from i on;
- * back takes it to where it was. Its middle, straight ahead of an unturned wall, stays where it is. What was pulled out in front of the
- * wall keeps about its distance and direction: the nearer it is, the less it goes along.
+ * The wall further away: out times as far, and as wide as it was, so it takes less of the view and bends less. It is much wider than it
+ * is high, so upwards it closes up less: all of it in one view is a picture and not a strip. Works on p from i on; back takes it to
+ * where it was. Its middle, straight ahead of an unturned wall, stays where it is. What was pulled out in front of the wall keeps about
+ * its distance and direction: the nearer it is, the less it goes along.
  */
 const part = r => Math.min(1, r / WALL.radius) ** 4, deeper = (r, out) => (r >= WALL.radius ? r * out : r + (out - 1) * WALL.radius * part(r));
 function shallower(d, out) { if (d >= WALL.radius * out) return d / out; let a = 0, b = WALL.radius; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (deeper(m, out) < d) a = m; else b = m; } return (a + b) / 2; }
 export function bend(p, i, out, back = false) {
   const x = p[i], y = p[i + 1], z = p[i + 2], r = Math.hypot(x, y, z); if (out === 1 || r < 1e-6) return p;
-  const d = back ? shallower(r, out) : deeper(r, out), f = 1 + (out - 1) * part(back ? d : r), k = back ? f : 1 / f, within = (a, most) => Math.max(-most, Math.min(most, a)), az = within(Math.atan2(x, -z) * k, Math.PI * 0.99), el = within(Math.asin(within(y / r, 1)) * k, Math.PI * 0.49), c = Math.cos(el) * d;
+  const d = back ? shallower(r, out) : deeper(r, out), f = 1 + (out - 1) * part(back ? d : r), k = back ? f : 1 / f, up = Math.sqrt(k), within = (a, most) => Math.max(-most, Math.min(most, a)), az = within(Math.atan2(x, -z) * k, Math.PI * 0.99), el = within(Math.asin(within(y / r, 1)) * up, Math.PI * 0.49), c = Math.cos(el) * d;
   p[i] = Math.sin(az) * c; p[i + 1] = Math.sin(el) * d; p[i + 2] = -Math.cos(az) * c; return p;
 }
 
@@ -108,19 +109,32 @@ export function roundOf(at, name, floors = null) {
   const front = Math.max(...Z), deep = front - Math.min(...Z); for (let i = 0; i < n; i++) out.set(onWall(x[i], y[i] + mid, WALL.radius * (1 + (name === 'force' && deep > 1e-3 ? DEEP * (front - Z[i]) / deep : 0))), i * 3); return { at: out, wide };
 }
 /**
- * The floors of the Layers picture as tiers round the wearer: each is a band of its own, one above the other, that leans back like a row of
- * a theatre. floors: [{ name, color, of: [node] }] from the top. bands: what signs.js draws behind them.
+ * The floors of the Layers picture as shelves round the wearer, one above the other with a clear gap between them. Each leans towards
+ * the wearer: its front edge is the nearest and the lowest part of it, with a board under it that holds its name, and the types stand on it.
+ * floors: [{ name, color, of: [node] }] from the top. What belongs to no family comes last, at the bottom, and closer together: it
+ * is often more than all the rest. bands: { y, h: all of a shelf, base: its front edge, head: its board, front, lean: metres from the head
+ * to the front edge, and from there to the back edge }, which signs.js draws.
  */
-const TIER = { lean: 0.55, head: 2.7, gap: 0.6, edge: 0.9, most: 78, mid: 9 }; // metres from the front of a tier to its back; degrees: the strip for its name, between two, above and below its nodes, all of them together, and where their middle is
+export const SHELF = { front: WALL.radius, lean: 0.6, head: 3.7, gap: 2.3, foot: 1.7, over: 0.3, most: 87, mid: 13 }; // metres, and degrees: the board, between two shelves, from the front edge to the middle of the first row, behind the last one, all shelves together, and where their middle is
 export function tiersOf(at, floors) {
-  const n = at.length / 3, out = new Float32Array(at.length), size = wallFor(n), K = floors.length, room = n * NEAR[0] * NEAR[1] * 1.15, own = TIER.head + 2 * TIER.edge + TIER.gap, wide = Math.min(size.wide, Math.max(80, room / 30)), free = Math.min(TIER.most - own * K, Math.max(NEAR[1] * 1.2 * K, room / wide)), least = Math.min(NEAR[1] * 0.75, free / K), spare = Math.max(0, free - least * K), sum = floors.reduce((a, f) => a + Math.max(0, f.of.length - 25), 0) || 1, bands = []; let top = TIER.mid + (free + own * K) / 2;
-  for (const f of floors) {
-    const m = f.of.length, h = least + spare * Math.max(0, m - 25) / sum, y1 = top - TIER.head - TIER.edge, y0 = y1 - h, box = own - TIER.gap + h, rank = q => { const r = new Float32Array(m); [...f.of.keys()].sort((a, b) => at[f.of[a] * 3 + q] - at[f.of[b] * 3 + q] || a - b).forEach((i, k) => { r[i] = m > 1 ? k / (m - 1) - 0.5 : 0; }); return r; }, across = Math.min(wide - 4, Math.max(m * NEAR[0] * NEAR[1] * 1.7 / h, 12)), x = rank(0).map(v => v * across), y = rank(2).map(v => y0 + h / 2 - v * h), k = Math.min(1.3, Math.sqrt(across * h / m / (NEAR[0] * NEAR[1])) * 0.92);
-    spread(x, y, NEAR[0] * k, NEAR[1] * k, { box: [-across / 2, y0, across / 2, y1], rounds: 160 }); const bottom = top - box; f.of.forEach((i, j) => out.set(onWall(x[j], y[j], WALL.radius + TIER.lean * (y[j] - bottom) / box), i * 3));
-    bands.push({ id: f.name, label: f.name, count: m, color: f.color, head: TIER.head, x: -wide / 2, y: bottom, w: wide, h: box, lean: TIER.lean }); top = bottom - TIER.gap;
+  const n = at.length / 3, out = new Float32Array(at.length), size = wallFor(n), { head, gap, foot, over, front, lean } = SHELF, list = [...floors.filter(f => f.name !== 'Other'), ...floors.filter(f => f.name === 'Other')], K = list.length, own = head + gap + foot + over, bands = [];
+  const wide = Math.min(size.wide - 40, Math.max(80, n * 0.7)), free = Math.min(SHELF.most - own * K, Math.max(NEAR[1] * 0.4 * K, n * NEAR[0] * NEAR[1] * 0.62 / wide)), part = f => Math.max(0, f.of.length - wide / NEAR[0] * 0.6) ** 0.6, sum = list.reduce((a, f) => a + part(f), 0); let top = SHELF.mid + (free + own * K - gap) / 2;
+  for (const f of list) {
+    const m = f.of.length, deep = sum ? free * part(f) / sum : 0, h = foot + deep + over, base = top - h, rank = q => { const r = new Float32Array(m); [...f.of.keys()].sort((a, b) => at[f.of[a] * 3 + q] - at[f.of[b] * 3 + q] || a - b).forEach((i, k) => { r[i] = m > 1 ? k / (m - 1) - 0.5 : 0; }); return r; }, across = Math.min(wide - 6, Math.max(m * NEAR[0] * 1.15 * NEAR[1] / Math.max(NEAR[1], deep + NEAR[1] * 0.5), 12));
+    const y0 = base + foot, x = rank(0).map(v => v * across), y = rank(2).map(v => y0 + deep / 2 - v * deep), k = Math.min(1.3, Math.sqrt(across * (deep + 1.5) / m / (NEAR[0] * NEAR[1])) * 0.95); spread(x, y, NEAR[0] * k, NEAR[1] * k, { box: [-across / 2, y0, across / 2, y0 + deep], rounds: 200 });
+    f.of.forEach((i, j) => out.set(onWall(x[j], y[j], front + lean * (y[j] - y0) / h), i * 3)); // as far in front of the surface as the first row is above the front edge: they stand on it and are not cut by it
+    bands.push({ id: f.name, label: f.name, count: m, color: f.color, x: -wide / 2, w: wide, y: base - head, h: h + head, base, head, front, lean }); top = base - head - gap;
   }
-  return { at: out, wide, bands };
+  return { at: out, wide, tall: SHELF.mid * 2 - 2 * (top + gap), bands };
 }
+/** The shelf that this place belongs to, by its number, or -1: what was pulled out stands on none. p: as it was laid out, from i on. */
+export function shelfAt(bands, p, i = 0) { const r = Math.hypot(p[i], p[i + 1], p[i + 2]) || 1, el = Math.asin(Math.max(-1, Math.min(1, p[i + 1] / r))) / DEG; return bands.findIndex(b => el > b.base && el < b.y + b.h + 0.01 && r > b.front - 0.02 && r < b.front + b.lean + 0.02); }
+/** The board with the name that this direction meets, or -1. d: from the middle of the wall, bent when it stands further away. */
+export function boardAt(bands, d, out = 1) { const p = bend([d[0], d[1], d[2]].map(v => v * WALL.radius * out / (Math.hypot(...d) || 1)), 0, out, true), az = Math.atan2(p[0], -p[2]) / DEG, el = Math.asin(Math.max(-1, Math.min(1, p[1] / WALL.radius))) / DEG; return bands.findIndex(b => el >= b.y && el <= b.base && az >= b.x && az <= b.x + b.w); }
+/** How far each shelf is unfolded, 0 to 1, t seconds after the first began: one after the other, from the bottom up, and all of them within a second or so. */
+export const FOLD = { each: 0.55, next: 0.11, most: 0.8 };
+export function unfolding(k, K, t) { const x = Math.max(0, Math.min(1, (t - (K - 1 - k) * Math.min(FOLD.next, FOLD.most / Math.max(1, K - 1))) / FOLD.each)); return 1 - (1 - x) ** 3; }
+export const unfolded = (K, t) => t >= FOLD.each + (K - 1) * Math.min(FOLD.next, FOLD.most / Math.max(1, K - 1));
 /** Places beside what they link to, for categories that come into a picture that is already there. pos: Map id -> place, near: Map id -> Set. Nothing that is there moves. */
 export function besideOf(pos, fresh, near) {
   const ids = [...pos.keys()].filter(id => !fresh.includes(id)), all = [...ids, ...fresh], x = new Float32Array(all.length), y = new Float32Array(all.length), index = new Map(all.map((id, i) => [id, i])), turns = new Map(); ids.forEach((id, i) => { const p = pos.get(id), r = Math.hypot(...p) || 1; x[i] = Math.atan2(p[0], -p[2]) / DEG; y[i] = Math.asin(Math.max(-1, Math.min(1, p[1] / r))) / DEG; });

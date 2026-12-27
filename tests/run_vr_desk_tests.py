@@ -330,6 +330,10 @@ def model(b, url, hand=False):
         settle(pg)
         shot(pg, f"model-{who}")
         expect(js(pg, "async () => { const s = await (await fetch('/api/schema')).json(); const all = await (await fetch('/api/schema?known=1')).json(), here = new Set(__vr.S.nodes.map(n => n.category)); return Object.keys(all.categories).length === here.size && Object.keys(s.categories).every(c => here.has(c)); }"), "categories differ from the whole schema")
+        whole = js(pg, "__vr.S.nodes.filter((n, i) => { const w = __vr.world(i); return w.z < 0 && Math.abs(w.x / w.z) < 0.9; }).length")
+        expect(whole == nodes(pg), f"at first {whole} of {nodes(pg)} in one view")
+        run(pg, "pref", key="start", value="near")      # and all round the wearer for who wants it so
+        settle(pg)
         far = js(pg, "(() => { const out = __vr.S.nodes.map((n, i) => { const w = __vr.world(i); return [Math.abs(Math.hypot(w.x, w.y - 1.6, w.z) - 2), Math.atan2(w.x, -w.z) * 180 / Math.PI]; }); return [Math.max(...out.map(o => o[0])), Math.min(...out.map(o => o[1])), Math.max(...out.map(o => o[1]))]; })()")
         expect(far[0] < 0.05 and far[1] < -80 and far[2] > 80, f"not all around: {far}")
         for p in ("model-top", "model-dock"):
@@ -666,6 +670,7 @@ def wall(b, url, hand=False):
     pg = page(b, url, hand=hand)
     who = "hand" if hand else "controller"
     run(pg, "model.open")
+    run(pg, "pref", key="start", value="near")      # what the hands do is measured from the inside
     settle(pg)
     seen = "() => { " + DRAWN + """ return __vr.S.nodes.filter((_, i) => { const w = drawn(i); return w.z < 0 && Math.abs(w.x / w.z) < 0.9 && Math.abs((w.y - 1.6) / w.z) < 0.8; }).length; }"""
 

@@ -342,7 +342,7 @@ export const HAND_MOVES = main => [
   ['Zoom and turn', 'Pinch empty space with both hands. Move them apart, together, or around each other.'],
   ['Quick wheel', 'Pinch empty space and hold still until the ring is full. Move towards a slice and let go. Let go in the middle to cancel. Settings has the eight slices.'],
   ['Carry', 'Pinch the bar below the graph and move it.'],
-  ['Data model', 'Pinch anywhere on it with one hand or both. Push it away to see more, pull it closer, or move sideways to turn it.'],
+  ['Data model', 'It opens with all of it in one view. Pinch anywhere on it with one hand or both and pull: it stands around you. Push it away to see more, or move sideways to turn it. In Layers, pinch the name of a shelf to select what is on it.'],
   ['Pull a category out', 'Pinch it to select it. Pinch it again, hold, and move your hand slowly toward you. It stays where you let go.'],
   ['Fetch', 'Pinch a node that is far away and pull it a little toward you, quickly. It comes to your hand. Let go: it flies home. Let go at your other wrist: it stays in a pocket.'],
   ['Powers', `Press Powers in the bar or on your ${other(main)} wrist, on your graph or in the data schema. Seven special ways to look at it. They change only the picture. Exit puts everything back.`],
