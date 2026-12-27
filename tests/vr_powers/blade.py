@@ -53,7 +53,7 @@ def check_blade(b, url):
         D.shot(pg, "blade-rest")
         D.js(pg, SWING, ["right", a, m, 2500, False])  # slowly: a look, not a swing
         expect(not D.js(pg, ST)["cut"], "a slow turn cuts")
-        D.js(pg, "([s, a, z]) => { window.swung = (" + SWING + ")([s, a, z, 200, false]); }", ["right", a, z])
+        D.js(pg, "([s, a, z]) => { window.swung = (" + SWING + ")([s, a, z, 130, false]); }", ["right", a, z])
         pg.wait_for_timeout(1300 + 350 + 140)
         pg.screenshot(path=str(D.T.SHOTS / "desk-blade-swing.png"))
         D.js(pg, "swung")
@@ -106,7 +106,7 @@ def check_blade(b, url):
 
     def keeps():
         a, z, m = middle(pg)
-        D.js(pg, SWING, ["right", a, z, 200, False])
+        D.js(pg, SWING, ["right", a, z, 130, False])
         pg.wait_for_timeout(900)
         lost = D.js(pg, "__vr.powers.on.state().lost.map(i => __vr.id(i))")
         expect(lost, "nobody is lost")
@@ -198,7 +198,7 @@ def check_blade_hands(b, url):
         pg.wait_for_timeout(500)
         D.shot(pg, "blade-fist")
         a, z, m = middle(pg)
-        D.js(pg, SWING, ["right", a, z, 200, False])
+        D.js(pg, SWING, ["right", a, z, 130, False])
         pg.wait_for_timeout(700)
         n = len(D.js(pg, ST)["cut"])
         expect(n > 3, n)

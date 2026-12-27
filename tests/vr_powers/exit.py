@@ -10,6 +10,20 @@ SEEN = """async () => { const T = await import('three'), p = __vr.ui.panel('exit
   return { on: p.visible && p.mesh.visible, side: Math.atan2(l.x, -l.z) * 57.3, up: Math.asin(l.y / far) * 57.3, far, hit: __vr.ui.hit({ o: h.pos.toArray(), d: v.divideScalar(far).toArray() })?.panel.name, wide: p.pw / 36, high: p.ph / 36 }; }"""
 
 
+def plain(b, url, **kw):
+    """The large Exit in front of the wearer is for who wears no display on the wrist. With one, it stays away."""
+    pg = D.page(b, url, **kw)
+    D.run(pg, "power", name="web")
+    pg.wait_for_function("__vr.S.power === 'web'")
+    pg.wait_for_timeout(400)
+    expect(not D.js(pg, "__vr.ui.panel('exit').visible"), "Exit hangs in view although the wrist has it")
+    D.run(pg, "power")
+    pg.wait_for_function("!__vr.S.power")
+    D.run(pg, "pref", key="wrist", value=False)
+    D.settle(pg)
+    return pg
+
+
 def shot(pg, name):
     pg.screenshot(path=str(D.T.SHOTS / f"power-exit-{name}.png"))
 
@@ -98,7 +112,7 @@ def blade_swung(pg, hand):
         D.js(pg, "dev.hands.right.poseId = 'fist'")
         pg.wait_for_function("__vr.powers.on.state().lit")
     a, z, _ = Bl.middle(pg)
-    D.js(pg, "([s, a, z]) => { window.swung = (" + Bl.SWING + ")([s, a, z, 200, false]); }", ["right", a, z])
+    D.js(pg, "([s, a, z]) => { window.swung = (" + Bl.SWING + ")([s, a, z, 130, false]); }", ["right", a, z])
     D.js(pg, "swung")
     expect(D.js(pg, "__vr.powers.on.state().cut.length") > 3, "nothing is cut")
 
@@ -163,7 +177,7 @@ def let_go(pg, hand):
 
 
 def gets_out(b, url, hand):
-    pg, who = D.page(b, url, hand=hand), "hand" if hand else "controller"
+    pg, who = plain(b, url, hand=hand), "hand" if hand else "controller"
     ways = [("Exit", by_exit), ("a finger on Exit", by_finger)] if hand else [("Exit", by_exit), ("B", by_button("right", "b")), ("Y", by_button("left", "y"))]
     before, view = D.js(pg, "hash()"), D.js(pg, VIEW)
 
@@ -202,7 +216,7 @@ def check_out_hand(b, url):
 
 
 def check_view(b, url):
-    pg = D.page(b, url)
+    pg = plain(b, url)
 
     def follows():
         D.run(pg, "power", name="globe")
@@ -267,7 +281,7 @@ def check_view(b, url):
 
 
 def check_wanted(b, url):
-    pg = D.page(b, url, hand=True)
+    pg = plain(b, url, hand=True)
 
     def stays():
         D.js(pg, "dev.hands.right.poseId = 'open'")

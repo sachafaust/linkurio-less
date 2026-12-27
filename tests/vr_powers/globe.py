@@ -174,6 +174,60 @@ def check_globe(b, url):
     pg.context.close()
 
 
+def flat(pg, side, x, y=1.2, z=-0.45, up=True):
+    """An open hand, or a controller lying in one, with the palm to the ceiling."""
+    D.js(pg, "([s, x, y, z, up]) => { const o = dev.primaryInputMode === 'hand' ? dev.hands[s] : dev.controllers[s], k = s === 'right' ? 1 : -1; o.position.set(x, y, z); if (dev.primaryInputMode !== 'hand') { if (up) o.quaternion.set(0, 0, k * Math.SQRT1_2 * -1, Math.SQRT1_2); else o.quaternion.set(0, 0, 0, 1); } else if (up) o.quaternion.set(0, 0, 1, 0); else o.quaternion.set(0, 0, 0, 1); }", [side, x, y, z, up])
+
+
+SITS = "(() => { const g = __vr.powers.on, p = g.lies; return { held: g.held, r: g.now.r, up: g.now.at.y - p[1], side: Math.hypot(g.now.at.x - p[0], g.now.at.z - p[2]) }; })()"
+
+
+def lies(b, url, hand):
+    """The globe sits on an open hand held under it, goes along with it, and stays in reach when it is let go."""
+    pg = D.page(b, url, hand=hand)
+    who = "hand" if hand else "controller"
+
+    def one():
+        D.run(pg, "power", name="globe")
+        pg.wait_for_timeout(1200)
+        flat(pg, "left", -0.35, 0.9, -0.2, up=False)
+        flat(pg, "right", 0.12)
+        pg.wait_for_function("__vr.powers.on.held === 1")
+        pg.wait_for_timeout(1200)
+        a = D.js(pg, SITS)
+        expect(a["r"] <= 0.165 and abs(a["up"] - a["r"] - 0.03) < 0.02 and a["side"] < 0.05, a)
+        D.shot(pg, f"globe-lies-{who}")
+        flat(pg, "right", -0.1, 1.35, -0.5)
+        pg.wait_for_timeout(1200)
+        z = D.js(pg, SITS)
+        expect(z["held"] == 1 and abs(z["up"] - z["r"] - 0.03) < 0.02 and z["side"] < 0.05, ("it stays behind", z))
+        flat(pg, "right", -0.1, 1.35, -0.5, up=False)
+        pg.wait_for_function("__vr.powers.on.held === 0")
+        flat(pg, "right", -0.1, 1.25, -0.5)
+        pg.wait_for_function("__vr.powers.on.held === 1")  # at once: it never hangs there out of reach
+        return f"{a['r'] * 200:.0f} cm across, {a['up'] * 100:.0f} cm above the palm"
+    check(f"globe by {who}: it sits on an open hand", one, pg)
+
+    def two():
+        flat(pg, "left", -0.12)
+        flat(pg, "right", 0.12)
+        pg.wait_for_function("__vr.powers.on.held === 2")
+        pg.wait_for_timeout(1200)
+        a = D.js(pg, SITS)
+        expect(0.05 < a["up"] < a["r"] + 0.05 and a["side"] < 0.05, a)
+        D.shot(pg, f"globe-lies-two-{who}")
+        D.run(pg, "power")
+        D.quiet(pg)
+        return f"{a['up'] * 100:.0f} cm above both palms"
+    check(f"globe by {who}: it sits on both hands", two, pg)
+    pg.context.close()
+
+
+def check_globe_lies(b, url):
+    lies(b, url, False)
+    lies(b, url, True)
+
+
 def check_globe_hand(b, url):
     pg = D.page(b, url, hand=True)
 

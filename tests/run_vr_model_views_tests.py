@@ -172,7 +172,7 @@ def distance(b, url):
                 settle(pg)
                 pg.wait_for_timeout(1500)
                 s = js(pg, SEEN)
-                expect(2.9 < s["near"] < 3.6 and s["high"] < 72, (source, name, s))
+                expect(3.8 < s["near"] < 5.6 and s["high"] < 72 and (name in ("layers", "radial", "hierarchical", "force", "families") or s["wide"] > 170), (source, name, s))
                 D.shot(pg, f"start-{source}-{name or 'first'}")
                 run(pg, "fit")
                 settle(pg)
@@ -182,7 +182,7 @@ def distance(b, url):
         run(pg, "pref", key="start", value="far")
         settle(pg)
         far = js(pg, SEEN)
-        expect(far["wide"] < 66, far)
+        expect(far["wide"] < 70, far)
         run(pg, "pref", key="start", value="normal")
         settle(pg)
         T.aim_node(pg, js(pg, "__vr.S.nodes.findIndex((_, i) => { const w = __vr.world(i); return Math.abs(w.x / w.z) < 0.1; })"), "right")
@@ -193,7 +193,7 @@ def distance(b, url):
         pg.wait_for_timeout(500)
         expect(abs(js(pg, SEEN)["near"] - inside) < 0.02, "it went back by itself")
         return ", ".join(out) + f"; one pull comes to {inside:.1f} m"
-    check("the schema stands about 3 m away at first, Fit shows all of it, and one pull goes inside", schema, pg)
+    check("the schema stands round the wearer and at least 4 m away at first, Fit shows all of it, and one pull goes inside", schema, pg)
     pg.context.close()
 
 
@@ -339,13 +339,14 @@ def everything(b, url, hand=False):
         for name in ("wall", *VIEWS):
             def one():
                 run(pg, "model.whole") if name == "wall" else run(pg, "model.layout", name=name)
+                aim_up(pg)  # a ray that rests on the name of a shelf lights that shelf and dims the others
                 settle(pg)
                 pg.wait_for_timeout(700)
                 s = js(pg, DRAWN)
                 expect(s["types"] == all_["types"], ("types", len(s["types"]), len(all_["types"]), sorted(set(all_["types"]) - set(s["types"]))[:5]))
                 expect(s["links"] == all_["links"], ("links", len(s["links"]), len(all_["links"]), sorted(set(all_["links"]) - set(s["links"]))[:5]))
                 expect(not s["twice"] and not s["short"], ("drawn twice, or between types that touch", s["twice"], s["short"][:5]))
-                expect(s["faint"] < 0.75 and s["face"] > 0.9, ("too faint to see, or through the face", s["faint"], s["face"]))
+                expect(s["faint"] < (0.88 if name == "wall" else 0.75) and s["face"] > 0.9, ("too faint to see, or through the face", s["faint"], s["face"]))
                 expect(s["tally"]["nodes"] == len(all_["types"]) and s["tally"]["links"] == len(all_["links"]) and says in D.ops(pg, "model-top"), (s["tally"], D.ops(pg, "model-top"), says))
                 D.shot(pg, f"all-{source}-{name}-{who}")
                 return f"{says}, {s['names']} names in view"

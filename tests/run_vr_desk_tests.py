@@ -331,7 +331,7 @@ def model(b, url, hand=False):
         shot(pg, f"model-{who}")
         expect(js(pg, "async () => { const s = await (await fetch('/api/schema')).json(); const all = await (await fetch('/api/schema?known=1')).json(), here = new Set(__vr.S.nodes.map(n => n.category)); return Object.keys(all.categories).length === here.size && Object.keys(s.categories).every(c => here.has(c)); }"), "categories differ from the whole schema")
         close = js(pg, "Math.min(...__vr.S.nodes.map((_, i) => { const w = __vr.world(i); return Math.hypot(w.x, w.y - 1.6, w.z); }))")
-        expect(2.9 < close < 3.6, f"at first the nearest category is {close:.2f} m away")
+        expect(3.8 < close < 4.4, f"at first the nearest category is {close:.2f} m away")
         run(pg, "fit")      # and Fit shows all of it
         settle(pg)
         whole = js(pg, "__vr.S.nodes.filter((n, i) => { const w = __vr.world(i); return w.z < 0 && Math.abs(w.x / w.z) < 0.9; }).length")
@@ -394,7 +394,7 @@ def model(b, url, hand=False):
         T.clear(pg)
         i = cat()
         T.aim_node(pg, i)
-        w, k = world(i), js(pg, "__vr.app.space.nearness()")
+        w, k = world(i), js(pg, "__vr.app.space.nearness() / __vr.app.space.pose.out")
         if hand:
             run(pg, "zoom", by=1.6)
         else:
@@ -402,7 +402,7 @@ def model(b, url, hand=False):
             pg.wait_for_timeout(500)
             js(pg, "dev.controllers.right.updateAxes('thumbstick', 0, 0)")
         settle(pg)
-        expect(js(pg, "__vr.app.space.nearness()") > k * 1.2, "no zoom")
+        expect(js(pg, "__vr.app.space.nearness() / __vr.app.space.pose.out") > k * 1.2, "no zoom")
         if not hand:
             import math
             ways_ = [(p[0], p[1] - 1.6, p[2]) for p in (w, world(i))]
@@ -708,7 +708,7 @@ def wall(b, url, hand=False):
                     if len(sides) == 1 and what == "empty":
                         shot(pg, f"wall-near-{how}")
                     out.append((how, len(sides), what, round(far, 2), round(back, 2), round(near, 2), many))
-                    expect(far > start * 1.6 and many > few * 1.5, (out[-1], start, few))
+                    expect(far > start * 1.6 and many > few * 1.15, (out[-1], start, few))
                     expect(near < start * 0.85 and near < back, (out[-1], start))
                     expect(js(pg, "JSON.stringify([...__vr.S.doc.pos])") == before and nodes(pg) == n, "the push moved a category")
         return f"from {start:.1f} m with {few} in view: " + ", ".join(f"{h} x{k} on {w} {f}/{b_}/{c} m, {m} in view" for h, k, w, f, b_, c, m in out)

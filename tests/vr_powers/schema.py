@@ -22,7 +22,7 @@ def go(pg, name, **more):
 
 def leave(pg, how="exit"):
     if how == "exit":
-        D.press(pg, "exit", "exit")
+        D.press(pg, "power", "close")
     elif how == "key":
         tap_key(pg, "right", "b")
     else:
