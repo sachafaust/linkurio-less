@@ -181,7 +181,8 @@ def check_globe_hand(b, url):
         D.run(pg, "power", name="globe")
         pg.wait_for_timeout(900)
         palms(pg, 0.17)
-        pg.wait_for_timeout(900)
+        pg.wait_for_function("__vr.powers.on.held === 2")  # held still for a moment
+        pg.wait_for_timeout(500)
         a = D.js(pg, NOW)
         expect(a["held"] == 2, a)
         D.shot(pg, "globe-palms")

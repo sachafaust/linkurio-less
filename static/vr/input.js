@@ -80,7 +80,8 @@ export const BINDINGS = [
   row('primary.hold', 'history', 'hold for history', c => !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['history.jump'], keys: 'Hold {off1}' }),
   row('secondary.tap', 'close', 'Close', () => true, { kind: 'controller', role: 'tool', cmd: ['close'], keys: '{tool2}' }),
   row('secondary.held', 'near', '+ neighbors', () => true, { kind: 'controller', role: 'tool' }),
-  row('secondary.tap', 'redo', 'Redo', c => !c.blocked && !c.editing, { kind: 'controller', role: 'off', cmd: ['redo'], keys: '{off2}' }),
+  row('secondary.tap', 'redo', 'Redo', c => !c.blocked && !c.editing && (!c.power || c.again), { kind: 'controller', role: 'off', cmd: ['redo'], keys: '{off2}' }),
+  row('secondary.tap', 'close', 'Exit', c => c.power, { kind: 'controller', role: 'off' }), // a power ends by either hand, unless there is a step of its own to make again
   row('secondary.hold', 'commands', 'hold to find a category', c => c.room === 'model' && !c.dialog && !c.editing, { kind: 'controller', role: 'off' }),
   row('secondary.hold', 'commands', 'hold for commands', c => !c.dialog && !c.editing, { kind: 'controller', role: 'off', cmd: ['commands'], keys: 'Hold {off2}' }),
   // Sticks. The larger axis picks the row and keeps it until the stick is centred.
@@ -115,7 +116,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a
 const angle = (a, b) => { const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; return Math.atan2(len(c), dot(a, b)); };
 const rightOf = ([x, y, z, w]) => { const v = [1 - 2 * (y * y + z * z), 0, 2 * (x * z - w * y)], l = len(v); return l > 1e-6 ? [v[0] / l, 0, v[2] / l] : [1, 0, 0]; }; // level, whatever the head tilt
 const EMPTY = Object.freeze({ on: 'empty', key: 'empty', id: null, ids: Object.freeze([]), kind: null, panel: null, control: null, drag: 'none', off: false, dist: 0, point: Object.freeze([0, 0, 0]) });
-const CTX = { typing: false, dialog: false, menu: false, tool: 'point', wall: false, room: 'graph', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, wheel: true };
+const CTX = { typing: false, dialog: false, menu: false, tool: 'point', wall: false, room: 'graph', peel: false, selection: 0, path: false, busy: false, ready: true, blocked: null, wheel: true, power: false, again: false };
 const isTouch = profile => /(oculus|meta-quest)-touch/i.test(profile || '');
 const EDITS = new Set(['node', 'stroke', 'badge', 'slide', 'row', 'panel']), GRAPH_EDITS = new Set(['node', 'stroke', 'badge']), VIEWS = new Set(['turn', 'carry', 'both']);
 
@@ -144,7 +145,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
 
   function context(s, hit, mods = modsOf(s)) {
     const g = [...gestures], own = g.find(x => x.srcs.includes(s));
-    return { on: hit.on, node: hit.kind, loose: !!hit.loose, room: ctx.room, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', wall: !!ctx.wall, blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, typing: !!ctx.typing, wheel: !!ctx.wheel, selection: ctx.selection || 0,
+    return { on: hit.on, node: hit.kind, loose: !!hit.loose, room: ctx.room, drag: hit.drag, off: hit.off, add: mods.add, near: mods.near, pinchAdd: !!mods.pinch, tool: ctx.tool || 'point', wall: !!ctx.wall, blocked: ctx.blocked === 'graph', dialog: !!ctx.dialog, typing: !!ctx.typing, wheel: !!ctx.wheel, power: !!ctx.power, again: !!ctx.again, selection: ctx.selection || 0,
       own: own?.verb || null, moving: g.some(x => x.verb === 'node'), stroke: g.find(x => x.verb === 'stroke')?.stroke || null, badge: g.some(x => x.verb === 'badge'), editing: !!history || g.some(x => EDITS.has(x.verb)) };
   }
   const fits = (r, s, on) => r.on === on && (!r.kind || r.kind === s.kind) && (!r.role || r.role === role(s));
@@ -231,7 +232,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   function onStart(s, t) {
     if (s.press?.up != null && t - s.press.up < T.lostMs) { s.press.up = null; s.press.whole = false; s.press.apart = false; return; } // the same pinch, cut in two by the cameras
     dropPress(s, 'lost');
-    if (s.gripG && s.kind !== 'hand') { emit(s, 'gripped', { hit: s.hit }); return; } if (s.squeeze) s.squeeze.wait = true; // the trigger goes first: the light squeeze that came with it starts nothing
+    if (s.gripG && s.kind !== 'hand' && s.hit.panel !== 'exit') { emit(s, 'gripped', { hit: s.hit }); return; } if (s.squeeze) s.squeeze.wait = true; // the trigger goes first: the light squeeze that came with it starts nothing
     if (s.lostAt !== null || palmToHead(s) || s.poke.down || history) return;
     closeWheels('second', [s]);
     if (!asked && s.kind !== 'mouse') { asked = true; emit(s, 'ask-hand'); }
@@ -340,7 +341,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
     if (rest?.squeezed) startGrip(rest);
   }
   function pollSqueeze(s) {
-    const q = s.squeeze; if (!q || s.squeezed || s.lostAt !== null) return; if (s.press) { q.wait = true; return; } if (q.wait) { q.wait = false; q.at = gripAt(s); q.d = s.ray.d; q.hit = s.hit; return; }
+    const q = s.squeeze; if (!q || q.over || s.squeezed || s.lostAt !== null) return; if (s.press) { q.wait = true; return; } if (q.wait) { q.wait = false; q.at = gripAt(s); q.d = s.ray.d; q.hit = s.hit; return; }
     if ((s.sample.buttons?.[1]?.value || 1) < T.gripOn) { q.at = gripAt(s); q.d = s.ray.d; q.hit = s.hit; return; }
     const joins = [...srcs.values()].some(o => o !== s && o.gripG?.verb === 'carry' && o.lostAt === null); // the other hand has the graph: this one may hold still, as the point it turns about
     if (!joins && len(sub(gripAt(s), q.at)) < T.gripM && angle(q.d, s.ray.d) < T.gripDeg * RAD) return; s.squeezed = true; startGrip(s, q.hit);
@@ -371,7 +372,8 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   function faceDown(s) {
     for (const [name, i] of FACE) { const b = s[name]; if (b.down || !pressed(s, i)) continue; if (b.stale) continue; // held since before we listened
       const shut = [...srcs.values()].filter(o => o.press?.wheel); shut.forEach(o => dropPress(o, 'close')); // any of these buttons puts the wheel away, and does nothing else then
-      s[name] = { ...button(), down: true, at: now, used: shut.length > 0 || name === 'primary' && !!s.press && !s.press.g, during: [...gestures].some(g => g.verb === 'node') }; }
+      s[name] = { ...button(), down: true, at: now, used: shut.length > 0 || name === 'primary' && !!s.press && !s.press.g, during: [...gestures].some(g => g.verb === 'node') };
+      if (ctx.power && name === 'secondary' && !shut.length && resolve(s, 'secondary.tap', context(s, s.hit))?.act === 'close') { s[name].fired = true; act(s, 'close'); } } // the way out of a power does not wait for the button to come up
   }
   function pollFace(s) {
     for (const [name, i] of FACE) {
@@ -396,6 +398,7 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
   const gripAt = s => s.sample.grip?.p || s.ray.o;
   function act(s, name, b, c) {
     if (name === 'close') {
+      if (ctx.power) { dropAll('close'); return emit(s, 'close', { hit: s.hit }); } // whatever the hands hold, one press ends it
       const edits = [...gestures].filter(g => EDITS.has(g.verb)), waiting = [...srcs.values()].filter(o => o.press && !o.press.g && !o.press.open && !o.press.spent);
       if (edits.length || waiting.length || history) { edits.forEach(g => stop(g, 'cancel', 'close')); waiting.forEach(o => dropPress(o, 'close')); dropHistory(); return; } // one step at a time
       return emit(s, 'close', { hit: s.hit });
@@ -486,6 +489,8 @@ export function createInput({ tune = {}, main = 'right', probe = {} } = {}) {
       return { node: T.nodeConeDeg[k] * RAD, link: T.linkConeDeg[k] * RAD, badge: T.badgeConeDeg * RAD, stickyKey: at && at.on !== 'empty' ? at.key : null, peek: !!s?.peek };
     },
     cancel(why) { dropAll(why); modifiers(); return take(); },
+    /** Ends everything that is held, for good: a grip or a pinch that is still closed starts nothing until it was opened. */
+    release(why) { for (const s of srcs.values()) if (s.squeeze) { s.squeeze.over = true; s.squeezed = false; } dropAll(why); modifiers(); return take(); },
     setMain(hand) { if (hand === mainHand) return; mainHand = hand; stale(); },
     setSingle(on) { if (single === !!on) return; single = !!on; stale(); },
     setMicro(on) { micro = !!on; },

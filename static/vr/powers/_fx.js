@@ -28,9 +28,10 @@ export function strips(THREE, parent, most, head, order = 4) {
 let a = null, b = null;
 /** A closed bare hand, also when the headset calls it a pinch: there the tip of the index finger stands away from the palm. */
 export function bareFist(kit, s) {
-  if (s.kind !== 'hand' || kit.shape(s) !== 'fist') return false; a ||= new kit.THREE.Vector3(); b ||= new kit.THREE.Vector3();
-  return !s.buttons?.[0]?.pressed || !kit.hands.joint(s.id, 'index-finger-tip', a) || !kit.hands.joint(s.id, 'wrist', b) || a.distanceTo(b) < 0.1;
+  return s.kind === 'hand' && kit.shape(s) === 'fist' && (!s.buttons?.[0]?.pressed || fingertip(kit, s) < 0.1);
 }
+/** Metres from the wrist to the tip of the index finger, 0 when they are not seen. */
+export function fingertip(kit, s) { a ||= new kit.THREE.Vector3(); b ||= new kit.THREE.Vector3(); return kit.hands.joint(s.id, 'index-finger-tip', a) && kit.hands.joint(s.id, 'wrist', b) ? a.distanceTo(b) : 0; }
 /** The way a bare hand points, from the wrist to the knuckles: they hold still however the fingers curl. */
 export function along(kit, s, out) { a ||= new kit.THREE.Vector3(); if (!kit.hands.joint(s.id, 'middle-finger-phalanx-proximal', out) || !kit.hands.joint(s.id, 'wrist', a)) return false; return out.sub(a).lengthSq() > 1e-6 ? !!out.normalize() : false; }
 /** A name that fits a line of the bar. */

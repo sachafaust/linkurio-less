@@ -28,8 +28,9 @@ function board(l, m) {
   l.columns([1, 1, 1], [
     () => {
       group(l, 'Hands', [either('mainHand', 'Main hand', [{ id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }], p.mainHand || 'right', id => pref('mainHand', id)), flip('single', 'One controller', 'Everything on the main hand'),
-        flip('wrist', 'Wrist display', 'Look at the back of your other wrist, as at a watch'), flip('wheel', 'Quick wheel', hands ? 'Pinch empty space and hold still' : 'Hold the trigger still on empty space'), flip('fetch', 'Flick to fetch', 'A flick brings a node to your hand')]);
-      group(l, 'Graph', [flip('pinOnDrag', 'Pin after dragging'), flip('follow', 'Neighbors follow', 'Neighbors move along with a node you drag'), flip('incremental', 'Incremental expand', 'Nodes keep their places when more come in'), flip('hideFiltered', 'Hide what is filtered', 'Off: it stays there in grey'), flip('minimap', 'Minimap')]);
+        flip('wrist', 'Wrist display', 'Look at the back of your other wrist, as at a watch'), flip('wheel', 'Quick wheel', hands ? 'Pinch empty space and hold still' : 'Hold the trigger still on empty space'), flip('fetch', 'Flick to fetch', 'A flick brings a node to your hand'),
+        either('blade', 'Light blade', [{ id: 'pointer', label: 'Pointer', tip: 'Along your pointer' }, { id: 'sword', label: 'Sword', tip: 'Like a sword: out of your fist, or out of the top of the controller' }], p.blade || 'pointer', id => pref('blade', id))]);
+      group(l, 'Graph', [flip('pinOnDrag', 'Pin after dragging'), flip('follow', 'Neighbors follow', 'Neighbors move along with a node you drag'), flip('incremental', 'Incremental expand', 'Nodes keep their places when more come in'), flip('hideFiltered', 'Hide what is filtered', 'Off: it stays there in grey')]);
     },
     () => {
       group(l, 'Comfort', [flip('reduceMotion', 'Reduce motion', 'The graph jumps to its place without gliding'), flip('snapTurn', 'Turn in steps', 'One push of the stick turns by 30 degrees'),
@@ -38,8 +39,8 @@ function board(l, m) {
         flip('sound', 'Sound'), dial('volume', 'Volume', 0.1, percent), flip('haptics', 'Vibration', 'Controllers only')]);
     },
     () => {
-      group(l, 'Panels', [flip('mirror', 'Mirror the panels', 'Tools at the left, selection at the right'), either('low', 'Title bar', [{ id: 'high', label: 'High' }, { id: 'low', label: 'Low' }], p.low === false ? 'high' : 'low', id => pref('low', id === 'low')), dial('panelHeight', 'Height', 1, v => `${v > 0 ? '+' : ''}${Math.round(v)}°`), dial('panelSize', 'Size', 0.05, percent), dial('panelDist', 'Distance', 0.05, percent), dial('panelSee', 'See-through', 0.1, percent)]);
-      group(l, 'Shortcuts', [go('wheelKeys', 'Choose the eight wheel slices', 'CircleOutline', page('wheel')), go('wristKeys', 'Choose the four wrist keys', 'Select', page('wrist')), go('back', 'Put panels back', 'DockLeft', cmd('panels.back'), 'Panels you moved go to their places'), go('made', 'Put everything back', 'Refresh', cmd('prefs.made'))]);
+      group(l, 'Panels', [flip('mirror', 'Mirror the panels', 'Tools at the left, selection at the right'), either('low', 'Title bar', [{ id: 'high', label: 'High' }, { id: 'low', label: 'Low' }], p.low === false ? 'high' : 'low', id => pref('low', id === 'low')), dial('panelHeight', 'Height', 1, v => `${v > 0 ? '+' : ''}${Math.round(v)}°`), dial('panelSize', 'Size', 0.05, percent), dial('panelDist', 'Distance', 0.05, percent), dial('panelSee', 'See-through', 0.1, percent), flip('minimap', 'Minimap')]);
+      group(l, 'Shortcuts', [go('wheelKeys', 'Choose the eight wheel slices', 'CircleOutline', page('wheel')), go('wristKeys', 'Choose the four wrist keys', 'Select', page('wrist')), b => { const w = b.w * 0.44; b.key({ id: 'back', label: 'Panels back', tip: 'Panels you moved go to their places', as: true, do: cmd('panels.back') }, b.x, b.y, w, ROW); b.key({ id: 'made', label: 'Everything back', tip: 'All settings as they came', as: true, do: cmd('prefs.made') }, b.x + w + 0.3, b.y, b.w - w - 0.3, ROW); }]);
     },
   ], GAP);
 }

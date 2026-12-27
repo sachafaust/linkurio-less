@@ -27,10 +27,10 @@ import layout from './panels/layout.js';
 import groups from './panels/groups.js';
 import minimap from './panels/minimap.js';
 import { card as fetched, display as wrist } from './panels/wrist.js';
-import { bar as powerBar, picker as powers } from './panels/powers.js';
+import { bar as powerBar, exit, picker as powers } from './panels/powers.js';
 
 export const PANELS = [chips, commands, expand, help, landing, search, queries, cypher, datamodel, views, exporting, shot, budget, status, diagnostics, settings, connection,
-  selection, table, advsearch, path, filters, design, layout, groups, minimap, powers, powerBar, wrist, fetched].flat();
+  selection, table, advsearch, path, filters, design, layout, groups, minimap, powers, powerBar, exit, wrist, fetched].flat();
 
 // Names that menus.js, _frame.js and the panels use for panels and dialogs, and commands that wait for one of them.
 const TOOLS = ['filters', 'design', 'layout', 'nodegroup', 'edgegroup', 'queries'], DIALOGS = ['connection', 'diagnostics', 'budget', 'selective-expand', 'hub-filter', 'canvas-full'];

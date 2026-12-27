@@ -270,6 +270,21 @@ both('P-10 A during a node drag flips pin on release; B calls the drag off and c
   const w = world({ main }); w.tool.hit = node(); w.run(50); w.press(w.tool); w.turnBy(w.tool, 8); assert.equal(of(w.button(w.tool, 4), 'pin-flip')[0].on, true); assert.ok(w.input.modes().pinFlip); assert.equal(of(w.button(w.tool, 4), 'pin-flip')[0].on, false);
   assert.deepEqual(names(w.button(w.off, 4)), ['node:move'], 'no undo in the middle of a drag'); const got = w.button(w.tool, 5); assert.equal(drags(got, 'cancel', 'node')[0].why, 'close'); assert.equal(of(got, 'close').length, 0); assert.deepEqual(names(w.release(w.tool)), []); assert.deepEqual(names(w.button(w.tool, 5)), ['close']);
 });
+both('a power: B and Y end it at once, whatever the hands hold, and only a step of its own to make again comes before Y', main => {
+  const ctx = { power: true }, down = (w, s, i) => { s.b[i] = true; const got = w.frame(); s.b[i] = false; got.push(...w.run(100)); return got; };
+  for (const who of ['tool', 'off']) for (const hold of ['nothing', 'both grips', 'a drag', 'a press', 'one grip and a trigger']) {
+    const w = world({ main, ctx }); if (hold === 'both grips') { w.grip(w.r, true); w.grip(w.l, true); } if (hold === 'a drag') { w.press(w.tool); w.turnBy(w.tool, 12); } if (hold === 'a press') { w.tool.hit = node(); w.run(50); w.press(w.tool); } if (hold === 'one grip and a trigger') { w.grip(w.off, true); w.press(w.tool); w.turnBy(w.tool, 12); }
+    const s = w[who]; s.b[5] = true; const first = w.frame(); assert.equal(of(first, 'close').length, 1, `${who}, ${hold}: in the frame of the press`); const rest = w.run(900); s.b[5] = false; rest.push(...w.run(50)); assert.deepEqual(names(rest).filter(n => ['close', 'redo', 'commands'].includes(n)), [], 'and once'); assert.equal(balanced(w.all), 0, `${who}, ${hold}: something is still held`);
+  }
+  const w = world({ main, ctx: { power: true, again: true } }); assert.deepEqual(names(down(w, w.off, 5)), ['redo']); assert.deepEqual(names(down(w, w.tool, 5)), ['close']); assert.deepEqual(names(down(w, w.off, 4)), ['undo'], 'X stays');
+});
+both('released for good: hands that are still closed start nothing until they were opened', main => {
+  const w = world({ main }); w.grip(w.r, true); w.grip(w.l, true); w.run(400); assert.equal(balanced(w.all), 1); w.all.push(...w.input.release('close')); assert.equal(balanced(w.all), 0); w.all.length = 0; w.r.pos[0] += 0.2; w.l.pos[1] += 0.2; w.turnBy(w.r, 20); w.run(300); assert.equal(drags(w.all).length, 0, 'it goes on with the graph');
+  w.grip(w.l, false); w.run(50); assert.equal(drags(w.all).length, 0, 'one hand opens: the other does not take over'); w.grip(w.r, false); w.run(50); w.grip(w.r, true); w.run(400); assert.equal(drags(w.all, 'start').length, 1, 'closed again it counts');
+});
+both('a power: a trigger on Exit counts also while that hand squeezes', main => {
+  const w = world({ main }), s = w.tool; w.grip(w.r, true); w.grip(w.l, true); w.run(100); s.hit = node(); w.run(50); assert.equal(of(w.tap(s), 'gripped').length, 1); s.hit = panel('exit', { panel: 'exit' }); w.run(50); const got = w.tap(s); assert.deepEqual([of(got, 'gripped').length, of(got, 'tap')[0]?.hit.panel], [0, 'exit']);
+});
 both('P-12 P-20 the sticks: zoom, turn, pan, and the larger axis wins until centred', main => {
   const w = world({ main }); w.tool.stick = [0.2, 0.14]; let [s] = of(w.frame(), 'stick'); assert.deepEqual([s.verb, s.phase, s.y], ['turn', 'start', 0]); w.tool.stick = [0.2, 1]; [s] = of(w.frame(), 'stick'); assert.deepEqual([s.verb, s.phase], ['turn', 'move']); w.tool.stick = [0, 0]; assert.equal(of(w.frame(), 'stick')[0].phase, 'end');
   w.tool.stick = [0, -1]; [s] = of(w.frame(), 'stick'); assert.deepEqual([s.verb, s.y], ['zoom', -1]); w.off.stick = [0.6, -0.6]; [s] = of(w.frame(), 'stick', i => i.role === 'off'); assert.ok(s.verb === 'pan' && s.x > 0 && s.y < 0); w.tool.stick = [0.14, 0.14]; assert.equal(of(w.frame(), 'stick', i => i.role === 'tool')[0].phase, 'end');

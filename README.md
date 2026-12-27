@@ -124,18 +124,18 @@ What the 3D and VR page does differently from the 2D page:
 - **The left controller**, in the data model: the trigger selects and drags like the right one, the grip pushes, pulls and turns the wall, the stick turns it, a press on the stick straightens it, X is undo, and Y is redo, or finds a category when you hold it. **Controls** in the lower bar shows this for both hands.
 - **Two sources.** **Data from** on the start screen, and the button with the name of the source in the bar, choose where the data comes from, for example **Cartography** or **Wiz**. This works on the graph and in the data model, and each source keeps its graph, its undo steps and your place in it. The first time, Wiz opens with its internet-exposed machines and what they link to. `tools/quest.py` uses the Wiz connection saved on this machine and reads the setting when it starts. Without one, **Wiz** shows placeholder data (`tools/wiz_sample.py`): the names are invented and the model is a simplified picture, not the schema of a tenant. `--no-wiz` leaves Wiz out.
 - **The quick wheel** has eight shortcuts. Hold the trigger or a pinch still on empty space for about half a second, move towards a slice, and let go. The same direction is always the same slice. Let go in the middle to cancel.
-- **Settings** is one board for hands, comfort, panels, look and sound, and it chooses the eight slices. Open it from the menu, the command palette, or the wheel. Every change shows at once, and **Put everything back** undoes them all.
+- **Settings** is one board for hands, comfort, panels, look and sound, and it chooses the eight slices. Open it from the menu, the command palette, or the wheel. Every change shows at once, and **Everything back** undoes them all.
 - **Your wrist** has a display. Look at the back of your left wrist, or the right one when your main hand is the left, as at a watch: it shows where you are, how many nodes are on your canvas, four keys you choose in Settings, and three pockets. It holds still in the air, so your arm can rest while the other hand presses.
 - **Flick to fetch.** Drag a node that is far away and flick the controller up, or give a short pull with a bare hand: it flies to your hand with a card. Let go and it flies home; nothing changes. In the data model select a category first.
 - **Pockets.** Let a fetched node go over your other wrist to keep it, or choose **Keep in a pocket** in its menu. Press it to go to it or to put it back on the canvas, or pull it out. **Path between them** looks for the route between two. Pockets last as long as the browser tab.
-- **Powers**, behind the wand in the bar, are eight other ways to look at the graph on your canvas. One runs at a time, B or **Close** ends it, and the graph itself does not change unless you choose to keep a result. They work on the graph, not in the data model.
-  - **Snow globe**: hold the graph between your hands, or open your arms and stand inside it.
+- **Powers**, behind the wand in the bar, are seven other ways to look at the graph on your canvas. One runs at a time, and the graph itself does not change unless you choose to keep a result. They work on the graph, not in the data model.
+  - **To get out**, press B or Y, at any moment and whatever your hands hold, or press **Exit**. It hangs above the middle of your view as long as a power runs and comes after you when you turn. A bare hand pinches it or touches it.
+  - **Snow globe**: hold the graph between your hands, or open your arms and stand inside it. Bare hands take it when they are held still for a moment, palms facing each other, and let go when the palms turn away.
   - **Shockwave**: hit a node, and a wave shows what it touches, one link at a time.
   - **Time dial**: turn a ring to see the graph as it was before.
-  - **Light blade**: cut links, and see which nodes lose their way in.
+  - **Light blade**: cut links, and see which nodes lose their way in. The blade lies on the line you point along. **Light blade** in **Settings** makes it stand up out of your hand like a sword.
   - **Web shooter**: shoot two nodes, and pull the route between them to you.
   - **Black hole**: close your fist on a node, and all of its kind come to you.
-  - **Zip line**: float inside the graph and glide along its links.
   - **Open to the internet**: look at another layer of the graph through a frame between your hands.
 - **The camera** in the bar takes a screenshot after a count of three: the graph alone, or with the panels and your hands.
 - **Path** shows the route between two nodes. If the canvas has none, it asks the database, up to six relationships.
@@ -342,6 +342,7 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `static/vr-next.html`, `static/vr/main.js` | the 3D and VR page: state, frame loop, and `run()`, the one place where a command is carried out |
 | `static/vr/input.js`, `hands.js`, `flat.js`, `emulate.js` | one table of gestures; controllers and hands; mouse and keyboard; the emulated headset |
 | `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |
+| `static/vr/powers.js`, `exit.js`, `powers/`, `panels/powers.js` | the powers, one file each, and the way out of them |
 | `static/vr/view.js`, `sim.js`, `space.js`, `tools.js`, `fan.js`, `style.js` | drawing, layouts and physics, fitting the graph between the panels, lasso and strands, colors and icons |
 | `static/vr/schema.js`, `_map.js`, `signs.js`, `panels/datamodel.js` | the data model room: the wall, its districts and their names, its panels |
 | `static/vr/wheel.js`, `shortcuts.js`, `panels/settings.js` | the quick wheel, the shortcuts it can hold, and the settings board |

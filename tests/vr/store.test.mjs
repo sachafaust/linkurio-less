@@ -134,6 +134,7 @@ test('P-75 preferences survive a reload; unknown keys throw; damaged values fall
   const p = setup(b).store.prefs(); assert.deepEqual([p.selPanel, p.mainHand, p.low, p.sound], ['closed', 'left', true, true]);
   assert.throws(() => store.setPref('nope', 1), TypeError); assert.throws(() => store.setPref('constructor', 1), TypeError);
   b.m.set('gx:vr:prefs', '{"selPanel":"x","sound":"yes","mainHand":3,"extra":1}'); const q = store.prefs(); assert.deepEqual([q.selPanel, q.sound, q.mainHand, q.extra], ['auto', true, 'right', undefined]);
+  assert.equal(q.blade, 'pointer'); store.setPref('blade', 'sword'); assert.equal(setup(b).store.prefs().blade, 'sword'); b.m.set('gx:vr:prefs', '{"blade":"axe"}'); assert.equal(store.prefs().blade, 'pointer');
 });
 test('P-86 P-92 styles survive a reload; another revision reads as none', () => {
   const b = memory(); setup(b).store.saveStyles({ rev: 2, cat: { A: { color: '#fff' } }, edge: {}, edgeCaptionsAlways: true });

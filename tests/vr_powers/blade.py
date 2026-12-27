@@ -1,4 +1,6 @@
 """The light blade: swings and drawn cuts by controller, by bare hand and by mouse, and that the graph never changes."""
+import math
+
 import run_vr_desk_tests as D
 from run_vr2_tests import check, expect, tap_key, tap_node
 
@@ -19,17 +21,25 @@ def middle(pg, side="right"):
     return D.js(pg, "() => { const c = __vr.graphView, g = __vr.view, m = [g.pos.x, 1.5 + g.pos.y, g.pos.z]; return [[m[0] - 0.85, m[1] - 0.05, m[2]], [m[0] + 0.85, m[1] + 0.1, m[2]], m]; }")
 
 
-def through(pg, p, side="right"):
-    """Where to aim the emulated hand, so that the blade out of its fist goes through p. A fist points where the hand does, not where its ray does."""
-    q = list(p)
-    for _ in range(6):
-        D.T.aim(pg, q, side)
-        pg.wait_for_timeout(350)
-        s = D.js(pg, ST)
-        k = (p[2] - s["a"][2]) / (s["b"][2] - s["a"][2])
-        at = [s["a"][c] + (s["b"][c] - s["a"][c]) * k for c in range(3)]
-        q = [q[c] + (p[c] - at[c]) * 0.8 for c in range(2)] + [p[2]]
-    return q
+# How far the blade is off the pointer in degrees and off its line in millimetres, on every frame while `move` runs: the most of each.
+OFF = """async ([side, move]) => { const S = () => __vr.powers.on.state(), hyp = Math.hypot, out = { deg: 0, mm: 0, step: 0, turn: 0, n: 0, cut: 0 }; let go = true, was = null;
+  const look = () => { const s = S(); if (s.lit && s.side === side) { const d = s.b.map((v, i) => v - s.a[i]), l = hyp(...d), r = s.ray, w = s.a.map((v, i) => v - r.o[i]), t = w.reduce((n, v, i) => n + v * r.d[i], 0), dot = d.reduce((n, v, i) => n + v / l * r.d[i], 0);
+      out.n++; out.deg = Math.max(out.deg, Math.acos(Math.min(1, dot)) * 57.2958); out.mm = Math.max(out.mm, hyp(...w.map((v, i) => v - r.d[i] * t)) * 1000);
+      if (was) out.step = Math.max(out.step, Math.acos(Math.min(1, d.reduce((n, v, i) => n + v / l * was[i], 0))) * 57.2958); was = d.map(v => v / l); } if (go) requestAnimationFrame(look); };
+  requestAnimationFrame(look); const wait = ms => new Promise(r => setTimeout(r, ms)), o = input(side);
+  if (move === 'still') await wait(500);
+  if (move === 'swing') { const t0 = performance.now(); for (;;) { const k = (performance.now() - t0) / 260; if (k > 1) break; aim(side, -1.6 + 3.2 * k, 1.2 + 0.5 * k, -1.9); await wait(4); } await wait(200); }
+  if (move === 'pinch') for (let i = 0; i < 3; i++) { trigger(side, 1); await wait(160); trigger(side, 0); await wait(160); }
+  if (move === 'fist') for (const p of ['fist', 'open', 'fist']) { o.poseId = p; await wait(250); }
+  go = false; await wait(40); return out; }"""
+
+
+def in_line(pg, side, move, most=0.6, mm=6):
+    s = D.js(pg, OFF, [side, move])
+    expect(s["n"] > 3 and s["deg"] < most and s["mm"] < mm, f"{side}, {move}: {s}")
+    if move != "swing":
+        expect(s["step"] < 0.6, f"{side}, {move}: it jumps {s}")
+    return f"{side} {move} {s['deg']:.2f}° {s['mm']:.0f} mm"
 
 
 def check_blade(b, url):
@@ -112,6 +122,67 @@ def check_blade(b, url):
     pg.context.close()
 
 
+def check_blade_line(b, url):
+    pg = D.page(b, url)
+
+    def beam():
+        out = []
+        start(pg)
+        for side in ("right", "left"):
+            D.run(pg, "pref", key="mainHand", value=side)
+            D.js(pg, "s => aim(s, 0.1, 1.9, -1.9)", side)
+            pg.wait_for_timeout(500)
+            out += [in_line(pg, side, m, 0.3, 2) for m in ("still", "swing", "pinch")]
+            s = D.js(pg, ST)
+            expect(math.dist(s["a"], s["grip"]["p"]) < 0.15, "it does not start in the hand")
+            D.shot(pg, f"blade-line-{side}")
+        D.run(pg, "pref", key="mainHand", value="right")
+        pg.wait_for_timeout(300)
+        return ", ".join(out)
+    check("blade: by controller it is the beam", beam, pg)
+
+    def sword():
+        D.run(pg, "pref", key="blade", value="sword")
+        out = []
+        for turn in (0.0, 0.6):
+            D.js(pg, "t => dev.controllers.right.quaternion.set(Math.sin(t / 2), 0, 0, Math.cos(t / 2))", turn)
+            pg.wait_for_timeout(400)
+            v = D.js(pg, "() => { const s = __vr.powers.on.state(), V = __vr.view.pos.constructor, q = s.grip.q, z = new V(0, 0, -1).applyQuaternion(new __vr.camera.quaternion.constructor(...q)), d = new V(...s.b).sub(new V(...s.a)).normalize(), r = new V(...s.ray.d); return [d.angleTo(z) * 57.3, d.angleTo(r) * 57.3]; }")
+            expect(v[0] < 0.3 and v[1] > 20, v)
+            out.append(round(v[1]))
+        D.shot(pg, "blade-sword")
+        D.run(pg, "pref", key="blade", value="pointer")
+        pg.wait_for_timeout(300)
+        in_line(pg, "right", "still", 0.3, 2)
+        D.quiet(pg)
+        return f"it stands on the handle, {out[0]} degrees above the beam, and the setting works at once"
+    check("blade: like a sword", sword, pg)
+    pg.context.close()
+
+
+def check_blade_line_hand(b, url):
+    pg = D.page(b, url, hand=True)
+
+    def line():
+        out = []
+        for side in ("right", "left"):
+            D.run(pg, "pref", key="mainHand", value=side)
+            D.js(pg, "s => { dev.hands[s].poseId = 'open'; aim(s, 0.1, 1.7, -1.9); }", side)
+            start(pg)
+            pg.wait_for_timeout(1200)  # it learns the line while the hand is open
+            D.js(pg, "s => { dev.hands[s].poseId = 'fist'; }", side)
+            pg.wait_for_function("s => __vr.powers.on.state().lit && __vr.powers.on.state().side === s", arg=side)
+            out += [in_line(pg, side, m) for m in ("still", "swing", "fist", "pinch", "still")]
+            D.shot(pg, f"blade-line-hand-{side}")
+            D.run(pg, "power")
+            D.js(pg, "s => { dev.hands[s].poseId = 'default'; }", side)
+            D.settle(pg)
+        D.quiet(pg)
+        return ", ".join(out)
+    check("blade by hand: it lies on the line of the pointer, in both hands", line, pg)
+    pg.context.close()
+
+
 def check_blade_hands(b, url):
     pg = D.page(b, url, hand=True)
 
@@ -127,9 +198,6 @@ def check_blade_hands(b, url):
         pg.wait_for_timeout(500)
         D.shot(pg, "blade-fist")
         a, z, m = middle(pg)
-        z, a = through(pg, z), through(pg, a)
-        while D.js(pg, ST)["cut"]:  # looking for the place moved it in jumps
-            D.run(pg, "undo")
         D.js(pg, SWING, ["right", a, z, 200, False])
         pg.wait_for_timeout(700)
         n = len(D.js(pg, ST)["cut"])
