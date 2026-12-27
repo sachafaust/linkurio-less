@@ -11,7 +11,7 @@ export const WATCH = {
   near: 0.25, far: 0.75, waistM: 0.62,        // metres from the head, and below the eyes
   lookDeg: 42, lostDeg: 50, lostMs: 400,      // the head turns only part of the way to a wrist
   steadyMs: 300, steadyMS: 0.08, idleMs: 1200, againM: 0.24, againMs: 400,
-  least: 0.4, most: 0.66, inViewDeg: 24, gap: 0.04,
+  least: 0.4, most: 0.66, inViewDeg: 24, gap: 0.075,                   // gap: clear of the cuff and its readout
 };
 /** Which way is right for a wearer who looks along `look`, level. */
 export const rightOf = look => { const l = Math.hypot(look[0], look[2]); return l < 1e-3 ? [1, 0, 0] : [-look[2] / l, 0, look[0] / l]; };
@@ -56,7 +56,7 @@ export function createWatch(T = WATCH) {
       if (o.close) { out.held = true; still = apart = null; return out; }
       if (!o.seen) return out; const to = goal(o), off_ = len(sub(to, out.at));
       if (out.held) { if (off_ > T.againM && (facing || o.ask) && speed < T.steadyMS * 3) { apart ??= t; if (t - apart > T.againMs) { out.held = false; apart = still = null; } } else apart = null; return out; }
-      const k = 1 - Math.exp(-dt * 10); out.at = add(out.at, sub(to, out.at), k); out.eye = [...o.eye];
+      const k = 1 - Math.exp(-dt * 10); out.at = add(out.at, sub(to, out.at), k); const d = sub(out.at, o.eye), l = len(d); if (l < T.least) out.at = add(o.eye, d, T.least / l); out.eye = [...o.eye]; // the straight way between two places can lead too near the face
       if (speed < T.steadyMS && off_ < 0.03) { still ??= t; if (t - still >= T.steadyMs) out.held = true; } else still = null; return out;
     },
   };

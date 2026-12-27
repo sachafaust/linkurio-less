@@ -50,14 +50,18 @@ def use(b, url, hand):
         D.shot(pg, f"settings-{who}")
         D.readable(pg, "settings")
         expect(D.js(pg, "!__vr.ui.panel('settings').canScroll"), "it scrolls")
-        for key in ("single", "wrist", "wheel", "fetch", "pinOnDrag", "follow", "incremental", "hideFiltered", "minimap", "reduceMotion", "snapTurn", "sound", "haptics", "mirror"):
+        for key in ("single", "wheel", "fetch", "pinOnDrag", "follow", "incremental", "hideFiltered", "minimap", "reduceMotion", "snapTurn", "sound", "haptics", "mirror"):
             was = pref(pg, key)
             for want in (not was, was):
                 D.press(pg, "settings", key)
                 D.settle(pg)
                 expect(pref(pg, key) == want, (key, want))
+        for which, want in (("flat", [True, False]), ("off", [False, False]), ("cuff", [True, True])):
+            D.press(pg, "settings", "wrist/" + which)
+            D.settle(pg)
+            expect([pref(pg, "wrist"), pref(pg, "cuff")] == want, (which, pref(pg, "wrist"), pref(pg, "cuff")))
         leave(pg)
-        return "fourteen switches, on and off"
+        return "thirteen switches, on and off, and what is on the wrist"
     check(f"settings by {who}: every switch", all_in_view, pg)
 
     def numbers():

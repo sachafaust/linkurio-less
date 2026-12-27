@@ -12,11 +12,11 @@ POS = "() => { const G = __vr.S.G, s = __vr.S.rest || __vr.S.pos; return Array.f
 
 
 def close_up(pg, name, theme=True):
-    """The display by itself, dark and light, as the panel is painted."""
+    """The menu by itself, dark and light, as the glass of the cuff is painted."""
     for t in ("dark", "light") if theme else ("dark",):
         js(pg, "t => (document.body.classList.contains('light') ? 'light' : 'dark') === t || __vr.run({ cmd: 'theme' })", t)
         pg.wait_for_timeout(350)
-        url = js(pg, "() => { const c = __vr.ui.panel('wrist').surface?.canvas; return c?.toDataURL ? c.toDataURL() : null; }")
+        url = js(pg, "() => { const c = __vr.wear.glove?.pictures()[0]; return c ? c.toDataURL() : null; }")
         if url:
             (D.T.SHOTS / f"wrist-face-{name}-{t}.png").write_bytes(base64.b64decode(url.split(",")[1]))
 
@@ -118,10 +118,10 @@ def check_faces(b, url):
     def faces():
         look(pg)
         close_up(pg, "graph")
-        n = js(pg, "__vr.ui.panel('wrist').surface.tex.version")
+        n = js(pg, "__vr.wear.state().uploads")
         for k in GRAPH:
             point(pg, "layout/" + k)
-        now = js(pg, "__vr.ui.panel('wrist').surface.tex.version")
+        now = js(pg, "__vr.wear.state().uploads")
         expect(now == n, f"painted {now - n} times")
         shot(pg, "face-hover")
         down(pg)

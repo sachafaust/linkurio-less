@@ -14,7 +14,7 @@ const BASE_PREFS = {
   pinOnDrag: false, incremental: false, selPanel: 'auto',
   follow: false, hideFiltered: false, reduceMotion: false, sound: true, haptics: true,
   mainHand: 'right', askedHand: false, mirror: false, single: false, low: null, minimap: false, coached: false,
-  toldFetch: false, wrist: true, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, quick wheel, flick to fetch, turning in steps
+  toldFetch: false, wrist: true, cuff: true, knowsWrist: false, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, as a cuff that is worn, opened once, quick wheel, flick to fetch, turning in steps
   blade: 'pointer', // the light blade: 'pointer' along the ray, or 'sword' out of the fist or the top of the handle
 };
 /** Settings with a range: [as it was made, least, most]. */

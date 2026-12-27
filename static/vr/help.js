@@ -137,15 +137,19 @@ class LabelSet {
 export function createLabels({ scene, input, theme = 'dark', tune = {} }) {
   const T = { ...HELP_TUNE, ...tune }, slots = [null, null], v = new THREE.Vector3(), a = new THREE.Vector3(), f = new THREE.Vector3(), back = new THREE.Quaternion();
   let since = null, look = theme, dirty = true;
-  function place(s, set, scale) { // the lines and dots follow the controls; the tags stand beside them
+  function place(s, set, scale, c0) { // the lines and dots follow the controls; the tags stand beside them
     const { p, n } = set, m = set.mesh, inner = set.kind === 'hand' ? 0.045 : 0.056;
     for (let i = 0; i < set.tags.length; i++) {
-      const t = set.tags[i], x0 = t.side * inner, x1 = x0 + t.side * t.w; set.rect(i, Math.min(x0, x1), t.y - t.h / 2, Math.max(x0, x1), t.y + t.h / 2, 0);
+      const t = set.tags[i], x0 = t.side * (c0 && Math.abs(t.y - c0.y) < c0.z + t.h / 2 ? Math.max(inner, t.side * c0.x + c0.z) : inner), x1 = x0 + t.side * t.w; set.rect(i, Math.min(x0, x1), t.y - t.h / 2, Math.max(x0, x1), t.y + t.h / 2, 0);
       if (set.kind === 'hand') { set.line(n + i, 0.02 * t.side, 0, 0, x0, t.y, 0, i ? 0 : 0.0009); set.rect(n * 2 + i, 0, 0, 0, 0, 0); continue; }
       const c = SPOTS[t.control]; a.set(set.hand === 'left' ? -c[0] : c[0], c[1], c[2]); s.at.localToWorld(a); a.sub(m.position).applyQuaternion(back).divideScalar(scale);
       const r = t.held ? 0.0034 : 0.0022; set.line(n + i, a.x, a.y, a.z, x0, t.y, 0, t.held ? 0.0018 : 0.0011); set.rect(n * 2 + i, a.x - r, a.y - r, a.x + r, a.y + r, a.z);
     }
     p.fill(0, set.tags.length * 12, n * 12); p.fill(0, (n + set.tags.length) * 12, n * 24); p.fill(0, (n * 2 + set.tags.length) * 12); m.geometry.attributes.position.needsUpdate = true;
+  }
+  /** What is worn as it lies over the tags, seen from the eyes: its middle in x and y, and in z how far round it goes. */
+  const cover = new THREE.Vector3(); function shadow({ at, r }, head, tags, scale) {
+    f.set(0, 0, -1).applyQuaternion(head.quat); cover.fromArray(at).sub(head.pos); const near = cover.dot(f), k = near > 0.05 ? a.copy(tags).sub(head.pos).dot(f) / near : 1; cover.multiplyScalar(k).add(head.pos).sub(tags).applyQuaternion(back).divideScalar(scale); cover.z = r * k / scale; return cover;
   }
   const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
   return {
@@ -156,7 +160,7 @@ export function createLabels({ scene, input, theme = 'dark', tune = {} }) {
     flash(id, ms = T.swapMs, now = performance.now()) { for (const s of slots) if (s && (id === undefined || s.id === id)) s.until = now + ms; },
     saw(it) { if (it.type === 'modifier' || it.type === 'press' || it.type === 'tap' || it.type === 'drag' && it.phase !== 'move' || it.type === 'source') dirty = true; if (it.type === 'source' && it.event === 'swap') this.flash(it.src, T.swapMs, it.t); },
     setTheme(t) { look = t; dirty = true; },
-    update(dt, { now = performance.now(), ctx = {}, head, open = false, on = null, call = null, firstSession = true, skip = null }) { // skip: the hand whose wrist display is open
+    update(dt, { now = performance.now(), ctx = {}, head, open = false, on = null, call = null, firstSession = true, skip = null, clear = null }) { // skip: the hand whose wrist display is open. clear: { hand, at, r }, what is worn on it and may not cover a label
       since ??= now; const first = firstSession && now - since < T.firstMs, fresh = dirty; dirty = false;
       for (const s of slots) {
         if (!s) continue; const mine = call && (!call.hand || call.hand === s.hand) ? call.control : null; const { set } = s; s.at.getWorldPosition(v); a.copy(v).sub(head.pos); const far = a.length(), angle = f.set(0, 0, -1).applyQuaternion(head.quat).angleTo(a);
@@ -167,7 +171,7 @@ export function createLabels({ scene, input, theme = 'dark', tune = {} }) {
         }
         const goal = s.wanted || there && s.mods && on !== false && s.hand !== skip ? 1 : 0; set.alpha = there ? goal > set.alpha ? Math.min(goal, set.alpha + dt / T.fadeS) : Math.max(goal, set.alpha - dt / T.fadeS) : 0;
         const m = set.mesh; m.visible = set.alpha > 0.01 && set.tags.length > 0; if (!m.visible) continue;
-        m.material.opacity = set.alpha; const scale = Math.min(1.7, Math.max(0.7, far / 0.42)); m.position.copy(v); m.quaternion.copy(head.quat); m.scale.setScalar(scale); back.copy(head.quat).invert(); place(s, set, scale);
+        m.material.opacity = set.alpha; const scale = Math.min(1.7, Math.max(0.7, far / 0.42)); m.position.copy(v); m.quaternion.copy(head.quat); m.scale.setScalar(scale); back.copy(head.quat).invert(); place(s, set, scale, clear?.hand === s.hand ? shadow(clear, head, v, scale) : null);
       }
     },
     /** For tests: what is on show. */
