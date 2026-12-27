@@ -59,7 +59,7 @@ BODY_LIMIT = 1024 * 1024
 SHOT_LIMIT = 24 * 1024 * 1024   # a screenshot of 1920 pixels is 1 to 4 MB
 SHOTS = Path.home() / "Pictures" / "Linkurio-Less"
 SHOTS_KEPT = 1000            # a page that goes wrong cannot fill the disk
-STATIC_SUFFIXES = (".html", ".js", ".css", ".png", ".jpg", ".ttf")
+STATIC_SUFFIXES = (".html", ".js", ".css", ".png", ".jpg", ".ttf", ".mp4")
 READ_GET = {"/api/status", "/api/sources", "/api/schema", "/api/cache", "/api/styles", "/api/queries", "/api/search"}
 READ_POST = {"/api/cypher", "/api/graphql", "/api/expand", "/api/neighbors", "/api/nodes", "/api/edges-between"}
 # Only with --allow-changes. /api/connection is in no list: addresses and passwords are typed on this machine.
@@ -163,8 +163,10 @@ class Gate(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def answer(self, code, body, ctype="application/json"):
+    def answer(self, code, body, ctype="application/json", extra=()):
         self.send_response(code)
+        for name, value in extra:
+            self.send_header(name, value)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -179,8 +181,8 @@ class Gate(BaseHTTPRequestHandler):
         """Answer a request that this process serves itself. True when it did."""
         return False
 
-    def deliver(self, code, data, ctype):
-        self.answer(code, data, ctype)
+    def deliver(self, code, data, ctype, extra=()):
+        self.answer(code, data, ctype, extra)
 
     def handle_any(self):
         host = (self.headers.get("Host") or "").lower()
@@ -217,16 +219,17 @@ class Gate(BaseHTTPRequestHandler):
             return self.refuse(403, "The headset can only read.")
         conn = http.client.HTTPConnection("127.0.0.1", self.upstream, timeout=90)
         try:
-            keep = {k: v for k in ("Host", "Origin", "Content-Type") if (v := self.headers.get(k))}
+            keep = {k: v for k in ("Host", "Origin", "Content-Type", "Range") if (v := self.headers.get(k))}
             conn.request(self.command, self.path, body=None if self.command == "GET" else body, headers=keep)
             r = conn.getresponse()
             data = r.read()
             code, ctype = r.status, r.getheader("Content-Type") or "application/octet-stream"
+            extra = [(k, v) for k in ("Accept-Ranges", "Content-Range") if (v := r.getheader(k))]
         except OSError:
             return self.refuse(502, "The explorer is starting.")
         finally:
             conn.close()
-        self.deliver(code, data, ctype)
+        self.deliver(code, data, ctype, extra)
 
     do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = handle_any
 
@@ -247,13 +250,13 @@ class EmulatorGate(Gate):
             self.answer(200, data, "text/javascript; charset=utf-8")
         return True
 
-    def deliver(self, code, data, ctype):
+    def deliver(self, code, data, ctype, extra=()):
         """A VR page that does not load the emulator by itself gets it here."""
         u = urlsplit(self.path)
         if code == 200 and u.path.endswith(".html") and "emulate" in parse_qs(u.query, keep_blank_values=True) and b"emulate.js" not in data:
             data = data.replace(b'<script type="module"', b'<script src="/emulator/iwer.min.js"></script>\n'
                                 b'<script type="module" src="/vr/emulate.js"></script>\n<script type="module"', 1)
-        self.answer(code, data, ctype)
+        self.answer(code, data, ctype, extra)
 
 
 def free_port():

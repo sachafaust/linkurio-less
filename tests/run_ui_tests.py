@@ -20,6 +20,7 @@ import sys
 import tempfile
 import time
 import traceback
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -150,10 +151,12 @@ def run_all(pg, url):
     def t_vr_entry():
         # VR is optional. The 2D page only links to the guide, in a new tab, and loads nothing of it.
         vr = re.compile(r"/vr[-./]|/vr$|three\.|/emulator/")
-        link = pg.locator(".land-connect a", has_text="View in VR")
+        link = pg.locator("a#land-vr", has_text="View in VR")
+        assert link.locator("img").evaluate("async i => { await i.decode(); return i.naturalWidth; }") > 300, "the picture of the demo"
         assert link.get_attribute("href") == "/vr-guide.html" and link.get_attribute("target") == "_blank", "landing link"
         assert pg.locator(".land-grid .land-act").count() == 4, "VR must not be a main tile"
-        early = [u for u in requested if vr.search(urlsplit(u).path)]
+        picture = "/media/vr-demo-small.jpg"  # the one thing of it on the start page
+        early = [u for u in requested if vr.search(urlsplit(u).path) and urlsplit(u).path != picture]
         with pg.context.expect_page() as tab:
             link.click()
         opened = [tab.value]
@@ -170,10 +173,10 @@ def run_all(pg, url):
             assert urlsplit(tab.url).path == "/vr-guide.html" and tab.title().startswith("3D and VR"), tab.url
             assert tab.evaluate("opener") is None
             tab.close()
-        late = [u for u in requested if vr.search(urlsplit(u).path)]
+        late = [u for u in requested if vr.search(urlsplit(u).path) and urlsplit(u).path != picture]
         assert pg.is_visible("#landing") and "/api/status" in " ".join(requested), "the 2D page stays as it was"
         assert not early and not late, (early, late)
-        return f"landing link, menu and palette open the guide; none of the {len(requested)} requests of the 2D page was for VR"
+        return f"landing link, menu and palette open the guide; none of the {len(requested)} requests of the 2D page was for VR, except one picture"
     check("VR is optional: three ways to the guide, and the 2D page loads nothing of it", t_vr_entry)
 
     def t_vr_guide():
@@ -188,6 +191,36 @@ def run_all(pg, url):
             else:
                 assert href.startswith("https://developers.meta.com/vr/") or href == "https://brew.sh/", href
         assert g.locator("a[href='/']").count() >= 1 and g.locator("a[href='/vr-next.html']:visible").count() == 1
+        # The demo: it loads only when asked, one press on a part plays from there, and the server sends the part that a browser asks for.
+        film = "document.querySelector('#film')"
+        assert g.evaluate(f"{film}.readyState") == 0 and g.evaluate(f"{film}.preload") == "none", "the film loads by itself"
+        assert urllib.request.urlopen(url + g.get_attribute("#film", "poster")[1:], timeout=10).status == 200
+        src = url + g.get_attribute("#film source", "src")[1:]
+        def part(r):
+            try:
+                a = urllib.request.urlopen(urllib.request.Request(src, headers={"Range": r}), timeout=10)
+            except urllib.error.HTTPError as e:
+                a = e
+            return a.status, a.headers.get("Content-Range"), len(a.read())
+        size = part("nonsense")[2]
+        got = [part(r) for r in ("bytes=0-1", "bytes=-5", f"bytes={size - 3}-", "bytes=5-2", f"bytes={size}-", "bytes=0-1,4-5")]
+        assert got == [(206, f"bytes 0-1/{size}", 2), (206, f"bytes {size - 5}-{size - 1}/{size}", 5), (206, f"bytes {size - 3}-{size - 1}/{size}", 3), (200, None, size), (416, f"bytes */{size}", 0), (200, None, size)], got
+        box = g.evaluate(f"(r => r.width / r.height)({film}.getBoundingClientRect())")
+        assert abs(box - 16 / 9) < 0.02 and g.is_visible("#play"), box
+        marks = [float(x) for x in g.eval_on_selector_all("[data-at]", "a => a.map(x => x.dataset.at)")]
+        assert marks == sorted(marks) and len(marks) == 8, marks
+        for k in (6, 1):
+            g.evaluate(f"{film}.muted = true"); g.locator("[data-at]").nth(k).click()
+            g.wait_for_function(f"t => {film}.currentTime > t && {film}.currentTime < t + 3 && !{film}.seeking", arg=marks[k], timeout=15000)
+            g.wait_for_function("k => [...document.querySelectorAll('[data-at]')].findIndex(b => b.hasAttribute('aria-current')) === k", arg=k)
+        assert not g.is_visible("#play")
+        g.wait_for_function(f"(r => r.top >= -1 && r.bottom <= innerHeight + 1)({film}.getBoundingClientRect())", timeout=5000)
+        g.locator("[data-at]").last.scroll_into_view_if_needed(); g.evaluate("scrollBy(0, 400)"); g.wait_for_timeout(600)
+        assert g.evaluate(f"{film}.getBoundingClientRect().top") < 0, "the film is still in view, so this proves nothing"
+        g.locator("[data-at]").last.evaluate("b => b.click()")
+        g.wait_for_function(f"(r => r.top >= -1 && r.bottom <= innerHeight + 1)({film}.getBoundingClientRect())", timeout=5000)
+        assert marks[-1] < g.evaluate(f"{film}.duration") < 36
+        g.evaluate(f"{film}.pause()")
         # Commands: every option is one that the launcher has.
         text = subprocess.run([sys.executable, str(ROOT / "tools" / "quest.py"), "--help"], capture_output=True, text=True, check=True).stdout
         known = set(re.findall(r"--[a-z-]+", text.split("options:", 1)[1]))

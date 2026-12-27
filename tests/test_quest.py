@@ -150,7 +150,10 @@ class Upstream(BaseHTTPRequestHandler):
     def do_GET(self):
         Upstream.hits.append((self.command, self.path, self.headers.get("Host")))
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        self.send_response(200)
+        part = self.headers.get("Range")  # the page files and films: a part of one is asked for and answered through the gate
+        self.send_response(206 if part else 200)
+        if part:
+            self.send_header("Content-Range", part.replace("=", " ") + "/9")
         self.send_header("Content-Length", "2")
         self.end_headers()
         self.wfile.write(b"{}")
@@ -182,6 +185,14 @@ class GateTest(unittest.TestCase):
                      ("GET", "/api/status?on=wiz"), ("POST", "/api/graphql?on=wiz"), ("POST", "/api/expand?on=wiz")):
             self.assertEqual(self.send(m, p, "{}" if m == "POST" else None), 200, p)
         self.assertEqual(Upstream.hits[-1][2], "localhost:8744")
+
+    def test_a_film_comes_in_parts(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.gate.server_port, timeout=5)
+        c.request("GET", "/media/vr-demo.mp4", headers={"Host": "localhost:8744", "Range": "bytes=2-3"})
+        r = c.getresponse()
+        self.assertEqual((r.status, r.getheader("Content-Range"), r.read()), (206, "bytes 2-3/9", b"{}"))
+        c.close()
+        self.assertEqual(self.send("GET", "/media/vr-demo.mp4"), 200)
 
     def test_writes_and_settings_are_refused(self):
         before = len(Upstream.hits)
