@@ -5,6 +5,7 @@ import { setDown } from './_parked.js';
 
 export const SIZE = { start: 0.12, least: 0.05, most: 0.33, wide: 0.75, close: 0.5, inside: 1.6 }; // radii in metres; hands further apart than wide: inside, nearer than close: a globe again; scale of the graph around the wearer
 const REST = 0.5, FACE = 0.35, NEAR = 1.45, FAR = 3; // metres: nothing of the globe comes nearer to the face; how far away the nodes stand inside
+export const HAND = { facing: 0.45, keeps: 0.35, calm: 0.3, takes: 0.4, opens: 0.3, again: 1.2 }; // bare hands: how well the palms face each other to take hold and to keep it (1: exactly), how slow they are held up (m/s) and for how long, how long open arms ask to go inside, and how long after letting go nothing is taken
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The ball round all shown nodes: { c, r } in the space of the graph. */
@@ -30,6 +31,12 @@ export function apart(p, hidden, n = p.length / 3) {
 /** What the distance between two hands asks for. s: { inside, least, most } since both took hold. */
 export function reach(d, s) { s.least = Math.min(s.least, d); s.most = Math.max(s.most, d); if (!s.inside && d > SIZE.wide && d > s.least + 0.12) return 'inside'; if (s.inside && d < SIZE.close && d < s.most - 0.12) return 'globe'; return null; }
 
+/** Whether two bare hands take the globe: held still with the palms to each other for a moment, never just because they pass each other. s: { since, free } goes along from frame to frame. now in seconds. True: they hold it. */
+export function takes(s, { now, held, facing, speed }) {
+  if (held) { if (facing > HAND.keeps) return true; s.free = now + HAND.again; s.since = null; return false; }
+  if (!(facing > HAND.facing) || speed > HAND.calm || now < s.free) { s.since = null; return false; } s.since ??= now; return now - s.since >= HAND.takes;
+}
+
 const SHELL_V = 'varying vec2 q; void main() { q = position.xy * 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
 const SHELL_F = `uniform vec3 tint, deep; uniform float power; varying vec2 q; void main() { float d = length(q) * 1.7, w = fwidth(d); if (d > 1.7) discard; vec4 c;
   if (d < 1.) { float rim = pow(d, 14.), arc = smoothstep(0.045, 0.012, abs(d - 0.86)) * smoothstep(0.5, 0.95, dot(q / max(length(q), 1e-4), normalize(vec2(-0.72, 0.7)))); c = vec4(mix(deep, tint, rim), 0.16 + 0.5 * rim); c = mix(c, vec4(1., 1., 1., 0.55), arc); c = mix(c, vec4(tint, 0.95), smoothstep(0.985 - w, 0.985, d)); }
@@ -38,11 +45,11 @@ const SHELL_F = `uniform vec3 tint, deep; uniform float power; varying vec2 q; v
 
 export default {
   name: 'globe', label: 'Snow globe', icon: 'Earth', line: 'Hold the whole graph in your hands, or step inside it.', loose: true,
-  how: { controller: 'Squeeze both grips to hold the globe between your hands. Open your arms to stand inside it.', hand: 'Hold up both hands with the palms facing each other. Open your arms to stand inside.', mouse: 'Drag to turn it, scroll to change its size. Inside is in the bar.' },
+  how: { controller: 'Squeeze both grips to hold the globe between your hands. Open your arms to stand inside it.', hand: 'Hold your hands still, palms facing each other, to take it. Turn them away to let go. Open your arms to step inside.', mouse: 'Drag to turn it, scroll to change its size. Inside is in the bar.' },
   needs: kit => (kit.S.G.nodes.some((_, i) => !kit.S.G.hidden?.[i]) ? null : 'There is no graph to hold yet'),
   start(kit, { from = null } = {}) {
     const { THREE, S, rig, pose, head, view } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), back = new THREE.Quaternion();
-    let ball = ballOf(S.rest, S.G.hidden), inside = false, places = null, loose = 0, arcs = null, arcOf = null, lit = -1, hold = null, turn = null, near = '', nearMask = null, noLinks = null, since = 0, shell = 1, step = 0.014;
+    let ball = ballOf(S.rest, S.G.hidden), inside = false, places = null, loose = 0, arcs = null, arcOf = null, lit = -1, hold = null, turn = null, near = '', nearMask = null, noLinks = null, since = 0, shell = 1, clock = 0, wideAt = null, glow = 0, step = 0.014;
     const now = { at: V(), r: 1, q: new THREE.Quaternion(), mid: V() }, to = { at: V(), r: SIZE.start, q: new THREE.Quaternion(), mid: V() }; // at: in the rig. mid: the point of the graph that is there
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ vertexShader: SHELL_V, fragmentShader: SHELL_F, transparent: true, depthWrite: false, toneMapped: false, uniforms: { tint: { value: V() }, deep: { value: V() }, power: { value: 1 } } })); glass.renderOrder = 2; glass.frustumCulled = false; glass.raycast = () => {}; kit.scene.add(glass);
     const eyes = () => rig.worldToLocal(u.copy(head.pos)), ahead = (out, d, up) => { v.set(0, 0, -1).applyQuaternion(head.q); const a = Math.atan2(v.x, -v.z) + rig.rotation.y; return out.copy(eyes()).add(v.set(Math.sin(a) * d, up, -Math.cos(a) * d)); };
@@ -68,13 +75,15 @@ export default {
     const keepOff = () => { const h = eyes(), d = v.subVectors(to.at, h).length(), least = to.r + FACE; if (d < least) to.at.copy(h).addScaledVector(d > 0.05 ? v.divideScalar(d) : v.set(0, 0, -1), least); };
 
     /** Who holds it: both hands, one hand, or nobody. */
+    const grip = { since: null, free: 0 }; // of two bare hands, see takes()
     function grasp() {
       const all = kit.sources().filter(s => s.kind !== 'mouse' && s.tracked), fists = all.filter(s => s.kind === 'controller' && kit.shape(s) === 'fist'); if (fists.length === 2) return { n: 2, s: fists };
-      const bare = all.filter(s => s.kind === 'hand' && s.joints); if (bare.length === 2) { // held up, palms to each other
-        const [a, b] = bare.map(s => palm(s, V())); if (a && b) { const d = v.subVectors(b, a).length(), most = hold?.n === 2 ? 0.1 : 0.45, m = back.copy(rig.quaternion).invert(); v.divideScalar(d || 1); const f = w.fromArray(bare[0].joints.palm).applyQuaternion(m).dot(v), g = -w.fromArray(bare[1].joints.palm).applyQuaternion(m).dot(v), low = eyes().y - 0.6; if (f > most && g > most && a.y > low && b.y > low && d > 0.08 && (hold?.n === 2 || d < 0.7 || inside)) return { n: 2, s: bare }; }
+      const bare = all.filter(s => s.kind === 'hand' && s.joints), both = hold?.n === 2; let facing = -1; if (bare.length === 2) { // held up, palms to each other
+        const [a, b] = bare.map(s => palm(s, V())); if (a && b) { const d = v.subVectors(b, a).length(), m = back.copy(rig.quaternion).invert(); v.divideScalar(d || 1); const f = w.fromArray(bare[0].joints.palm).applyQuaternion(m).dot(v), g = -w.fromArray(bare[1].joints.palm).applyQuaternion(m).dot(v), low = eyes().y - 0.6; if (a.y > low && b.y > low && d > 0.08 && (both || d < 0.7 || inside)) facing = Math.min(f, g); }
       }
+      const busy = bare.some(s => s.buttons[0]?.pressed || s.hit?.on === 'panel'); if (takes(grip, { now: clock, held: both && bare.length === 2, facing: busy && !both ? -1 : facing, speed: Math.max(0, ...bare.map(s => kit.speed(s.id).length())) })) return { n: 2, s: bare };
       if (inside) return null; if (fists.length === 1 && (hold?.n === 1 || fists[0].hit?.on !== 'panel')) return { n: 1, s: fists };
-      for (const s of bare) if (s.buttons[0]?.pressed && (hold?.n === 1 && hold.ids === String(s.id) || !hold && !turn && s.id !== pinched && s.hit?.panel !== 'power' && rig.worldToLocal(w.fromArray(s.joints.pinch)).distanceTo(now.at) < now.r + 0.07)) return { n: 1, s: [s] };
+      for (const s of bare) if (s.buttons[0]?.pressed && (hold?.n === 1 && hold.ids === String(s.id) || !hold && !turn && s.id !== pinched && s.hit?.on !== 'panel' && rig.worldToLocal(w.fromArray(s.joints.pinch)).distanceTo(now.at) < now.r + 0.07)) return { n: 1, s: [s] };
       return null;
     }
     let alone = false, pinched = null; // a pinch that began away from the globe does not take it when it comes near
@@ -84,7 +93,7 @@ export default {
         const d = at[0].distanceTo(at[1]), axis = V().subVectors(at[1], at[0]).normalize(); if (!same) hold = { n: 2, ids, inside, least: d, most: d }; hold.d = d;
         if (same && inside) { const by = wrap(Math.atan2(axis.x, axis.z) - Math.atan2(hold.axis.x, hold.axis.z)); to.q.premultiply(q.setFromAxisAngle(v.set(0, 1, 0), by)); now.q.copy(to.q); }
         else if (same) { let twist = 0, k = 0; quats.forEach((o, i) => { if (!o || !hold.quats[i]) return; q.copy(o).multiply(q2.copy(hold.quats[i]).invert()); twist += wrap(2 * Math.atan2(v.set(q.x, q.y, q.z).dot(axis), q.w)); k++; }); to.q.premultiply(q.setFromUnitVectors(hold.axis, axis)); if (k) to.q.premultiply(q.setFromAxisAngle(axis, clamp(twist / k, -0.5, 0.5))); to.q.normalize(); }
-        hold.axis = axis; hold.quats = quats; if (!same) kit.cue('grab'); const want = reach(d, hold); if (want) return goInside(want === 'inside'); if (!inside) { to.at.addVectors(at[0], at[1]).multiplyScalar(0.5); to.r = clamp(d / 2 - 0.035, SIZE.least, SIZE.most); keepOff(); } return;
+        hold.axis = axis; hold.quats = quats; if (!same) kit.cue('grab'); let want = reach(d, hold); if (want === 'inside' && g.s[0].kind === 'hand') { wideAt ??= clock; if (clock - wideAt < HAND.opens) want = null; } else wideAt = null; /* hands that let go pass this width too */ if (want) return goInside(want === 'inside'); if (!inside) { to.at.addVectors(at[0], at[1]).multiplyScalar(0.5); to.r = clamp(d / 2 - 0.035, SIZE.least, SIZE.most); keepOff(); } return;
       }
       const s = g.s[0]; if (!same) { hold = { n: 1, ids, off: V().subVectors(now.at, at[0]), quats: null }; const far = hold.off.length() > now.r + 0.14; hold.pull = far; kit.cue('grab'); } // one that is far away comes to the hand
       if (quats[0] && hold.quats) { q.copy(quats[0]).multiply(q2.copy(hold.quats).invert()); to.q.premultiply(q).normalize(); hold.off.applyQuaternion(q); }
@@ -109,11 +118,11 @@ export default {
       positions: () => (inside ? places : null),
       paint(shown) { if (nearMask) shown.hidden = nearMask; if (inside) shown.curveHidden = noLinks; },
       frame(dt) {
-        step = dt; since += dt; for (const s of kit.sources()) if (s.kind === 'hand') { if (!s.buttons[0]?.pressed) { if (pinched === s.id) pinched = null; } else if (pinched === null && hold?.ids !== String(s.id) && s.joints && rig.worldToLocal(w.fromArray(s.joints.pinch)).distanceTo(now.at) > now.r + 0.07) pinched = s.id; }
-        const g = grasp(); if (g) held(g); else if (hold) { hold = null; kit.cue('drop'); kit.touch(); } if (alone !== (!inside && hold?.n === 2)) { alone = !alone; kit.touch(); }
+        step = dt; since += dt; clock += dt; for (const s of kit.sources()) if (s.kind === 'hand') { if (!s.buttons[0]?.pressed) { if (pinched === s.id) pinched = null; } else if (pinched === null && hold?.ids !== String(s.id) && s.joints && rig.worldToLocal(w.fromArray(s.joints.pinch)).distanceTo(now.at) > now.r + 0.07) pinched = s.id; }
+        const g = grasp(); if (g) held(g); else if (hold) { hold = wideAt = null; kit.cue('drop'); kit.touch(); } if (alone !== (!inside && hold?.n === 2)) { alone = !alone; kit.touch(); }
         if (inside && loose > 0) { loose--; if (!apart(places, S.G.hidden)) loose = 0; if (!loose) draw(); }
         const still = kit.prefs.reduceMotion, k = still ? 1 : 1 - Math.exp(-dt * (g ? 22 : 5)), grow = still ? 1 : 1 - Math.exp(-dt * (since < 1.6 ? 4 : 9)); now.at.lerp(to.at, inside ? grow : k); now.mid.lerp(to.mid, grow); now.q.slerp(to.q, g || turn ? 1 - Math.exp(-dt * 26) : k); now.r *= (to.r / now.r) ** grow; write(); if (still && inside && since < 0.1) { S.pos.set(places); view.setPositions(S.pos); } clearFace();
-        shell += ((inside ? 0 : 1) - shell) * (1 - Math.exp(-dt * 7)); glass.visible = shell > 0.01 && now.r < 1.2; if (glass.visible) { const C = lookOf(kit), m = glass.material.uniforms; rig.localToWorld(glass.position.copy(now.at)); const d = glass.position.distanceTo(head.pos); glass.lookAt(head.pos); glass.scale.setScalar(now.r * 3.4 / Math.sqrt(Math.max(0.2, 1 - (now.r / d) ** 2))); m.tint.value.fromArray(rgb(C.accent)); m.deep.value.fromArray(rgb(C.bg)).multiplyScalar(kit.theme === 'dark' ? 0.4 : 1); m.power.value = shell; }
+        shell += ((inside ? 0 : 1) - shell) * (1 - Math.exp(-dt * 7)); glass.visible = shell > 0.01 && now.r < 1.2; if (glass.visible) { const C = lookOf(kit), m = glass.material.uniforms; rig.localToWorld(glass.position.copy(now.at)); const d = glass.position.distanceTo(head.pos); glass.lookAt(head.pos); glass.scale.setScalar(now.r * 3.4 / Math.sqrt(Math.max(0.2, 1 - (now.r / d) ** 2))); m.tint.value.fromArray(rgb(C.accent)); m.deep.value.fromArray(rgb(C.bg)).multiplyScalar(kit.theme === 'dark' ? 0.4 : 1); glow += ((grip.since === null || hold ? 0 : 1) - glow) * (1 - Math.exp(-dt * 9)); m.power.value = shell * (1 + 0.7 * glow); /* it brightens while the hands are about to take it */ }
         if (arcs) { arcs.power = inside ? clamp((since - 0.7) * 2, 0, 1) : 0; if (inside) light(kit.pointed()); }
       },
       intent(i) {
@@ -127,7 +136,7 @@ export default {
       changed() { measure(); near = ''; nearMask = null; kit.repaint(); kit.touch(); return S.G.nodes.length > 0; },
       bar() {
         const n = S.G.nodes.length - S.G.hidden.reduce((a, b) => a + b, 0), count = `${n} node${n === 1 ? '' : 's'}`, kind = kit.kind(); return { text: `${count} ${inside ? 'around you' : hold ? 'in your hands' : 'in the globe'}`,
-          sub: inside ? kind === 'mouse' ? 'Drag to turn' : 'Bring your hands together for a globe' : kind === 'mouse' ? 'Drag to turn it' : kind === 'hand' ? 'Palms to each other: hold it' : hold?.n === 2 ? 'Open your arms to step inside' : 'Squeeze both grips to hold it',
+          sub: inside ? kind === 'mouse' ? 'Drag to turn' : 'Bring your hands together for a globe' : kind === 'mouse' ? 'Drag to turn it' : kind === 'hand' ? hold?.n === 2 ? 'Turn your palms away to let go' : 'Hands still, palms to each other' : hold?.n === 2 ? 'Open your arms to step inside' : 'Squeeze both grips to hold it',
           keys: [inside ? { id: 'globe', label: 'Globe', icon: 'ArrowCollapseAll', tip: 'Back to a globe', do: () => goInside(false) } : { id: 'inside', label: 'Inside', icon: 'ArrowExpandAll', tip: 'Stand inside the graph', do: () => goInside(true) }, { id: 'down', label: 'Set down', icon: 'Pin', tip: 'Park a copy beside you. It stays in both rooms', do: () => { const p = inside ? { at: ahead(V(), 0.6, -0.1), r: 0.08, q: now.q.clone() } : { at: now.at.clone(), r: now.r, q: now.q.clone() }, t = setDown(kit, ball, p); kit.stop(); kit.cue('drop'); kit.say({ text: `${t.name} stands to the right of the dock. Point at it and press to pick it up again.`, ms: 6000 }); } }] };
       },
       stop(why) {

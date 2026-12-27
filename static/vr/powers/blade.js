@@ -1,13 +1,15 @@
 // The light blade: cut links on the screen and see which nodes lose their way to the chosen one. The document never changes; the
-// cuts live here, by the key of the curve, and go with the power.
+// cuts live here, by the key of the curve, and go with the power. Where the blade is in the hand: _hold.js.
 import { hops, nearOf } from '../powers.js';
-import { along, bareFist, drop, effect, glow, short, strips } from './_fx.js';
+import { bareFist, drop, effect, glow, short, strips } from './_fx.js';
+import { createHold, steady, sword } from './_hold.js';
 
 const REST = 0.9, MOST = 6, STUB = 0.12;       // metres: at rest, at most, and before a panel, which it may not cover
 const CUTS = { controller: 3.8, hand: 2.6 };   // radians per second: a swing. Pointing at something is slower, and nobody points with a fist
 const APART = 0.6, FALL = 0.07;                // seconds: the halves shrink away, and the dark goes from one node to the next
 const FAN = 0.05, LOOP = 0.5;                  // how far a link leaves the straight way for each one beside it, and a link to itself, in the space of the graph: a little more than view.js bends them
 const BLUE = [0.33, 0.8, 1], HOT = [1, 0.56, 0.18], PALE = [1, 0.84, 0.55], SPARKS = 420, TRAIL = 16;
+const HOLDS = { left: createHold(), right: createHold() }; // a hand that has learned its line keeps it for the next time
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 
 // ---------- the cut, plain numbers so that it can be tested ----------
@@ -48,7 +50,7 @@ const MARK_FS = 'uniform float uNow; varying vec2 vQ; void main() { float d = le
 
 export default {
   name: 'blade', label: 'Light blade', icon: 'VectorPolyline', line: 'Cut links and see which nodes lose their way in.',
-  how: { controller: 'Swing through the links, or hold the trigger and draw across them. Press a node to choose another one.', hand: 'Make a fist and swing it through the links, or hold a pinch and draw across them. Pinch a node to choose another one.', mouse: 'Press and draw across the links. Click a node to choose another one.' },
+  how: { controller: 'Swing through the links, or hold the trigger and draw. Press a node to choose another one.', hand: 'Make a fist and swing it through the links, or hold a pinch and draw. Pinch a node to choose another one.', mouse: 'Press and draw across the links. Click a node to choose another one.' },
   needs: kit => (kit.S.G.curves.some((c, k) => c.a !== c.b && !kit.S.G.curveHidden?.[k] && !kit.S.G.hidden[c.a] && !kit.S.G.hidden[c.b]) ? null : 'There are no links on your canvas to cut'),
   start(kit) {
     const { THREE, S, view, head } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), d = V(), o = V(), q = new THREE.Quaternion(), still = () => !!kit.prefs.reduceMotion;
@@ -111,33 +113,34 @@ export default {
 
     /** The hand that holds it: the main one, or the only one. */
     const holder = () => { const l = kit.sources(); return (drag || press) && l.find(s => s.id === (drag || press).src) || l.find(s => s.hand === kit.prefs.mainHand && s.kind !== 'mouse') || l[0] || null; };
+    const L = { p: [0, 0, 0], q: [0, 0, 0, 1], palm: [0, 0, 0], o: [0, 0, 0], d: [0, 0, -1] }; // the wrist and the line out of it
     /** Where it starts and points to. False: this hand has no blade now. */
     function aim(s, dt) {
       if (!s?.tracked) return false; const mine = press?.src === s.id || drag?.src === s.id;
       if (s.kind === 'mouse') { o.fromArray(s.ray.o); d.fromArray(s.ray.d); return true; }
-      if (s.kind === 'hand' && !mine) { // out of a fist or a pointing hand, along the hand. A little calm: joints tremble, and two metres further on that shows
-        if (bareFist(kit, s) || kit.shape(s) === 'fist') fistAt = clock; if (clock - fistAt > 0.25 || !along(kit, s, w) || !kit.palm(s, o)) return false; const turn = was && lit ? w.angleTo(d) : 9; d.lerp(w, turn > 1 ? 1 : Math.min(1, 0.22 + turn * 9)).normalize(); return true;
-      }
-      o.fromArray(s.ray.o); d.fromArray(s.ray.d); return true;
+      const real = kit.prefs.blade === 'sword'; if (s.kind === 'controller') { if (!real || !s.grip) { o.fromArray(s.ray.o); d.fromArray(s.ray.d); return true; } sword('controller', s.hand, s.grip, null, L.o, L.d); o.fromArray(L.o); d.fromArray(L.d); return true; }
+      const j = kit.hands.slots[s.id]?.hand.joints?.wrist, hold = HOLDS[s.hand] || HOLDS.right; if (!j?.visible || !kit.palm(s, w)) { hold.lost(); return false; } j.getWorldQuaternion(q).toArray(L.q); v.setFromMatrixPosition(j.matrixWorld).toArray(L.p); w.toArray(L.palm);
+      if (kit.shape(s) === 'fist') fistAt = clock; hold.learn(L, s.ray, { shape: kit.shape(s), pinch: !!s.buttons?.[0]?.pressed, dt }); if (!mine && clock - fistAt > 0.25) return false; // an open hand holds nothing
+      if (real) sword('hand', s.hand, L, L.palm, L.o, L.d); else hold.line(L, L.palm, L.o, L.d); if (lit && was) { steady(now.o, L.o, 0.008); steady(now.d, L.d, 0.014); } else { now.o = [...L.o]; now.d = [...L.d]; } o.fromArray(now.o); d.fromArray(now.d).normalize(); return true; // joints tremble, and two metres further on that shows
     }
     function frame(dt) {
       clock += dt; load(); const s = holder(), has = aim(s, dt), id = s?.id ?? null; if (id !== srcId) { srcId = id; was = null; }
       if (press && !drag && !(s?.buttons?.[0]?.pressed) && clock - press.at > 0.05) press = null;
       if (has && !lit) { was = null; len = still() ? REST : 0; if (s.kind !== 'mouse') kit.cue('whoosh', { src: id }); } lit = has;
       if (has) {
-        const mouse = s.kind === 'mouse', panel = s.hit?.on === 'panel' && !bareFist(kit, s) && !drag, busy = s.kind === 'controller' && kit.shape(s) === 'fist'; // that hand carries the graph
+        const mouse = s.kind === 'mouse', real = !mouse && kit.prefs.blade === 'sword', busy = s.kind === 'controller' && kit.shape(s) === 'fist'; // that hand carries the graph
         const far = THREE.MathUtils.clamp(kit.graph.getWorldPosition(w).distanceTo(o) + kit.space.size * kit.pose.scale, REST, MOST); // the far side of the graph
-        if (was) { const a = v.fromArray(was.d).angleTo(d); speed += ((a > 0.7 ? 0 : a / Math.max(dt, 0.004)) - speed) * 0.6; } const limit = CUTS[s.kind] || Infinity, fast = !busy && !panel && speed > limit;
+        if (was) { const a = v.fromArray(was.d).angleTo(d); speed += ((a > 0.7 ? 0 : a / Math.max(dt, 0.004)) - speed) * 0.6; } const limit = CUTS[s.kind] || Infinity, panel = s.hit?.on === 'panel' && !real && !bareFist(kit, s) && !drag && speed < limit, fast = !busy && speed > limit; // a swing goes on past a panel
         if (fast || drag || press) reachAt = clock; const early = busy || panel ? 0 : THREE.MathUtils.smoothstep(speed, limit * 0.4, limit * 0.8), goal = mouse ? far : panel ? STUB : clock - reachAt < 0.3 ? far : REST + (far - REST) * early;
         const grow = len < REST && goal >= REST ? REST / 0.25 * dt : 0; len = still() ? goal : grow ? Math.min(goal, len + grow) : len + (goal - len) * (1 - Math.exp(-dt * (goal > len ? 26 : 7))); o.toArray(now.o); d.toArray(now.d); now.len = len;
         const last = from ? { o: from.o, d: from.d, len } : was; if (last && (drag || fast)) { if (!swing && clock - humAt > 0.35) { humAt = clock; kit.cue('whoosh', { src: id }, { pitch: Math.min(1, speed / 14) }); } cross(last, now); quietAt = clock; } from = null; if (swing && !drag && clock - quietAt > 0.3) swing = null;
-        was = { o: [...now.o], d: [...now.d], len };
+        was = { o: [...now.o], d: [...now.d], len }; if (press && press.src === id) press.from ||= was;
         // The mouse has no place in the room, so its blade comes from below and ends where the pointer meets the graph.
         const A = beam.material.uniforms.uA.value.copy(o), B = beam.material.uniforms.uB.value.copy(d).multiplyScalar(mouse ? Math.max(1, far - kit.space.size * kit.pose.scale) : len).add(o); if (mouse) A.add(w.set(0.32, -0.42, -0.7).applyQuaternion(head.q));
         beam.position.copy(A).add(B).multiplyScalar(0.5); v.subVectors(B, A); const long = v.length() || 1e-3; beam.quaternion.setFromUnitVectors(w.set(0, 0, 1), v.divideScalar(long)); beam.scale.set(0.05, 0.05, long + 0.09); beam.material.uniforms.uPower.value = panel ? 0.5 : mouse && !drag ? 0.45 : busy ? 0.4 : 1;
         const bright = drag || fast ? 1 : 0; path.unshift({ a: A.toArray(), b: B.toArray(), t: clock, k: bright }); path.length = Math.min(path.length, TRAIL);
       } else { speed = 0; was = null; len = 0; path.length = 0; if (swing && !drag) swing = null; }
-      const ray = has && s.hit?.on !== 'panel' && kit.hands.slots?.[s.id]?.beam?.material?.uniforms?.power; if (ray) ray.value = 0; /* two lines out of one hand are one too many */ beam.visible = has && len > 0.02; let on = false; for (let i = 0; i < TRAIL; i++) { const p = path[Math.min(i, path.length - 1)]; if (!p) break; const age = i < path.length ? Math.max(0, 1 - (clock - p.t) / 0.26) * p.k : 0; on ||= age > 0.02; tp.array.set(p.a, i * 6); tp.array.set(p.b, i * 6 + 3); ta.array[i * 2] = ta.array[i * 2 + 1] = age; } trail.visible = on && has && !still(); if (on) tp.needsUpdate = ta.needsUpdate = true;
+      const ray = has && s.hit?.on !== 'panel' && kit.hands.slots?.[s.id]?.beam?.material?.uniforms?.power; if (ray) ray.value = kit.prefs.blade === 'sword' && !bareFist(kit, s) ? Math.min(ray.value, 0.25) : 0; /* two lines out of one hand are one too many, but a sword does not show what a press meets */ beam.visible = has && len > 0.02; let on = false; for (let i = 0; i < TRAIL; i++) { const p = path[Math.min(i, path.length - 1)]; if (!p) break; const age = i < path.length ? Math.max(0, 1 - (clock - p.t) / 0.26) * p.k : 0; on ||= age > 0.02; tp.array.set(p.a, i * 6); tp.array.set(p.b, i * 6 + 3); ta.array[i * 2] = ta.array[i * 2 + 1] = age; } trail.visible = on && has && !still(); if (on) tp.needsUpdate = ta.needsUpdate = true;
       halves.begin(); const pos = S.pos; for (let i = parts.length - 1; i >= 0; i--) {
         const p = parts[i], c = G.curves[p.k]; p.t += p.back ? -dt * 1.8 : dt; if (!c || c.key !== p.key || p.t > APART || p.t < 0) { parts.splice(i, 1); if (p.back) kit.repaint(); continue; }
         const u = p.t / APART, k = p.back ? u : 1 - (1 - u) ** 2.2, dim = Math.min(1, (1 - u) * 2.5); for (const e of c.a === c.b ? [c.a] : [c.a, c.b]) { const end = [pos[e * 3], pos[e * 3 + 1], pos[e * 3 + 2]], tip = p.p.map((x, y) => x + (end[y] - x) * k); halves.add(tip, end, p.back ? BLUE : HOT, 0.0032, dim, dim * 0.55); halves.add(tip, tip, p.back ? BLUE : PALE, 0.0068, dim); }
@@ -147,14 +150,14 @@ export default {
     }
     G = null; load();
     return {
-      frame, undo, redo, hide: [beam, trail],
+      frame, undo, redo, get again() { return undone.length > 0; }, hide: [beam, trail],
       intent(i) {
         const hit = i.hit;
-        if (i.type === 'press') { if (hit?.on !== 'panel' && !(i.kind === 'hand' && bareFist(kit, kit.source(i.src)))) press = { src: i.src, at: clock }; return false; }
+        if (i.type === 'press') { if (hit?.on !== 'panel' && !(i.kind === 'hand' && bareFist(kit, kit.source(i.src)))) press = { src: i.src, at: clock, from: was && srcId === i.src ? { o: [...was.o], d: [...was.d] } : null }; return false; }
         if (i.type === 'tap') { press = null; if (['node', 'badge'].includes(hit?.on) && !(i.kind === 'hand' && bareFist(kit, kit.source(i.src)))) { const k = G.index.get(hit.id); if (k !== undefined && k !== chosen) { choose(k); kit.cue('select', i); } } return true; }
         if (i.type !== 'drag') return false; if (drag?.id === i.id) { if (i.phase !== 'move') { drag = press = swing = null; } return true; }
         if (i.phase !== 'start' || !['turn', 'node', 'badge'].includes(i.verb) || drag || i.kind !== 'mouse' && kit.sources().some(s => s.hand === kit.prefs.mainHand && s.tracked && s.kind === i.kind) && i.hand !== kit.prefs.mainHand) return false; // the other hand still turns the graph
-        drag = { id: i.id, src: i.src }; from = { o: i.from.o, d: i.from.d }; swing = null; return true;
+        drag = { id: i.id, src: i.src }; from = i.kind === 'mouse' ? { o: i.from.o, d: i.from.d } : press?.from || null; swing = null; return true;
       },
       paint(shown) {
         if (G !== S.G) return; const off = cutNow(); if (off.size || parts.length) { const all = new Uint8Array(G.curves.length); if (shown.curveHidden) all.set(shown.curveHidden); for (const k of off) all[k] = 1; for (const p of parts) if (p.back) all[p.k] = 1; shown.curveHidden = all; }
@@ -167,7 +170,7 @@ export default {
       },
       changed: (_, same) => same, // links or hidden nodes: load() counts again
       /** For the tests: what is cut and who is lost, and what the blade does now. */
-      state: () => ({ cut: [...cut], lost: [...lost], chosen, len, speed, lit, dragging: !!drag, a: beam.material.uniforms.uA.value.toArray(), b: beam.material.uniforms.uB.value.toArray() }),
+      state: () => ({ side: holder()?.hand, cut: [...cut], lost: [...lost], chosen, len, speed, lit, dragging: !!drag, ray: holder()?.ray, grip: holder()?.grip, a: beam.material.uniforms.uA.value.toArray(), b: beam.material.uniforms.uB.value.toArray() }),
       stop() { for (const m of [beam, trail, sparks, mark, halves.mesh]) drop(m); },
     };
   },

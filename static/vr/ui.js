@@ -36,6 +36,7 @@ export const PLACE = {
   keyboard: { az: 0, el: -25.2, dist: 1.0, order: 16, near: true, flat: { el: -29.6 } },
   echo: { az: 0, bottom: -15.1, dist: 1.0, order: 16, near: true, flat: { bottom: -20.2 } },
   menu: { az: 0, el: 0, dist: 0.9, order: 22, over: true },
+  exit: { az: 0, el: 0, dist: 0.6, order: 34, over: true, free: true, first: true }, // the way out of a power, hung by exit.js. first: it wins every ray and is drawn over all the others
   wrist: { az: 0, el: 0, dist: 0.5, order: 32, over: true, free: true }, // free: it stands where hang() put it, near a hand, and counts for no other panel. It is the nearest of all, so it is drawn last
 };
 const EDGE = 40, BOTH = 0.84; // no panel reaches further to the side than EDGE; with a panel at each side both are this much smaller
@@ -269,7 +270,7 @@ export function createUi(opts) {
   const always = p => ['top', 'toolbar', 'strip', 'zoom', 'status', 'legend', 'minimap', 'left', 'center'].includes(p.slot);
   const dialog = () => dialogs[dialogs.length - 1] || null; ui.dialog = dialog;
   function shown(p) {
-    const m = ui.model; if (!m) return false; if (p.name === 'power') return !!m.S.power && !ui.typing; if (m.S.power && (p.slot === 'strip' || p.slot === 'toolbar')) return false; if (p.def.room ? p.def.room !== m.S.room : (m.S.room || 'graph') !== 'graph' && !EVERYWHERE.has(p.slot) && p.name !== 'chip' && p.name !== 'past') return false; if (p.name === 'keyboard') return !!ui.typing; if (p.name === 'echo') return !!ui.typing && (ui.near() ? ui.typing.panel.slot !== 'search' : !['search', 'dialog', 'center'].includes(ui.typing.panel.slot)); if (p.slot === 'menu') return menus.some(q => q.panel === p); if (p.name === 'toast') return !!note; if (p.name === 'chip' && note && m.S.chip?.kind === 'peek') return false; // one line under the graph, one thing on it
+    const m = ui.model; if (!m) return false; if (p.slot === 'exit') return !!m.exit && !dialog() && !ui.typing; if (m.alone) return false; if (p.name === 'power') return !!m.S.power && !ui.typing; if (m.S.power && (p.slot === 'strip' || p.slot === 'toolbar')) return false; if (p.def.room ? p.def.room !== m.S.room : (m.S.room || 'graph') !== 'graph' && !EVERYWHERE.has(p.slot) && p.name !== 'chip' && p.name !== 'past') return false; if (p.name === 'keyboard') return !!ui.typing; if (p.name === 'echo') return !!ui.typing && (ui.near() ? ui.typing.panel.slot !== 'search' : !['search', 'dialog', 'center'].includes(ui.typing.panel.slot)); if (p.slot === 'menu') return menus.some(q => q.panel === p); if (p.name === 'toast') return !!note; if (p.name === 'chip' && note && m.S.chip?.kind === 'peek') return false; // one line under the graph, one thing on it
     if (p.slot === 'dialog') return dialog()?.panel === p; if (atSide(p) && ui.tight() && (dialog() || list.some(q => q.slot === 'search' && q.open))) return false; // a dialog or the search stands where they would show behind it
     if (ui.typing && (p.def.typing === 'hide' || ['minimap', 'legend', 'toolbar'].includes(p.slot))) return false; if (ui.typing && ui.low && p.slot === 'top') return false; if (p.def.show) return !!p.def.show(m); return always(p) ? p.def.auto !== false || p.open : p.open;
   }
@@ -425,7 +426,7 @@ export function createUi(opts) {
   // A notice does not stand in the way of a node, only its button does.
   function hit(ray, into = {}, skip = null) { // skip: a panel that this ray never means
     if (!group.visible) return null; toGroup(ray); let found = null, near = Infinity, top = -1;
-    for (const p of list) { if (!p.visible || !p.mesh.visible || p.name === 'echo' || p === skip || !p.meet(o1, d1, out)) continue; if (out.x < 0 || out.y < 0 || out.x > p.pw || out.y > p.ph) continue; const t = out.z, o = p.base.over ? 1 : 0; if (o < top || (o === top && t >= near)) continue; if ((p.def.look === 'none' || p.def.passing) && !p.zoneAt(out.x, out.y)) continue; found = p; near = t; top = o; best.copy(out); }
+    for (const p of list) { if (!p.visible || !p.mesh.visible || p.name === 'echo' || p === skip || !p.meet(o1, d1, out)) continue; if (out.x < 0 || out.y < 0 || out.x > p.pw || out.y > p.ph) continue; const t = out.z, o = p.base.first ? 2 : p.base.over ? 1 : 0; if (o < top || (o === top && t >= near)) continue; if ((p.def.look === 'none' || p.def.passing) && !p.zoneAt(out.x, out.y)) continue; found = p; near = t; top = o; best.copy(out); }
     if (!found) return null; into.panel = found; into.x = best.x; into.y = best.y; into.zone = blocked(found) ? null : found.zoneAt(best.x, best.y); into.dist = near; const pt = into.point || (into.point = [0, 0, 0]); for (let i = 0; i < 3; i++) pt[i] = ray.o[i] + ray.d[i] * near; return into;
   }
   /** The Target of interfaces 7.1 for a hit. One object for each control, so it is made once and not each frame. */
@@ -437,7 +438,7 @@ export function createUi(opts) {
   /** For hands: { hit, depth, side } when the finger tip (world) is within 5 cm of a panel nearer than 0.6 m to the head. */
   function poke(src, tipAt) {
     v3.fromArray(tipAt).applyMatrix4(inverse.copy(group.matrixWorld).invert()); let found = null, close = 0.05, x = 0, y = 0, depth = 0; const tx = v3.x, ty = v3.y, tz = v3.z;
-    for (const p of list) { if (!p.visible || !p.mesh.visible || p.name === 'echo' || p.where.dist > (p.base.free ? 0.8 : 0.6) || blocked(p) || p.def.passing) continue; v1.set(tx, ty, tz).applyMatrix4(p.inv); p.back(v1, out); if (p.base.free) out.z *= p.where.fit; if (out.x < 0 || out.y < 0 || out.x > p.pw || out.y > p.ph || Math.abs(out.z) >= close) continue; close = Math.abs(out.z); found = p; x = out.x; y = out.y; depth = out.z; }
+    for (const p of list) { if (!p.visible || !p.mesh.visible || p.name === 'echo' || p.where.dist > (p.base.free ? 0.8 : 0.6) || blocked(p) || p.def.passing) continue; v1.set(tx, ty, tz).applyMatrix4(p.inv); p.back(v1, out); if (p.base.free) out.z *= p.where.fit; if (out.x < 0 || out.y < 0 || out.x > p.pw || out.y > p.ph || Math.abs(out.z) >= (p.base.first ? 0.05 : close)) continue; close = p.base.first ? 0 : Math.abs(out.z); found = p; x = out.x; y = out.y; depth = out.z; }
     if (!found) { fingersAt.delete(src); return null; } let f = fingersAt.get(src); if (!f || f.panel !== found || depth <= 0) fingersAt.set(src, f = { panel: found, x, y }); const z = found.zoneAt(x, y); return { hit: { ...target({ panel: found, zone: z }), dist: Math.max(0, -depth), point: [...tipAt] }, depth, side: Math.hypot(x - f.x, y - f.y) * found.m * (found.base.free ? found.where.fit : 1) };
   }
   const spotOn = (p, point) => { v3.fromArray(point).applyMatrix4(inverse.copy(group.matrixWorld).invert()).applyMatrix4(p.inv); return p.back(v3, out); };

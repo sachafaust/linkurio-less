@@ -38,7 +38,7 @@ export function createHands({ scene, xr, input, labels, hit, near, poke, coming 
   const at = (o, out) => out.setFromMatrixPosition(o.matrixWorld);
 
   function sample(s) {
-    const { source, o, grip, hand } = s, bare = !!source.hand, pad = source.gamepad, kind = bare ? 'hand' : 'controller', tracked = o.visible; let joints = null, close = null, touch = null;
+    const { source, o, grip, hand } = s, bare = !!source.hand, pad = source.gamepad, kind = bare ? 'hand' : 'controller', tracked = o.visible; let joints = null, close = null, touch = null; o.updateWorldMatrix(true, false); grip.updateWorldMatrix(true, false); if (bare) hand.updateWorldMatrix(true, true); // the pose of this frame. Without this it is the one that was drawn last, and what follows the ray trails behind the hand
     const ray = { o: at(o, v).toArray(), d: w.set(0, 0, -1).transformDirection(o.matrixWorld).toArray() }, aim = input.aimFor(s.i);
     if (bare && tracked && hand.visible) {
       const tip = hand.joints?.['index-finger-tip'], thumb = hand.joints?.['thumb-tip'], wrist = hand.joints?.wrist;

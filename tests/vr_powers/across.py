@@ -1,5 +1,5 @@
 """What happens to a power when something else comes in between: a command that places the graph, a node that is hidden, another
-theme, or VR itself."""
+theme, or VR itself. And what is left of a power that is gone."""
 import run_vr_desk_tests as D
 from run_vr2_tests import check, expect
 
@@ -7,17 +7,17 @@ POSE = "[__vr.view.scale, ...__vr.view.pos.toArray(), __vr.view.roll]"
 BUSY = "(() => { const G = __vr.S.G; return G.nodes.map((_, i) => i).filter(i => !G.hidden[i]).sort((a, b) => G.badge[a] - G.badge[b] || G.adj[b].length - G.adj[a].length)[0]; })()"
 
 
-def afloat(pg):
-    D.run(pg, "power", name="zip")
-    pg.wait_for_function("__vr.powers.on?.signs?.length > 0", timeout=20000)
-    pg.wait_for_timeout(900)
+def small(pg):
+    D.run(pg, "power", name="globe")
+    pg.wait_for_function("__vr.S.power === 'globe'")
+    pg.wait_for_timeout(1300)
 
 
 def check_across(b, url):
     pg = D.page(b, url)
 
     def placed():
-        afloat(pg)
+        small(pg)
         was = D.js(pg, POSE)
         for cmd, args in (("fit", {}), ("locate", {}), ("centre", {"ids": [D.js(pg, "__vr.id(0)")]})):
             D.run(pg, cmd, **args)
@@ -25,23 +25,34 @@ def check_across(b, url):
             now = D.js(pg, POSE)
             expect(max(abs(x - y) for x, y in zip(was, now)) < 0.05, f"{cmd}: {was} to {now}")
         return "Fit, Locate and Center leave the graph as large"
-    check("across: the zip line keeps its size", placed, pg)
+    check("across: the globe keeps its size", placed, pg)
 
     def theme():
-        here = D.js(pg, "__vr.powers.on.here")
         for _ in range(2):  # there and back
-            D.js(pg, "(() => { window.was = __vr.powers.on; })()")
             D.run(pg, "theme")
-            pg.wait_for_function("h => __vr.S.power === 'zip' && __vr.powers.on !== was && __vr.powers.on.here === h", arg=here, timeout=8000)
+            pg.wait_for_timeout(600)
+            expect(D.js(pg, "__vr.S.power") == "globe" and D.js(pg, POSE)[0] < 0.2, "the theme ends it, or the graph is large again")
         D.run(pg, "power")
         D.settle(pg)
         D.quiet(pg)
-        return "built again in the other colors, at the same node"
-    check("across: the zip line in the other theme", theme, pg)
+        return "it goes on in the other colors"
+    check("across: the globe in the other theme", theme, pg)
+
+    def unknown():
+        D.run(pg, "power", name="zip")
+        pg.wait_for_timeout(300)
+        expect(not D.js(pg, "__vr.S.power"), "it runs")
+        D.run(pg, "power", name="blade")
+        expect(D.js(pg, "__vr.S.power") == "blade", "no power starts after it")
+        D.run(pg, "power")
+        D.settle(pg)
+        D.quiet(pg)
+        return "a command that names a power that is gone only says so"
+    check("across: a power that is gone", unknown, pg)
 
     def hidden():
         ends = {}
-        for name in ("globe", "shockwave", "web", "hole", "zip", "blade"):
+        for name in ("globe", "shockwave", "web", "hole", "blade"):
             D.run(pg, "power", name=name)
             pg.wait_for_timeout(700)
             D.run(pg, "hide", ids=[D.js(pg, f"__vr.id({BUSY})")])
@@ -52,27 +63,11 @@ def check_across(b, url):
                 D.run(pg, "power")
             D.run(pg, "undo")
             D.settle(pg)
-        expect(ends == {"globe": False, "shockwave": True, "web": True, "hole": True, "zip": True, "blade": False}, ends)
+        expect(ends == {"globe": False, "shockwave": True, "web": True, "hole": True, "blade": False}, ends)
         D.quiet(pg)
         return "what counted the hidden node ends, the globe and the blade count again"
     check("across: a node is hidden under a power", hidden, pg)
 
-    def still():
-        D.run(pg, "pref", key="reduceMotion", value=True)
-        afloat(pg)
-        for _ in range(3):  # to the edge of the graph, where all links can be behind the wearer
-            D.js(pg, "(() => { const p = __vr.powers.on, s = p.signs.sort((a, b) => b.at[1] - a.at[1])[0]; aim('right', ...s.at); })()")
-            pg.wait_for_timeout(400)
-            D.js(pg, "trigger('right', 1)")
-            pg.wait_for_timeout(80)
-            D.js(pg, "trigger('right', 0)")
-            pg.wait_for_timeout(1300)
-            sub = D.js(pg, "__vr.powers.bar().sub")
-            expect("behind" not in sub and D.js(pg, "__vr.powers.on.signs.length") > 0, sub)
-        D.run(pg, "power")
-        D.run(pg, "pref", key="reduceMotion", value=False)
-        return "without motion too, the way on is in front"
-    check("across: the zip line with reduced motion", still, pg)
     pg.context.close()
 
 
@@ -81,9 +76,9 @@ def check_across_page(b, url):
 
     def into():
         D.js(pg, "document.querySelector('#explore').click()")
-        D.run(pg, "power", name="zip")
+        D.run(pg, "power", name="globe")
         pg.wait_for_timeout(1200)
-        expect(D.js(pg, "__vr.S.power") == "zip", "it does not start on the page")
+        expect(D.js(pg, "__vr.S.power") == "globe", "it does not start on the page")
         D.js(pg, "__vr.enterVR()")
         pg.wait_for_function("__vr.presenting", timeout=20000)
         pg.wait_for_timeout(1500)

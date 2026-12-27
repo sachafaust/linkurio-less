@@ -15,6 +15,7 @@ const BASE_PREFS = {
   follow: false, hideFiltered: false, reduceMotion: false, sound: true, haptics: true,
   mainHand: 'right', askedHand: false, mirror: false, single: false, low: null, minimap: false, coached: false,
   toldFetch: false, wrist: true, wheel: true, fetch: true, snapTurn: false, // the hands: display on the wrist, quick wheel, flick to fetch, turning in steps
+  blade: 'pointer', // the light blade: 'pointer' along the ray, or 'sword' out of the fist or the top of the handle
 };
 /** Settings with a range: [as it was made, least, most]. */
 export const PREF_RANGES = { turnSpeed: [1, 0.3, 2.5], moveSpeed: [1, 0.3, 2.5], holdMs: [600, 300, 1200], panelHeight: [0, -10, 10], panelSize: [1, 0.8, 1.25], panelDist: [1, 0.8, 1.3], panelSee: [0, 0, 0.7], labelSize: [1, 0.7, 1.6], volume: [1, 0, 2] };
@@ -48,6 +49,7 @@ function cleanPrefs(saved) {
   for (const [k, [made, many]] of Object.entries(PREF_LISTS)) out[k] = Array.isArray(saved?.[k]) && saved[k].length === many && saved[k].every(x => typeof x === 'string' && x.length < 40) ? [...saved[k]] : [...made];
   if (saved?.selPanel === 'closed') out.selPanel = 'closed';
   if (saved?.mainHand === 'left') out.mainHand = 'left';
+  if (saved?.blade === 'sword') out.blade = 'sword';
   return out;
 }
 function cleanCamera(c) {
