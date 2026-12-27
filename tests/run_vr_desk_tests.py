@@ -1607,6 +1607,8 @@ def writes(b, url):
         pg.wait_for_function("__vr.S.source.id === 'wiz' && !__vr.S.busy", timeout=20000)
         settle(pg)
         shot(pg, "writes-wiz")
+        run(pg, "panel", name="queries")  # the card of the start makes room for a window that is open
+        settle(pg)
         expect(nodes(pg) == 0 and asked and "Read-only Wiz" in ops(pg, "landing"), ops(pg, "landing")[:200])
         quiet(pg)
         return said(pg)

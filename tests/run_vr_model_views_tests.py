@@ -235,9 +235,15 @@ def shelves(b, url):
             T.aim(pg, [0.25, 0, -0.6])      # it may rest on that very shelf from before
             pg.wait_for_timeout(700)
             expect(js(pg, "__vr.onBoard()") == -1, "a shelf is lit that nobody points at")
-            k, before = len(at) // 2, js(pg, LIT)
-            T.aim(pg, at[k])
-            pg.wait_for_timeout(900)
+            before, free = js(pg, LIT), []
+            for k in sorted(range(len(at)), key=lambda k: abs(k - len(at) // 2)):  # a node right behind a name takes the ray, so the first one that is free
+                T.aim(pg, at[k])
+                pg.wait_for_timeout(900)
+                if js(pg, "__vr.onBoard()") == k:
+                    free.append(k)
+                    break
+                expect(js(pg, "__vr.hovers().some(h => /^(node|link|badge)/.test(h.key))"), f"nothing is in front of shelf {k}, and it does not light")
+            expect(free, "no name of a shelf can be pointed at")
             expect(js(pg, "__vr.onBoard()") == k, (k, js(pg, "__vr.onBoard()")))
             lit = js(pg, LIT)
             expect(lit > before, (before, lit))

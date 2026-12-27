@@ -231,6 +231,7 @@ def own(only):
     """The checks of vr_parity_rows.py, on a server of their own."""
     import vr_parity_rows as rows
     from playwright.sync_api import sync_playwright
+    T.START = "near"  # hands, menus and loops on a graph within reach
     T.SHOTS.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix="gx-parity-"))
     with socket.socket() as s:

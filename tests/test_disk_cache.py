@@ -980,7 +980,8 @@ def test_headed(tmp, mock, mock_port, delay, cache_dir):
     data["built_at"] = time.time() - 7200
     path.write_text(json.dumps(data), encoding="utf-8")
     delay["seconds"] = 2.0
-    explorer = Explorer(mock_port, cache_dir, tmp, {"GX_CACHE_MAX_AGE": "3600"})
+    # This page reads the schema of the tenant, not the shipped data/schemas/wiz.json.
+    explorer = Explorer(mock_port, cache_dir, tmp, {"GX_CACHE_MAX_AGE": "3600", "GX_SCHEMAS": str(tmp)})
     where = "start"
     try:
         if explorer.status is None:

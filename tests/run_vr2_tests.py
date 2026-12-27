@@ -127,12 +127,17 @@ def main():
 IDLE = "window.__vr && __vr.idle()"
 
 
+START = None  # how far away the graph stands at first, a name in START of space.js. None: what everybody gets. This file and the parity rows measure hands, menus and loops on a graph within reach, so they set 'near'; run_vr_start_tests.py and run_vr_model_views_tests.py measure the distances
+
+
 def new_page(b, url, xr=True, touch=False, before=None, size=(1440, 900), prefs=None):
     ctx = b.new_context(viewport={"width": size[0], "height": size[1]}, has_touch=touch)
     if xr:
         ctx.add_init_script(IWER.read_text())
         ctx.add_init_script(SETUP)
     ctx.add_init_script(AIM)
+    if START:
+        ctx.add_init_script("try { if (!localStorage.getItem('gx:vr:prefs')) localStorage.setItem('gx:vr:prefs', JSON.stringify({ start: '%s' })); } catch { /* storage is off */ }" % START)
     pg = ctx.new_page()
     pg.errors, pg.sent = [], []
     wait = pg.wait_for_function  # IWER replaces requestAnimationFrame, which Playwright polls on by default
@@ -2063,4 +2068,5 @@ def parity(b, url):
 GROUPS = (headset, look, graph, expand, keep, hands, flat, emulator, outage, parity)
 
 if __name__ == "__main__":
+    START = "near"
     sys.exit(main())
