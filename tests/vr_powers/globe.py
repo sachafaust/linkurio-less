@@ -258,6 +258,39 @@ def lies(b, url, hand):
         return f"one stroke, and it goes on for {math.degrees(turned):.0f} degrees in 0.75 s on the hand"
     check(f"globe by {who}: a stroke of the other hand spins it on the open one", spins, pg)
 
+    def alone():
+        """The other hand is open too, near it or right above it, and the globe stays where it lies."""
+        flat(pg, "right", 0.1)
+        pg.wait_for_function("__vr.powers.on.held === 1")
+        pg.wait_for_timeout(900)
+        for where, x, y, up in (("beside it, palm up", -0.3, 1.2, True), ("above it, palm down", 0.1, 1.58, False), ("beside it, palm down", -0.2, 1.3, False)):
+            flat(pg, "left", x, y, up=up)
+            pg.wait_for_timeout(1300)  # held still for much longer than two hands need to take it
+            z = D.js(pg, SITS)
+            expect(z["held"] == 1 and z["side"] < 0.05 and abs(z["up"] - z["r"] - 0.03) < 0.02, (where, z))
+        return "the other hand rests beside it and above it"
+    check(f"globe by {who}: one hand is enough, whatever the other does", alone, pg)
+
+    if hand:
+        def over():
+            """From between two hands onto one of them, and back."""
+            flat(pg, "right", 0.5, 0.9, -0.1, up=False)
+            flat(pg, "left", -0.5, 0.9, -0.1, up=False)
+            pg.wait_for_function("__vr.powers.on.held === 0")
+            pg.wait_for_timeout(700)
+            palms(pg, 0.15)
+            pg.wait_for_function("__vr.powers.on.held === 2")
+            pg.wait_for_timeout(500)
+            flat(pg, "right", 0.1, 1.3)
+            pg.wait_for_function("__vr.powers.on.held === 1 && !!__vr.powers.on.lies", timeout=3000)
+            pg.wait_for_timeout(900)
+            z = D.js(pg, SITS)
+            expect(z["side"] < 0.05, z)
+            palms(pg, 0.15)
+            pg.wait_for_function("__vr.powers.on.held === 2 && !__vr.powers.on.lies", timeout=3000)
+            return "turn a palm up and it settles there, turn both to each other and they hold it"
+        check("globe by hand: from two hands onto one and back", over, pg)
+
     def two():
         flat(pg, "left", -0.12)
         flat(pg, "right", 0.12)
