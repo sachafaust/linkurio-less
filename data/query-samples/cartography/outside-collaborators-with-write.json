@@ -1,0 +1,23 @@
+{
+ "returns": {"nodes": 6, "links": 4},
+ "nodes": {
+  "org": {"type": "GitHubOrganization", "props": {"id": "https://github.com/springfield-sample", "username": "springfield-sample", "name": "Springfield Sample"}},
+  "shop": {"type": "GitHubRepository", "props": {"id": "https://github.com/springfield-sample/shop", "name": "shop", "fullname": "springfield-sample/shop", "url": "https://github.com/springfield-sample/shop", "private": true, "defaultbranch": "main"}},
+  "infra": {"type": "GitHubRepository", "props": {"id": "https://github.com/springfield-sample/infrastructure", "name": "infrastructure", "fullname": "springfield-sample/infrastructure", "url": "https://github.com/springfield-sample/infrastructure", "private": true, "defaultbranch": "main"}},
+  "website": {"type": "GitHubRepository", "props": {"id": "https://github.com/springfield-sample/website", "name": "website", "fullname": "springfield-sample/website", "url": "https://github.com/springfield-sample/website", "private": false, "defaultbranch": "main"}},
+  "moe": {"type": "GitHubUser", "props": {"id": "https://github.com/moe-sample", "username": "moe-sample", "fullname": "Moe"}},
+  "ned": {"type": "GitHubUser", "props": {"id": "https://github.com/ned-sample", "username": "ned-sample", "fullname": "Ned"}},
+  "barney": {"type": "GitHubUser", "props": {"id": "https://github.com/barney-sample", "username": "barney-sample", "fullname": "Barney"}},
+  "krusty": {"type": "GitHubUser", "props": {"id": "https://github.com/krusty-sample", "username": "krusty-sample", "fullname": "Krusty"}}
+ },
+ "links": [
+  ["shop", "OWNER", "org"],
+  ["infra", "OWNER", "org"],
+  ["website", "OWNER", "org"],
+  ["moe", "OUTSIDE_COLLAB_WRITE", "shop"],
+  ["moe", "OUTSIDE_COLLAB_MAINTAIN", "website"],
+  ["ned", "OUTSIDE_COLLAB_ADMIN", "infra"],
+  ["krusty", "OUTSIDE_COLLAB_WRITE", "website"],
+  ["barney", "OUTSIDE_COLLAB_READ", "shop"]
+ ]
+}

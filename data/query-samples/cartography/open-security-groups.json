@@ -1,0 +1,28 @@
+{
+ "returns": {"nodes": 6, "links": 6},
+ "nodes": {
+  "production": {"type": "AWSAccount", "props": {"id": "9001", "name": "springfield-production", "inscope": true, "foreign": false}},
+  "world": {"type": "AWSIpRange", "props": {"id": "0.0.0.0/0", "range": "0.0.0.0/0"}},
+  "office": {"type": "AWSIpRange", "props": {"id": "203.0.113.0/24", "range": "203.0.113.0/24"}},
+  "web": {"type": "AWSEC2SecurityGroup", "props": {"id": "sg-sample-web", "groupid": "sg-sample-web", "name": "web", "region": "us-east-1"}},
+  "ssh": {"type": "AWSEC2SecurityGroup", "props": {"id": "sg-sample-ssh", "groupid": "sg-sample-ssh", "name": "ssh", "region": "us-east-1"}},
+  "data": {"type": "AWSEC2SecurityGroup", "props": {"id": "sg-sample-data", "groupid": "sg-sample-data", "name": "data", "region": "us-east-1"}},
+  "http": {"type": "AWSIpPermissionInbound", "props": {"id": "sg-sample-web/IpPermissionInbound/8080tcp", "ruleid": "sg-sample-web/IpPermissionInbound/8080tcp", "groupid": "sg-sample-web", "protocol": "tcp", "fromport": 80, "toport": 80}},
+  "https": {"type": "AWSIpPermissionInbound", "props": {"id": "sg-sample-web/IpPermissionInbound/443443tcp", "ruleid": "sg-sample-web/IpPermissionInbound/443443tcp", "groupid": "sg-sample-web", "protocol": "tcp", "fromport": 443, "toport": 443}},
+  "shell": {"type": "AWSIpPermissionInbound", "props": {"id": "sg-sample-ssh/IpPermissionInbound/2222tcp", "ruleid": "sg-sample-ssh/IpPermissionInbound/2222tcp", "groupid": "sg-sample-ssh", "protocol": "tcp", "fromport": 22, "toport": 22}},
+  "postgres": {"type": "AWSIpPermissionInbound", "props": {"id": "sg-sample-data/IpPermissionInbound/54325432tcp", "ruleid": "sg-sample-data/IpPermissionInbound/54325432tcp", "groupid": "sg-sample-data", "protocol": "tcp", "fromport": 5432, "toport": 5432}}
+ },
+ "links": [
+  ["production", "RESOURCE", "web"],
+  ["production", "RESOURCE", "ssh"],
+  ["production", "RESOURCE", "data"],
+  ["world", "MEMBER_OF_IP_RULE", "http"],
+  ["world", "MEMBER_OF_IP_RULE", "https"],
+  ["world", "MEMBER_OF_IP_RULE", "shell"],
+  ["office", "MEMBER_OF_IP_RULE", "postgres"],
+  ["http", "MEMBER_OF_EC2_SECURITY_GROUP", "web"],
+  ["https", "MEMBER_OF_EC2_SECURITY_GROUP", "web"],
+  ["shell", "MEMBER_OF_EC2_SECURITY_GROUP", "ssh"],
+  ["postgres", "MEMBER_OF_EC2_SECURITY_GROUP", "data"]
+ ]
+}

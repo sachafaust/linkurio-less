@@ -1,0 +1,34 @@
+{
+ "returns": {"nodes": 7, "links": 6},
+ "nodes": {
+  "production": {"type": "AWSAccount", "props": {"id": "9001", "name": "springfield-production", "inscope": true, "foreign": false}},
+  "okta": {"type": "OktaOrganization", "props": {"id": "springfield-sample", "name": "springfield-sample"}},
+  "apu": {"type": "OktaUser", "props": {"id": "okta-sample-apu", "email": "apu@springfield.example", "login": "apu@springfield.example", "first_name": "Apu", "status": "ACTIVE"}},
+  "lisa": {"type": "OktaUser", "props": {"id": "okta-sample-lisa", "email": "lisa@springfield.example", "login": "lisa@springfield.example", "first_name": "Lisa", "status": "ACTIVE"}},
+  "homer": {"type": "OktaUser", "props": {"id": "okta-sample-homer", "email": "homer@springfield.example", "login": "homer@springfield.example", "first_name": "Homer", "status": "ACTIVE"}},
+  "marge": {"type": "OktaUser", "props": {"id": "okta-sample-marge", "email": "marge@springfield.example", "login": "marge@springfield.example", "first_name": "Marge", "status": "ACTIVE"}},
+  "admins": {"type": "OktaGroup", "props": {"id": "okta-sample-aws-production-admins", "name": "aws-production-admins"}},
+  "developers": {"type": "OktaGroup", "props": {"id": "okta-sample-aws-production-developers", "name": "aws-production-developers"}},
+  "everyone": {"type": "OktaGroup", "props": {"id": "okta-sample-everyone", "name": "everyone"}},
+  "breakglass": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/break-glass", "arn": "arn:aws:iam::9001:role/break-glass", "name": "break-glass", "path": "/"}},
+  "developer": {"type": "AWSRole", "props": {"id": "arn:aws:iam::9001:role/developer", "arn": "arn:aws:iam::9001:role/developer", "name": "developer", "path": "/"}}
+ },
+ "links": [
+  ["production", "RESOURCE", "breakglass"],
+  ["production", "RESOURCE", "developer"],
+  ["okta", "RESOURCE", "apu"],
+  ["okta", "RESOURCE", "lisa"],
+  ["okta", "RESOURCE", "homer"],
+  ["okta", "RESOURCE", "marge"],
+  ["okta", "RESOURCE", "admins"],
+  ["okta", "RESOURCE", "developers"],
+  ["okta", "RESOURCE", "everyone"],
+  ["apu", "MEMBER_OF_OKTA_GROUP", "admins"],
+  ["lisa", "MEMBER_OF_OKTA_GROUP", "admins"],
+  ["lisa", "MEMBER_OF_OKTA_GROUP", "developers"],
+  ["homer", "MEMBER_OF_OKTA_GROUP", "developers"],
+  ["marge", "MEMBER_OF_OKTA_GROUP", "everyone"],
+  ["admins", "ALLOWED_BY", "breakglass"],
+  ["developers", "ALLOWED_BY", "developer"]
+ ]
+}

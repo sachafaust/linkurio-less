@@ -28,6 +28,10 @@ Do not run `run_local.py --reset`. It deletes the Neo4j volume. On Docker, `--te
 
 The UI suite targets the fixture snapshot (`data/cartography-fixtures.json.gz`): search `AWSID`, and use account `000000000000` where a hub is required. `acme-prod` exists only in the synthetic generator (`--synthetic` / `--both`). `docs/screenshots/` is the curated set. The suite writes `tests/screenshots/`.
 
+## Built-in queries
+
+A query in `data/cartography-queries.json` or `data/wiz-queries.json` never comes alone. In the same change add its `expects` (types with the properties it filters on, and links, all in `data/schemas/`) and its data in `data/query-samples/<source>/<id>.json`, made up, with something to return and something to leave out. The README section "Built-in queries" has the steps. `tests/test_query_samples.py` must pass; run it with Docker up, or the Cypher queries are skipped. Changing a query means checking all three again. New sample data changes the node and relationship counts in the README, `run_local.py`, and `tests/run_vr_desk_tests.py`.
+
 ## Data model
 
 `schema_cache.py` saves the data model for each connection in `.cache/`, one file per connection, named by a hash. A Neo4j key holds the URI without userinfo, the database, the user, and the server version. A Wiz key holds the endpoint, adapter, project, and a hash of the client id or token. Refresh it from the main menu, the command palette, the landing card, or the data model window. All of them call `/api/cache/refresh`. The explorer no longer writes `gx.schema.json`. An old copy stays gitignored.

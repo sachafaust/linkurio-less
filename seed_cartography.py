@@ -13,6 +13,9 @@ Options: --fixtures loads the real-schema snapshot exported from Cartography's o
 test fixtures (data/cartography-fixtures.json.gz); --scale N replicates the synthetic estate N times
 and --hub N adds a supernode, for large-graph benchmarks.
 
+Both also load data/query-samples/cartography, so that every built-in query returns something.
+--samples loads only those and leaves the rest of the database as it is.
+
 --live-scale loads the minimum graph this explorer is meant to stay usable on:
 15,000,000 nodes and 60,000,000 relationships, streamed in batches (nothing is held in memory).
 --nodes and --edges override those totals. --dry-run prints the plan and does not connect.
@@ -634,6 +637,7 @@ def main() -> None:
     ap.add_argument("--wipe", action="store_true", help="delete all nodes first (local DB only)")
     ap.add_argument("--fixtures", nargs="?", const=os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "cartography-fixtures.json.gz"),
                     help="load the real-schema Cartography fixture snapshot instead of the synthetic estate")
+    ap.add_argument("--samples", action="store_true", help="only add the sample data of the built-in queries (data/query-samples) to what the database holds")
     ap.add_argument("--scale", type=int, default=1, help="replicate the synthetic estate N times (~1.1k nodes / 2.4k rels each)")
     ap.add_argument("--hub", type=int, default=0, help="add N EC2 instances to the first AWS account (supernode test)")
     ap.add_argument("--live-scale", action="store_true",
@@ -642,6 +646,8 @@ def main() -> None:
     ap.add_argument("--edges", type=int, default=None, help="with --live-scale, exact relationship count (default 60000000)")
     ap.add_argument("--dry-run", action="store_true", help="with --live-scale, print the plan and do not connect")
     args = ap.parse_args()
+    if args.samples and (args.wipe or args.fixtures or args.live_scale or args.scale != 1 or args.hub):
+        sys.exit("--samples adds to the database as it is; do not combine it with the other options")
     if args.live_scale and args.fixtures:
         sys.exit("--live-scale loads its own graph; do not combine it with --fixtures")
     if args.live_scale and (args.scale != 1 or args.hub):
@@ -665,7 +671,9 @@ def main() -> None:
     with GraphDatabase.driver(uri, auth=(settings.user, settings.password)) as drv, drv.session(database=settings.database) as s:
         if args.wipe:
             s.run("MATCH (n) CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF 10000 ROWS").consume()
-        if args.fixtures:
+        if args.samples:
+            n_nodes = n_rels = 0
+        elif args.fixtures:
             fx = load_fixtures(args.fixtures)
             s.run("CREATE INDEX seed_xid IF NOT EXISTS FOR (n:_Seed) ON (n._xid)").consume()
             s.run("CALL db.awaitIndexes(300)").consume()
@@ -713,6 +721,10 @@ def main() -> None:
                     s.run(f"UNWIND $rows AS row MATCH (a:`{sl}` {{id: row.s}}) MATCH (b:`{dl}` {{id: row.d}}) "
                           f"MERGE (a)-[r:`{typ}`]->(b) SET r += row.p", rows=c).consume()
                 n_rels += len(rows)
+        if not args.live_scale:
+            import query_samples
+            more = query_samples.load_cartography(s)
+            n_nodes, n_rels = n_nodes + more[0], n_rels + more[1]
         total = s.run("MATCH (n) RETURN count(n) AS n").single()["n"]
         total_r = s.run("MATCH ()-[r]->() RETURN count(r) AS n").single()["n"]
     print(f"loaded {n_nodes} nodes / {n_rels} relationships in {time.time() - t0:.1f}s; "

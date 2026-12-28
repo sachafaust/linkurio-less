@@ -388,7 +388,7 @@ class WizSource(unittest.TestCase):
         self.assertEqual(w.answer("query A { graphSearch(query: { type: [FIREWALL], select: true, relationships: [{ negate: true, with: { type: [VIRTUAL_NETWORK] } }] }) { totalCount } }", {})[1]["data"]["graphSearch"]["totalCount"], 0)
         for where, n in (({"cvssScore": {"GREATER_THAN": 9}}, 1), ({"severity": {"NOT_EQUALS": ["HIGH"]}}, 1)):
             self.assertEqual(len([p for p in w.paths({"type": ["CVE"], "select": True, "where": where}, list(w.ESTATE.by_id))]), n, where)
-        self.assertEqual(len(list(w.paths({"type": ["VIRTUAL_MACHINE"], "select": True, "where": {"accessibleFrom_internet": {"EQUALS": True}}}, list(w.ESTATE.by_id)))), 4)
+        self.assertEqual(len(list(w.paths({"type": ["VIRTUAL_MACHINE"], "select": True, "where": {"accessibleFrom_internet": {"EQUALS": True}}}, list(w.ESTATE.by_id)))), 6)
         with self.assertRaises(ValueError):
             list(w.paths({"type": ["CVE"], "where": {"name": {"SOUNDS_LIKE": "x"}}}, list(w.ESTATE.by_id)))
         styles = json.loads((ROOT / "data" / "cartography_styles.json").read_text())["categories"]

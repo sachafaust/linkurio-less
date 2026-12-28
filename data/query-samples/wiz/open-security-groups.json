@@ -1,0 +1,25 @@
+{
+ "returns": {"nodes": 3, "links": 2},
+ "nodes": {
+  "account": {"type": "SUBSCRIPTION", "props": {"name": "springfield-sample", "cloudPlatform": "AWS", "nativeType": "account", "externalId": "9001"}},
+  "network": {"type": "VIRTUAL_NETWORK", "props": {"name": "sample-network", "cloudPlatform": "AWS", "nativeType": "vpc"}},
+  "web": {"type": "FIREWALL", "props": {"name": "sample-web-sg", "cloudPlatform": "AWS", "nativeType": "securityGroup", "isDefault": false}},
+  "data": {"type": "FIREWALL", "props": {"name": "sample-data-sg", "cloudPlatform": "AWS", "nativeType": "securityGroup", "isDefault": false}},
+  "http": {"type": "NETWORK_SECURITY_RULE", "props": {"name": "sample-web-sg allow 80", "cloudPlatform": "AWS", "inbound": true, "actionAllow": true}},
+  "https": {"type": "NETWORK_SECURITY_RULE", "props": {"name": "sample-web-sg allow 443", "cloudPlatform": "AWS", "inbound": true, "actionAllow": true}},
+  "postgres": {"type": "NETWORK_SECURITY_RULE", "props": {"name": "sample-data-sg allow 5432", "cloudPlatform": "AWS", "inbound": true, "actionAllow": true}},
+  "world": {"type": "IP_RANGE", "props": {"name": "0.0.0.0/0", "cidr": "0.0.0.0/0"}},
+  "office": {"type": "IP_RANGE", "props": {"name": "203.0.113.0/24", "cidr": "203.0.113.0/24"}}
+ },
+ "links": [
+  ["account", "CONTAINS", "network"],
+  ["network", "CONTAINS", "web"],
+  ["network", "CONTAINS", "data"],
+  ["web", "CONTAINS", "http"],
+  ["web", "CONTAINS", "https"],
+  ["data", "CONTAINS", "postgres"],
+  ["http", "CONTAINS_SRC_IP_RANGE", "world"],
+  ["https", "CONTAINS_SRC_IP_RANGE", "world"],
+  ["postgres", "CONTAINS_SRC_IP_RANGE", "office"]
+ ]
+}

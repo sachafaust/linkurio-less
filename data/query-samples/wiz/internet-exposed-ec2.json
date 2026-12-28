@@ -1,0 +1,14 @@
+{
+ "returns": {"nodes": 2, "links": 0},
+ "nodes": {
+  "account": {"type": "SUBSCRIPTION", "props": {"name": "springfield-sample", "cloudPlatform": "AWS", "nativeType": "account", "externalId": "9001"}},
+  "web": {"type": "VIRTUAL_MACHINE", "props": {"name": "sample-web", "cloudPlatform": "AWS", "nativeType": "virtualMachine", "region": "us-east-1", "status": "Active", "instanceType": "t3.large", "operatingSystem": "Linux", "accessibleFrom.internet": true}},
+  "bastion": {"type": "VIRTUAL_MACHINE", "props": {"name": "sample-bastion", "cloudPlatform": "AWS", "nativeType": "virtualMachine", "region": "us-east-1", "status": "Active", "instanceType": "t3.large", "operatingSystem": "Linux", "accessibleFrom.internet": true}},
+  "jobs": {"type": "VIRTUAL_MACHINE", "props": {"name": "sample-jobs", "cloudPlatform": "AWS", "nativeType": "virtualMachine", "region": "us-east-1", "status": "Active", "instanceType": "t3.large", "operatingSystem": "Linux", "accessibleFrom.internet": false}}
+ },
+ "links": [
+  ["account", "CONTAINS", "web"],
+  ["account", "CONTAINS", "bastion"],
+  ["account", "CONTAINS", "jobs"]
+ ]
+}

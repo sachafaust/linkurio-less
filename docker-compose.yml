@@ -7,7 +7,7 @@
 #   GRAPHQL_CLIENT_ID=gx-graphql GRAPHQL_CLIENT_SECRET=tinkerlab-graphql GRAPHQL_ADAPTER=wiz \
 #   .venv/bin/python server.py   # http://127.0.0.1:8744
 # run_local.py does all of this (and the same container names), so the two are interchangeable.
-# gx-graphql is a small Wiz-shaped fixture. It has no volume.
+# gx-graphql is a made-up Wiz-shaped estate (tools/wiz_sample.py). It has no volume.
 # The 15M node / 60M edge graph is `python3 run_local.py --live-scale` (heap 4G, page cache 8G).
 # This file keeps the small defaults.
 services:
@@ -30,8 +30,14 @@ services:
     ports:
       - "127.0.0.1:8791:8791"
     volumes:
-      - ./tools/graphql_fixture.py:/fixture.py:ro
-    command: ["python", "/fixture.py", "--host", "0.0.0.0", "--port", "8791"]
+      - ./tools/wiz_sample.py:/app/tools/wiz_sample.py:ro
+      - ./tools/graphql_fixture.py:/app/tools/graphql_fixture.py:ro
+      - ./graphql_source.py:/app/graphql_source.py:ro
+      - ./schema_cache.py:/app/schema_cache.py:ro
+      - ./diagnostics.py:/app/diagnostics.py:ro
+      - ./query_samples.py:/app/query_samples.py:ro
+      - ./data/query-samples:/app/data/query-samples:ro
+    command: ["python", "/app/tools/wiz_sample.py", "--host", "0.0.0.0", "--port", "8791"]
 volumes:
   gx-neo4j-data:
     name: gx-neo4j-data

@@ -3,9 +3,9 @@
 
     python3 tools/wiz_sample.py            # 127.0.0.1:8792
 
-tools/quest.py starts it when no Wiz connection is configured. It speaks what tools/graphql_fixture.py speaks,
-with the same test credentials, and it answers the saved queries of data/wiz-queries.json too. That fixture stays as
-small as the tests need it; this one is large enough to walk around in. Every name, id and address is invented, and
+run_local.py runs it in container gx-graphql, and tools/quest.py starts it when no Wiz connection is configured. It speaks
+what tools/graphql_fixture.py speaks, with the same test credentials, and it answers the saved queries of
+data/wiz-queries.json: the sample data of each one (data/query-samples/wiz) is part of the estate. Every name, id and address is invented, and
 the entity types and their links are a simplified picture of a cloud graph, not a copy of a tenant's schema.
 """
 from __future__ import annotations
@@ -24,6 +24,7 @@ for _place in (str(ROOT), str(ROOT / "tools")):
         sys.path.insert(0, _place)
 
 import graphql_fixture as fixture  # noqa: E402
+import query_samples  # noqa: E402
 from graphql_source import graph_search_query  # noqa: E402
 
 PORT = 8792
@@ -56,7 +57,7 @@ TYPES = {
     "DATA_FINDING": "classifier matches:Int", "MALWARE_INSTANCE": "verdict", "SECURITY_TOOL_FINDING": "severity",
 }
 MODEL = """
-CLOUD_ORGANIZATION contains SUBSCRIPTION; CLOUD_ORGANIZATION contains GOVERNANCE_POLICY; SUBSCRIPTION contains RESOURCE_GROUP VIRTUAL_NETWORK CLOUD_LOG_CONFIGURATION; SUBSCRIPTION locatedIn REGION; PROJECT owns SUBSCRIPTION REPOSITORY
+CLOUD_ORGANIZATION contains SUBSCRIPTION; CLOUD_ORGANIZATION contains GOVERNANCE_POLICY; SUBSCRIPTION contains RESOURCE_GROUP VIRTUAL_NETWORK VIRTUAL_MACHINE CLOUD_LOG_CONFIGURATION; SUBSCRIPTION locatedIn REGION; PROJECT owns SUBSCRIPTION REPOSITORY
 RESOURCE_GROUP contains VIRTUAL_MACHINE BUCKET DB_SERVER SERVERLESS KUBERNETES_CLUSTER; STORAGE_ACCOUNT contains BUCKET
 VIRTUAL_NETWORK contains SUBNET FIREWALL ROUTE_TABLE; SUBNET contains NETWORK_INTERFACE PRIVATE_ENDPOINT; ROUTE_TABLE contains NETWORK_ROUTING_RULE; ROUTE_TABLE appliesTo SUBNET; NETWORK_ROUTING_RULE routesTo GATEWAY NETWORK_APPLIANCE; GATEWAY attachedTo VIRTUAL_NETWORK
 PEERING connects VIRTUAL_NETWORK; FIREWALL contains NETWORK_SECURITY_RULE; FIREWALL protects NETWORK_INTERFACE LOAD_BALANCER; NETWORK_SECURITY_RULE containsSrcIpRange IP_RANGE; NETWORK_INTERFACE has NETWORK_ADDRESS
@@ -125,6 +126,19 @@ class Estate:
             self.near[a].append((b, word))
             self.near[b].append((a, word))
         return a
+
+
+def add_samples(e, only=None):
+    """The sample data of the built-in queries. An entity that the estate has already is the same one."""
+    nodes, links = query_samples.estate("wiz", only)
+    ids = {}
+    for (kind, name), props in nodes.items():
+        ids[kind, name] = ident = f"{kind.lower().replace('_', '-')}/{name}"
+        if ident not in e.by_id:
+            e.add(kind, **props)
+    for a, _link, b in links:
+        e.link(ids[a], ids[b])
+    return e
 
 
 def build():
@@ -250,7 +264,8 @@ def build():
     for i, sub in enumerate(subs.values()):
         group = add("RESOURCE_GROUP", f"{('shop', 'sandbox')[i]}-stack")
         link(sub, group), link(group, *([*buckets.values(), cluster] if i == 0 else ["db-server/stag-orders-db"]))
-    return e
+    add_samples(e)
+    return link(org, "subscription/springfield-sample") and e
 
 
 ESTATE = build()
@@ -351,9 +366,10 @@ def env(port):
 
 def main():
     parser = argparse.ArgumentParser(description="A made-up cloud estate behind a Wiz-shaped API")
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
-    httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"wiz sample on 127.0.0.1:{args.port}. Give server.py:\n" + "\n".join(f"  {k}={json.dumps(v)}" for k, v in env(args.port).items() if "SECRET" not in k), flush=True)
     httpd.serve_forever()
 

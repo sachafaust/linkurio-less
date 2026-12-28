@@ -1,0 +1,16 @@
+{
+ "returns": {"nodes": 4, "links": 3},
+ "nodes": {
+  "org": {"type": "GitHubOrganization", "props": {"id": "https://github.com/springfield-sample", "username": "springfield-sample", "name": "Springfield Sample"}},
+  "homer": {"type": "GitHubUser", "props": {"id": "https://github.com/homer-sample", "username": "homer-sample", "fullname": "Homer", "has_2fa_enabled": false}},
+  "apu": {"type": "GitHubUser", "props": {"id": "https://github.com/apu-sample", "username": "apu-sample", "fullname": "Apu", "has_2fa_enabled": false}},
+  "bart": {"type": "GitHubUser", "props": {"id": "https://github.com/bart-sample", "username": "bart-sample", "fullname": "Bart", "has_2fa_enabled": false}},
+  "lisa": {"type": "GitHubUser", "props": {"id": "https://github.com/lisa-sample", "username": "lisa-sample", "fullname": "Lisa", "has_2fa_enabled": true}}
+ },
+ "links": [
+  ["homer", "MEMBER_OF", "org"],
+  ["apu", "ADMIN_OF", "org"],
+  ["bart", "UNAFFILIATED", "org"],
+  ["lisa", "MEMBER_OF", "org"]
+ ]
+}
