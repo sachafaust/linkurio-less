@@ -33,4 +33,4 @@ export const presses = i => i.type === (i.kind === 'hand' ? 'tap' : 'press') && 
 /** A fist round the grip of a controller would carry the graph away. Both grips still hold it. */
 export const carries = i => i.type === 'drag' && i.verb === 'carry' && i.kind === 'controller';
 /** Ends the skill and selects these nodes. That is a step in the history, so Undo takes it back. */
-export function selectAll(kit, ids, text) { kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text, ms: 5000 }); }
+export function selectAll(kit, ids, text, edges = []) { kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(edges), last: null }, 'replace'); kit.cue('select'); kit.say({ text, ms: 5000 }); }
