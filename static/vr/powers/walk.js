@@ -3,7 +3,7 @@
 import { nearOf, route } from '../powers.js';
 import { drop, effect, glow, short, strips } from './_fx.js';
 import { causeOf, isCompute, isData, isFinding, isHolder, isIdentity, isKey, USED } from './_facts.js';
-import { actors, createWords, gone, plural, SAMPLE, seeded, timeIn } from './_stage.js';
+import { actors, createWords, gone, plural, SAMPLE, seeded, timeIn } from './_figures.js';
 import { createTwist, holds, pressed } from './_hands.js';
 
 export const LEG = 1.7, STAND = 0.38; // seconds from one stop to the next, and the part of it that the figure stands still

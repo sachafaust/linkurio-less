@@ -4,7 +4,7 @@ import { nearOf } from '../powers.js';
 import { drop, effect, glow, short, strips } from './_fx.js';
 import { isCompute, isData, isFinding, isHolder, isIdentity, isKey, today, USED } from './_facts.js';
 import { holds } from './_hands.js';
-import { actors, createWords, gone, plural, SAMPLE, seeded, timeIn } from './_stage.js';
+import { actors, createWords, gone, plural, SAMPLE, seeded, timeIn } from './_figures.js';
 
 export const DAYS = 90, MOST = 48; // older use counts as none; how many things are hung round somebody at once
 const FALL = 0.75, WIDE = 1.35, DEEP = 0.62, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = x => x * x * (3 - 2 * x), rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16) / 255);

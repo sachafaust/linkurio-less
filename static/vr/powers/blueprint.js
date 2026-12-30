@@ -4,7 +4,7 @@
 import { drop, effect, glow, short, strips } from './_fx.js';
 import { isCompute, isData, isFinding, isHolder, isIdentity } from './_facts.js';
 import { holds, pressed } from './_hands.js';
-import { createWords, gone, plural, SAMPLE, seeded } from './_stage.js';
+import { createWords, gone, plural, SAMPLE, seeded } from './_figures.js';
 
 export const ROOM = 220; // so many things find room on the sheet and can still be told apart
 const COME = 1.15, SNAP = 0.13, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = x => x * x * (3 - 2 * x), rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16) / 255);

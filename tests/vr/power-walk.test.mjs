@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { nearOf } from '../../static/vr/powers.js';
 import { clockText, lastsText, oddHour, sampleWalk, walksOf, wayFrom } from '../../static/vr/powers/walk.js';
-import { actors, seeded } from '../../static/vr/powers/_stage.js';
+import { actors, seeded } from '../../static/vr/powers/_figures.js';
 
 const node = (id, category, props = {}) => ({ id, kind: 'node', category, labels: [category], props });
 const graph = (nodes, links) => { const index = new Map(nodes.map((n, i) => [n.id, i])); return { nodes, index, hidden: new Uint8Array(nodes.length), curveHidden: new Uint8Array(links.length), curves: links.map(([a, b, type = 'R', props = {}]) => ({ a: index.get(a), b: index.get(b), type, props })) }; };
