@@ -4,13 +4,10 @@ import { isHolder, owners } from './_facts.js';
 import { bareFist, drop, effect, short, strips } from './_fx.js';
 import { rgb } from './_draw.js';
 import { createFacing, createTag } from './_tag.js';
-import { carries, createSpread, offRay, plainLink, plural, presses, selectAll } from './_engineer.js';
+import { carries, counts, createSpread, gone, offRay, plainLink, plural, presses, selectAll } from './_engineer.js';
 
 // ---------- groups and walls: pure --------------------------------------------------------------
 const NET = /(Vpc|VPC|VirtualNetwork|GCPVpc|Network)$/, NETS = ['vpcid', 'vpc_id', 'vpcId', 'vnet_id', 'network_id', 'network'], MANY = 14;
-const gone = (G, i) => !!(G.hidden[i] || G.grey?.[i]);
-/** Links that a wall can stop. That something belongs to an account is no traffic, so links to the account itself do not count. */
-export const counts = (G, k) => { const c = G.curves[k]; return c.a !== c.b && !G.curveHidden?.[k] && !G.curveGrey?.[k] && !gone(G, c.a) && !gone(G, c.b) && !isHolder(G.nodes[c.a]) && !isHolder(G.nodes[c.b]); };
 /** Nodes without a group join the nearest one that has: what hangs on something stands on its side. */
 function fill(G, keys) {
   const near = G.nodes.map(() => []); G.curves.forEach((c, k) => { if (counts(G, k)) { near[c.a].push(c.b); near[c.b].push(c.a); } }); const out = [...keys], q = []; out.forEach((k, i) => { if (k != null) q.push(i); }); for (let h = 0; h < q.length; h++) for (const j of near[q[h]]) if (out[j] == null) { out[j] = out[q[h]]; q.push(j); } return out;

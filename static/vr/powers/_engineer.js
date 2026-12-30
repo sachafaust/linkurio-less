@@ -1,5 +1,7 @@
 // What the skills of the security engineer share: plain words for a type, words in space that do not pile up, and a ray that meets a point.
 // Not a power. kit.THREE comes in as an argument, so the fast tests can load this file.
+import { isHolder } from './_facts.js';
+
 export const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 /** 'AWSEC2SecurityGroup' as one says it: 'security group'. */
 export function plainType(c) {
@@ -8,6 +10,10 @@ export function plainType(c) {
 }
 /** 'MEMBER_OF_DNS_ZONE' as one says it. */
 export const plainLink = t => String(t || 'link').replace(/_/g, ' ').toLowerCase();
+
+export const gone = (G, i) => !!(G.hidden[i] || G.grey?.[i]);
+/** Links that somebody can walk along or a wall can stop. That something belongs to an account is no way from here to there, so links to the account itself do not count. */
+export const counts = (G, k) => { const c = G.curves[k]; return c.a !== c.b && !G.curveHidden?.[k] && !G.curveGrey?.[k] && !gone(G, c.a) && !gone(G, c.b) && !isHolder(G.nodes[c.a]) && !isHolder(G.nodes[c.b]); };
 
 /** Moves boxes apart, up or down, the least that is needed. boxes: [{ x, y, w, h }] with half sizes; the first ones stay. Gives how far each one goes. Pure. */
 export function spread(boxes, pad = 0.006) {

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../../static/vr/powers.js'; // first: the powers and their list import each other
-import { counts, createSlam, cutBy, groupings, part, wallsOf } from '../../static/vr/powers/doors.js';
+import { counts } from '../../static/vr/powers/_engineer.js';
+import { createSlam, cutBy, groupings, part, wallsOf } from '../../static/vr/powers/doors.js';
 
 /** Nodes as [category, props], links as [a, b, type]. */
 const graph = (nodes, pairs) => { const G = { nodes: nodes.map(([category, props = {}], i) => ({ id: 'n' + i, kind: 'node', category, labels: [category], props })), curves: pairs.map(([a, b, type = 'X']) => ({ a, b, type, count: 1 })), hidden: new Uint8Array(nodes.length), curveHidden: new Uint8Array(pairs.length) }; G.adj = G.nodes.map((_, i) => G.curves.filter(c => c.a === i || c.b === i).map(c => ({ to: c.a === i ? c.b : c.a }))); return G; };
