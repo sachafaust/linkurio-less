@@ -94,7 +94,7 @@ export function card(kit, { w = 720, h = 330, wide = 17, order = 8 } = {}) {
 const VS = 'attribute vec4 aHow; attribute vec3 aColor; varying vec2 vUv; varying vec4 vHow; varying vec3 vC; void main() { vUv = uv; vHow = aHow; vC = aColor; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }'; // aHow: 1 when it has a picture, light, which room or door, -
 const FS = `uniform sampler2D map; uniform float hot, show, dark; uniform vec3 paper; varying vec2 vUv; varying vec4 vHow; varying vec3 vC;
 void main() { float on = 1. - step(0.5, abs(vHow.z - hot)); vec3 wall = mix(paper, vC, (dark > 0.5 ? 0.40 : 0.34) * vHow.y + 0.26 * on); vec4 t = texture2D(map, vUv); vec3 c = vHow.x > 0.5 ? wall * (1. - t.a) + t.rgb : wall; gl_FragColor = vec4(c, show); }`;
-const R = 2.45, COL = 33 * Math.PI / 180, ROW = 0.68, TOP = [1.04, 0.36, -0.32], DOORS = [66, -66, 86, -86, 106, -106].map(a => a * Math.PI / 180); // metres and angles: a wall of three by three, bent round the wearer, and doors at its two ends
+const R = 2.9, COL = 28 * Math.PI / 180, ROW = 0.68, TOP = [1.04, 0.36, -0.32], DOORS = [54, -54, 73, -73, 92, -92].map(a => a * Math.PI / 180); // metres and angles: a wall of three by three, bent round the wearer, and doors at its two ends
 
 /** The rooms round the wearer. put() paints a building, hit() says what a ray meets: 0 to 8 a room, 9 and up a door, -1 nothing. */
 export function createRooms(kit) {
