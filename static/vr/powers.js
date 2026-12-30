@@ -6,6 +6,7 @@
 // what links them, a wall that stood somewhere stands there again afterwards, and the selection and what was pulled out are as they were.
 //
 // A file in powers/ exports { name, label, icon, line, how, rooms, loose, needs(kit), start(kit, args), schema }.
+//   sample: a line that says it runs on made-up data as long as the real data is not there. Left out: it needs none.
 //   schema: what is said in the data schema instead: { label, line, how, needs }, each of them optional. inRoom() puts it in.
 //   line: one short sentence for the picker. how: { controller, hand, mouse }, what to do first. rooms: both when left out.
 //   loose: the graph may have any size and place while it runs. In the data schema the wall then stands in front of the wearer, not round them. needs: a reason why it cannot start now, or null.
@@ -26,6 +27,7 @@
 //     hide           objects that a clean screenshot leaves out
 //     stop(why)      puts everything back. why: 'close' | 'room' | 'changed' | 'other' | 'exit'
 // How one gets out is the same for all of them and nothing that a power decides: exit.js, and `close` in input.js.
+import './ink.js';
 import { fingertip } from './powers/_fx.js';
 import { hops, nearOf, route } from './powers/_ways.js';
 import globe from './powers/globe.js';
@@ -35,13 +37,48 @@ import blade from './powers/blade.js';
 import web from './powers/web.js';
 import hole from './powers/hole.js';
 import lens from './powers/lens.js';
+import rules from './powers/rules.js';
+import faults from './powers/faults.js';
+import gravity from './powers/gravity.js';
+import river from './powers/river.js';
+import rain from './powers/rain.js';
+import ghosts from './powers/ghosts.js';
+import motif from './powers/motif.js';
+import worlds from './powers/worlds.js';
+import shape from './powers/shape.js';
+import onion from './powers/onion.js';
+import scent from './powers/scent.js';
+import night from './powers/night.js';
+import tower from './powers/tower.js';
+import garbage from './powers/garbage.js';
+import board from './powers/board.js';
+import walk from './powers/walk.js';
+import dominoes from './powers/dominoes.js';
+import doors from './powers/doors.js';
+import tripwires from './powers/tripwires.js';
+import city from './powers/city.js';
+import shrink from './powers/shrink.js';
+import blueprint from './powers/blueprint.js';
 
 export { hops, nearOf, route };
 export const POWERS = [globe, shockwave, time, blade, web, hole, lens];
+/** All there is, by discipline: the tabs on the wrist and the groups of the full list. tip: what the discipline is for. */
+export const DISCIPLINES = [
+  { id: 'powers', label: 'Powers', color: '#ffa04d', icon: globe.icon, finger: 'index', list: POWERS },
+  { id: 'science', label: 'Data science', color: '#b79cff', icon: rain.icon, finger: 'middle', list: [rules, faults, gravity, river, rain, ghosts, motif, worlds, shape, onion] },
+  { id: 'hunter', label: 'Threat hunter', color: '#ff7d70', icon: scent.icon, finger: 'ring', list: [scent, night, tower, garbage, board, walk] },
+  { id: 'engineer', label: 'Security engineer', color: '#6cc4ff', icon: doors.icon, finger: 'pinky', list: [dominoes, doors, tripwires, city, shrink, blueprint] },
+];
+export const SKILLS = DISCIPLINES.flatMap(d => d.list), ROW = 7;
+export const disciplineOf = id => DISCIPLINES.find(d => d.id === id) || DISCIPLINES[0], homeOf = name => DISCIPLINES.find(d => d.list.some(p => p.name === name)) || DISCIPLINES[0];
+/** The six of a long discipline that stand on the wrist: the chosen ones, in the order of the list. pins: names, or nothing for the first six. */
+export function pinned(d, pins) { if (d.list.length <= ROW) return d.list.map(p => p.name); const all = d.list.map(p => p.name), good = all.filter(n => pins?.includes(n)); for (const n of all) if (good.length < ROW - 1 && !good.includes(n)) good.push(n); return all.filter(n => good.includes(n)).slice(0, ROW - 1); }
+/** What stands on the wrist for a discipline: names, and 'all' at the end when there are more. */
+export const rowOf = (d, pins) => (d.list.length <= ROW ? pinned(d) : [...pinned(d, pins), 'all']);
 let where = 'graph'; const said = new Map(); // the room the last power was started in
 /** A power with the words it has in this room. */
 export function inRoom(p, room) { if (!p || room !== 'model' || !p.schema) return p; if (!said.has(p)) said.set(p, { ...p, ...p.schema }); return said.get(p); }
-export const powerOf = (name, room = where) => inRoom(POWERS.find(p => p.name === name), room) || null;
+export const powerOf = (name, room = where) => inRoom(SKILLS.find(p => p.name === name), room) || null;
 export const canUse = (p, room) => (p.rooms || ['graph', 'model']).includes(room);
 
 const JUMP = 10; // metres per second: no hand is that fast. The headset lost it and found it elsewhere, and that is no throw and no punch

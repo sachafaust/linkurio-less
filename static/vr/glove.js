@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { FONT, fit, inkOn, wrap } from './panels/_kit.js';
 import { controllerModel } from './help.js';
 import { DISH, kindOf, nameOf } from './gloveplan.js';
+import { LINES, drawIcon as inkIcon, linesOf } from './ink.js';
 
 const DEG = Math.PI / 180, TAU = Math.PI * 2, U = 36, R = 0.5, M = R * DEG, PARTS = 20, BONES = 27, ARM = 25, GRIP = 26, WORN = 43.2, FRONT = 33, LOST = 0.3, EDGE = 5;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k, soft = (a, b, v) => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
@@ -297,7 +298,7 @@ const PARENT = NAMES.map((_, i) => (i === 0 ? -1 : (i - 1) % 5 === 0 || i === 1 
 // ---------- the pair --------------------------------------------------------------------------------------------------
 export function createGloves({ scene, theme = 'dark', icons = {}, ready = () => {} }) {
   const cloth = garment(), face = document.createElement('canvas'); face.width = face.height = 512; const fg = face.getContext('2d'), screens = new THREE.CanvasTexture(face); screens.flipY = false; screens.colorSpace = THREE.SRGBColorSpace; screens.anisotropy = 4; const paths = new Map(); let clock = 0, uploads = 0; ready(cloth.color); ready(cloth.relief);
-  const icon = (g, name, x, y, size, color) => { const d = icons[name]; if (!d) return false; let p = paths.get(name); if (!p) paths.set(name, p = new Path2D(d)); g.save(); g.translate(x, y); g.scale(size / 24, size / 24); g.translate(-12, -12); g.fillStyle = color; g.fill(p); g.restore(); return true; };
+  const icon = (g, name, x, y, size, color) => { const d = icons[name]; if (!d) return false; g.save(); g.translate(x, y); g.scale(size / 24, size / 24); g.translate(-12, -12); g.fillStyle = color; inkIcon(g, d, paths); g.restore(); return true; };
   const text = (g, t, x, y, size, color, weight = 600, most = 1e4, align = 'center') => { let n = Math.round(size); g.font = `${weight} ${n}px ${FONT}`; while (n > size * 0.72 && g.measureText(t).width > most) g.font = `${weight} ${--n}px ${FONT}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(fit(String(t), most, n, weight), x, y + n * 0.05); };
   const medal = (g, p, x, y, r) => { const color = p.here === false ? '#565c67' : p.color; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = color; g.fill(); const s = g.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r); s.addColorStop(0, '#ffffff50'); s.addColorStop(0.6, '#ffffff00'); s.addColorStop(1, '#00000055'); g.fillStyle = s; g.fill(); if (!icon(g, p.icon, x, y, r * 1.2, inkOn(color))) text(g, p.letter || '', x, y, r, inkOn(color)); };
   const wipe = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({ vertexShader: WIPE_V, fragmentShader: WIPE_F, transparent: true, colorWrite: false, depthFunc: THREE.AlwaysDepth })); Object.assign(wipe, { name: 'glove-wipe', renderOrder: FRONT - 0.1, frustumCulled: false, visible: false, raycast() {} }); scene.add(wipe);

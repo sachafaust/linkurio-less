@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { fromKeyboard, field as newField, keys, place as placeCaret, press as pressKey } from './text.js';
 import { BAR, CREAM, FONT, List, MONO, PAD, T, THEMES, U, bareHost, fit, flat, forgetWidths, frame, inkOn, measure, sameOps, wrap } from './panels/_kit.js';
+import { drawIcon as inkIcon } from './ink.js';
 import FRAME from './panels/_frame.js';
 
 export { THEMES };
@@ -49,8 +50,8 @@ const ONE_AT_A_TIME = new Set(['tool', 'search', 'center', 'left']);
 // ---------- painting --------------------------------------------------------------------
 const paths = new Map();
 function drawIcon(g, icons, name, cx, cy, size, color, flip) {
-  const d = icons?.[name]; if (!d) return false; let p = paths.get(name); if (!p) paths.set(name, p = new Path2D(d));
-  g.save(); g.translate(cx, cy); g.scale(size / 24 * (flip ? -1 : 1), size / 24); g.translate(-12, -12); g.fillStyle = color; g.fill(p); g.restore(); return true;
+  const d = icons?.[name]; if (!d) return false;
+  g.save(); g.translate(cx, cy); g.scale(size / 24 * (flip ? -1 : 1), size / 24); g.translate(-12, -12); g.fillStyle = color; inkIcon(g, d, paths); g.restore(); return true;
 }
 function drawOps(g, ops, icons, y0, y1) {
   g.textBaseline = 'alphabetic';

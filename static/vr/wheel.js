@@ -3,6 +3,7 @@
 // aiming uploads nothing: the lit slice is a small mesh over the plate that shows the second picture.
 import * as THREE from 'three';
 import { FONT, wrap } from './panels/_kit.js';
+import { drawIcon as inkIcon } from './ink.js';
 
 const DEG = Math.PI / 180, STEP = 45, DEAD = 4, BACK = 3.4, STICKY = 7; // degrees the ray moves: out of the middle, back into it, and past the edge of a slice before the next one takes over
 const HALF = 12, HOLE = 0.335, FRONT = 41; // degrees from the middle to the rim as the eye sees it, the part of it that is the hole, and drawn over every panel, under the hands
@@ -34,7 +35,7 @@ export function createWheel({ scene, icons = {}, theme = 'dark' }) {
     for (let k = 0; k < 8; k++) for (let i = 0; i < N; i++) { const o = (k * (N + 1) + i) * 2; idx.push(o, o + 2, o + 1, o + 2, o + 3, o + 1); }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(idx); q.userData.run = N * 6; return q;
   }
-  function icon(name, x, y, size, color) { const d = icons[name]; if (!d) return; g.save(); g.translate(x, y); g.scale(size / 24, size / 24); g.translate(-12, -12); g.fillStyle = color; g.fill(new Path2D(d)); g.restore(); }
+  function icon(name, x, y, size, color) { const d = icons[name]; if (!d) return; g.save(); g.translate(x, y); g.scale(size / 24, size / 24); g.translate(-12, -12); g.fillStyle = color; inkIcon(g, d); g.restore(); }
   /** One line, smaller when it is too wide. */
   function line(s, x, y, size, weight, color, most, least = 1.15) { let k = size; const set = () => { g.font = `${weight} ${Math.round(k * PX)}px ${FONT}`; }; for (set(); k > least && g.measureText(s).width > most; set()) k -= 0.05; g.fillStyle = color; g.fillText(s, x, y, most); }
   function paint() {
