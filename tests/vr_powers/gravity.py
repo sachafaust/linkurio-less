@@ -73,6 +73,9 @@ def well(b, url, hand):
         expect(len(s["wells"]) == 1 and s["wells"][0]["i"] == i and s["wells"][0]["p"] > 0.35, s)
         deep = s["wells"][0]["p"]
         expect(D.js(pg, "__vr.powers.uses(0) || __vr.powers.uses(1)"), "the hand is not said to be busy")
+        D.js(pg, TWIST, ["right", -0.45])
+        pg.wait_for_timeout(200)
+        expect(D.js(pg, ST)["level"] == s["level"], "a wrist that only turns along sets the reach")
         D.js(pg, TWIST, ["right", -0.95])
         pg.wait_for_timeout(200)
         t = D.js(pg, ST)
@@ -102,6 +105,10 @@ def well(b, url, hand):
         s = D.js(pg, ST)
         text = D.ops(pg, "power")
         expect("both" in text, text)
+        D.js(pg, "i => __vr.run({ cmd: 'hide', args: { ids: [__vr.id(i)] } })", i)
+        pg.wait_for_function(f"{ST}.wells.length === 1 && !{ST}.wells.some(w => w.i === {i})", timeout=5000)  # what is hidden pulls no more
+        D.js(pg, "void __vr.run({ cmd: 'undo' })")
+        pg.wait_for_function(f"!__vr.S.G.hidden[{i}]")
         D.press(pg, "power", "clear")
         calm(pg)
         expect(not D.js(pg, ST)["wells"], "a well is left")
