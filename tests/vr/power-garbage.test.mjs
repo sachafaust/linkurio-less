@@ -10,7 +10,7 @@ const graph = (nodes, links) => { const adj = nodes.map(() => []); links.forEach
 test('says in words how long, and why', () => {
   assert.equal(span(3.2 * 365 * DAY), '3 years'); assert.equal(span(100 * DAY), '3 months'); assert.equal(span(12 * DAY), '12 days'); assert.equal(span(DAY), '1 day');
   assert.deepEqual(reasons(node('AccountAccessKey', { name: 'tmp-key', lastuseddate: ago(1200) }), { now, owned: false }).why, ['Not used for 3 years', 'Its name says "tmp"', 'Nobody here owns it']);
-  assert.deepEqual(reasons(node('AWSEC2Instance', { name: 'web', state: 'stopped' }), { now }).why, ['Its state is "stopped"']); assert.equal(reasons(node('AWSEC2Instance', { name: 'latest', state: 'running' }), { now }).score, 0, 'latest is not a test');
+  assert.deepEqual(reasons(node('AWSEC2Instance', { name: 'web', state: 'stopped' }), { now }).why, ['Its state is "stopped"']); assert.deepEqual(reasons(node('OktaUser', { name: 'u', enabled: false }), { now }).why, ['It is switched off']); assert.equal(reasons(node('AWSEC2Instance', { name: 'latest', state: 'running' }), { now }).score, 0, 'latest is not a test');
 });
 test('what is in use is no trash', () => {
   assert.equal(reasons(node('AWSRDSInstance', { name: 'shop', state: 'available' }), { now }).score, 0, 'an available database runs'); assert.equal(reasons(node('EBSVolume', { name: 'v', state: 'available' }), { now }).score, 2); assert.equal(reasons(node('EBSVolume', { name: 'v', state: 'available' }), { now, used: true }).score, 0, 'the canvas shows who uses it');
