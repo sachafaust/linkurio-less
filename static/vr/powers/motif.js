@@ -7,6 +7,7 @@ import { bareFist, drop, strips } from './_fx.js';
 import { rgb } from './_draw.js';
 import { createFacing } from './_tag.js';
 import { holds, pressed } from './_hands.js';
+import { putAway, withoutCard } from './_scenery.js';
 import { createCard, createStage, font, line, plain, plural, random, smooth } from './_stage.js';
 
 export const MOST = 5, COPIES = 40, STEPS = 400000; // corners, shuffled copies, and how many steps one count may take
@@ -57,7 +58,7 @@ export function commonShape(net, near = () => 0) {
 /** What the count means: { text, sure }. counts: of the shuffled copies. */
 export function verdict(n, counts) {
   const mean = counts.reduce((a, b) => a + b, 0) / Math.max(1, counts.length), top = Math.max(...counts), low = Math.min(...counts), about = mean >= 1 ? `about ${Math.round(mean).toLocaleString('en-US')}` : mean > 0 ? 'less than 1' : 'never';
-  return { mean, about, text: n > top && n > mean * 1.3 ? (mean === 0 ? 'Chance never makes it' : mean < 1 ? 'Far more than chance makes' : n / mean >= 1.8 ? `${Math.max(2, Math.round(n / Math.round(mean)))} times what chance makes` : 'More than chance makes') : n < low && n < mean * 0.77 ? 'Rarer than by chance' : 'No more than chance makes', high: n > top && n > mean * 1.3 };
+  return { mean, about, text: n > top && n > mean * 1.3 ? (mean === 0 ? `None in ${counts.length} shuffled copies` : mean < 1 ? 'Far more than chance makes' : n / mean >= 1.8 ? `${Math.max(2, Math.round(n / Math.round(mean)))} times what chance makes` : 'More than chance makes') : n < low && n < mean * 0.77 ? 'Rarer than by chance' : 'No more than chance makes', high: n > top && n > mean * 1.3 };
 }
 /** The bars of the small picture: { from, step, bars: how many copies, at: where the real count stands, 0 to 1, last }. */
 export function bins(n, counts, most = 7) { const top = Math.max(1, ...counts), step = Math.max(1, Math.ceil((top + 1) / most)), bars = Array(Math.floor(top / step) + 1).fill(0); for (const c of counts) bars[Math.floor(c / step)]++; const last = Math.max(n * 1.12, step * bars.length); return { step, bars, last, at: n / last }; }
@@ -73,7 +74,7 @@ export default {
   how: { controller: 'Hold the trigger and draw over 3 to 5 linked nodes, or press them one by one', hand: 'Pinch and draw over 3 to 5 linked nodes, or pinch them one by one', mouse: 'Hold the button and draw over 3 to 5 linked nodes, or click them one by one' },
   needs: kit => (commonShape(netOf(kit.S.G)) ? null : 'It needs at least 3 linked nodes on your canvas'),
   start(kit) {
-    const { THREE, S } = kit, V = () => new THREE.Vector3(), stage = createStage(kit), { box } = stage, v = V(), w = V(), face = createFacing(kit), still = () => !!kit.prefs.reduceMotion, icons = globalThis.window?.ICONS || {}, paths = new Map();
+    const { THREE, S } = kit, V = () => new THREE.Vector3(), stage = createStage(kit, 2.1, withoutCard(kit)), { box } = stage, v = V(), w = V(), face = createFacing(kit), still = () => !!kit.prefs.reduceMotion, icons = globalThis.window?.ICONS || {}, paths = new Map();
     const wide = 0.36, card = createCard(kit, stage, wide, 0.38), chart = createCard(kit, stage, wide, 0.25), left = box.l + wide / 2, cardAt = stage.at(left, box.t - 0.19), chartAt = stage.at(left, box.b + 0.125), middle = stage.at((box.l + wide + 0.05 + box.r) / 2, (box.t + box.b) / 2);
     let G = null, net = null, home = null, out = null, curveOf = null, ids = [], any = new Set(), auto = true, spots = [], found = null, work = null, masks = null, wave = null, clock = 0, painted = 0, drawing = null, grab = null, fly = null, glowOld = true; const beams = strips(THREE, kit.graph, 1500, face.head, 2);
     const look = i => kit.style.node(G.nodes[ids[i]]), shape = () => { const s = shapeOf(net, ids); any.forEach(i => { s.cats[i] = ANY; }); return s; };
@@ -135,7 +136,7 @@ export default {
     function nextCorner() { const now = any.size === 1 ? [...any][0] : any.size ? ids.length : -1; any.clear(); if (now + 1 < ids.length) any.add(now + 1); kit.cue('press'); solve(); } // each press turns the next one, and then none
     function keep() { const list = G.nodes.filter((_, i) => found.lit[i]).map(n => n.id), text = `Selected the ${plural(list.length, 'node')} of ${plural(found.n, 'match', 'matches')}`; kit.stop('close'); kit.app.setSel({ nodes: new Set(list), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text, ms: 5000 }); }
 
-    load(); { const mid = middle, d = i => Math.hypot(home[i * 3] - mid.x, home[i * 3 + 1] - mid.y, home[i * 3 + 2] - mid.z), chosen = G.nodes.map((n, i) => (S.sel.nodes.has(n.id) && net.cat[i] >= 0 ? i : -1)).filter(i => i >= 0); let own = null; if (chosen.length >= 3 && chosen.length <= MOST) { const s = shapeOf(net, chosen); if (orderOf(net, s)) own = chosen; } ids = [...(own || commonShape(net, d) || [])]; if (ids.length >= 3) solve(); }
+    load(); { const mid = middle, d = i => Math.hypot(home[i * 3] - mid.x, home[i * 3 + 1] - mid.y, home[i * 3 + 2] - mid.z), chosen = G.nodes.map((n, i) => (S.sel.nodes.has(n.id) && net.cat[i] >= 0 ? i : -1)).filter(i => i >= 0); let own = null; if (chosen.length >= 3 && chosen.length <= MOST) { const s = shapeOf(net, chosen); if (orderOf(net, s)) own = chosen; } ids = [...(own || commonShape(net, d) || [])]; if (ids.length >= 3) solve(); } const bring = putAway(kit);
 
     /** The stencil in a hand: the grip or a fist takes it where the ray meets it. Let go, and it flies at the graph and lights the matches again. */
     function hold(dt) {
@@ -168,7 +169,7 @@ export default {
       changed(g, same) { if (!same) return false; load(); if (ids.some(i => net.cat[i] < 0)) fresh(); else if (ids.length >= 3) solve(); else tracing(); return true; },
       /** For the tests. */
       state: () => ({ ids: [...ids], any: [...any], auto, n: found?.n ?? null, full: found?.full, counts: found?.counts || [], lit: found ? [...found.lit.keys()].filter(i => found.lit[i]) : [], done: !!found && !wave && !work, links: found?.s.links, grab: grab?.src || null, flying: !!fly, spots: spots.map(([x, y]) => { card.mesh.updateWorldMatrix(true, false); return v.set(x / card.W - 0.5, 0.5 - y / card.H, 0).applyMatrix4(card.mesh.matrixWorld).toArray(); }), next: [...new Set(ids.flatMap(i => net.near[i]))].filter(i => !ids.includes(i)) }),
-      stop() { card.dispose(); chart.dispose(); drop(beams.mesh); },
+      stop() { bring(); card.dispose(); chart.dispose(); drop(beams.mesh); },
     };
   },
 };

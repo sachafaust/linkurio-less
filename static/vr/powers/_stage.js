@@ -11,8 +11,8 @@ export const smooth = t => { const x = Math.max(0, Math.min(1, t)); return x * x
 export function random(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 /** far: metres to the middle of the stage. box: what is free, as tangents. */
-export function createStage(kit, far = 2.1) {
-  const { THREE } = kit, v = new THREE.Vector3(), w = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), R = kit.space.room(), one = new THREE.Vector3();
+export function createStage(kit, far = 2.1, free = undefined) { // free: which part of the view, as ui.free() says it, when a panel is about to go
+  const { THREE } = kit, v = new THREE.Vector3(), w = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), R = kit.space.room(free), one = new THREE.Vector3();
   const box = { l: Math.max(-0.74, R.l), r: Math.min(0.74, R.r), t: Math.min(0.46, R.t), b: Math.max(-0.30, R.b + 0.07) }, scale = kit.graph.getWorldScale(new THREE.Vector3()).x;
   /** x, y: tangents. deep: metres behind the stage. A place in the graph. */
   const at = (x, y, deep = 0, out = new THREE.Vector3()) => { const d = far + deep; v.set(x * d, y * d, -d).applyAxisAngle(X, -R.g); kit.rig.localToWorld(v); return kit.local(v, out); };
