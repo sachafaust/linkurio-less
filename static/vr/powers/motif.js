@@ -57,7 +57,7 @@ export function commonShape(net, near = () => 0) {
 /** What the count means: { text, sure }. counts: of the shuffled copies. */
 export function verdict(n, counts) {
   const mean = counts.reduce((a, b) => a + b, 0) / Math.max(1, counts.length), top = Math.max(...counts), low = Math.min(...counts), about = mean >= 1 ? `about ${Math.round(mean).toLocaleString('en-US')}` : mean > 0 ? 'less than 1' : 'none';
-  return { mean, about, text: n > top && n > mean * 1.3 ? (mean < 0.05 ? 'Chance never makes it' : mean < 1 ? 'Far more than chance makes' : n / mean >= 1.8 ? `${Math.max(2, Math.round(n / Math.round(mean)))} times what chance makes` : 'More than chance makes') : n < low && n < mean * 0.77 ? 'Rarer than by chance' : 'No more than chance makes', high: n > top && n > mean * 1.3 };
+  return { mean, about, text: n > top && n > mean * 1.3 ? (mean === 0 ? 'Chance never makes it' : mean < 1 ? 'Far more than chance makes' : n / mean >= 1.8 ? `${Math.max(2, Math.round(n / Math.round(mean)))} times what chance makes` : 'More than chance makes') : n < low && n < mean * 0.77 ? 'Rarer than by chance' : 'No more than chance makes', high: n > top && n > mean * 1.3 };
 }
 /** The bars of the small picture: { from, step, bars: how many copies, at: where the real count stands, 0 to 1, last }. */
 export function bins(n, counts, most = 7) { const top = Math.max(1, ...counts), step = Math.max(1, Math.ceil((top + 1) / most)), bars = Array(Math.floor(top / step) + 1).fill(0); for (const c of counts) bars[Math.floor(c / step)]++; const last = Math.max(n * 1.12, step * bars.length); return { step, bars, last, at: n / last }; }
@@ -79,7 +79,7 @@ export default {
     const look = i => kit.style.node(G.nodes[ids[i]]), shape = () => { const s = shapeOf(net, ids); any.forEach(i => { s.cats[i] = ANY; }); return s; };
     function load() {
       const fresh = G?.nodes.length !== S.G.nodes.length; G = S.G; net = netOf(G); curveOf = new Map(); G.curves.forEach((c, k) => { if (c.a === c.b || G.curveHidden[k]) return; const key = Math.min(c.a, c.b) * net.n + Math.max(c.a, c.b); curveOf.set(key, [...(curveOf.get(key) || []), k]); });
-      const l = box.l + wide + 0.05; home = stage.fill(S.rest, G.nodes.map((_, i) => i).filter(i => !G.hidden[i]), (l + box.r) / 2, (box.t + box.b) / 2, (box.r - l) / 2, (box.t - box.b) / 2); if (fresh || !out) out = Float32Array.from(S.pos);
+      const l = box.l + wide + 0.05; home = stage.fill(S.rest, G.nodes.map((_, i) => i).filter(i => !G.hidden[i]), (l + box.r) / 2, (box.t + box.b) / 2 + 0.04, (box.r - l) / 2, (box.t - box.b) / 2 - 0.04); if (fresh || !out) out = Float32Array.from(S.pos);
     }
     // ---------- the two cards
     function paintCard() {
@@ -140,12 +140,12 @@ export default {
     /** The stencil in a hand: the grip or a fist takes it where the ray meets it. Let go, and it flies at the graph and lights the matches again. */
     function hold(dt) {
       if (!found || fly) return; if (!grab) { for (const s of kit.sources()) if (s.kind !== 'mouse' && s.tracked && holds(kit, s) && !grab) { if (taken.has(s.id)) continue; taken.add(s.id); if (card.hit(s.ray, 0.15) || kit.palm(s, v) && kit.inGraph(v, w).distanceTo(card.mesh.position) < stage.size(0.3)) { grab = { src: s.id, at: card.mesh.position.clone(), t: 0 }; kit.cue('grab', { src: s.id }); kit.touch(); } } for (const id of [...taken]) { const s = kit.source(id); if (!s || !holds(kit, s)) taken.delete(id); } return; }
-      const s = kit.source(grab.src); grab.t += dt; if (s?.tracked && holds(kit, s) && kit.palm(s, v)) { v.addScaledVector(w.fromArray(s.ray.d), 0.32); v.y += 0.1; const eye = v.distanceTo(kit.head.pos); if (eye < 0.55) v.sub(kit.head.pos).setLength(0.55).add(kit.head.pos); kit.inGraph(v, w); grab.at.lerp(w, still() ? 1 : 1 - Math.exp(-dt * 14)); return; }
-      const go = grab.t > 0.25; fly = go ? { from: grab.at.clone(), t: 0 } : null; if (go) kit.cue('whoosh', { src: grab.src }); grab = null; kit.touch();
+      const s = kit.source(grab.src); grab.t += dt; if (s?.tracked && holds(kit, s) && kit.palm(s, v)) { v.addScaledVector(w.fromArray(s.ray.d), 0.32); v.y += 0.24; const eye = v.distanceTo(kit.head.pos); if (eye < 0.55) v.sub(kit.head.pos).setLength(0.55).add(kit.head.pos); kit.inGraph(v, w); grab.at.lerp(w, still() ? 1 : 1 - Math.exp(-dt * 14)); return; }
+      const go = grab.t > 0.25; fly = go ? { from: grab.at.clone(), t: 0, k: grab.k || 0.5 } : null; if (go) kit.cue('whoosh', { src: grab.src }); grab = null; kit.touch();
     }
     const taken = new Set(), mine = new Set(); // hands that closed already, and drags that a held stencil keeps from the graph
     function cards(dt) {
-      let at = cardAt, k = 1, a = 1; if (grab) { at = grab.at; k = 0.5; } else if (fly) { fly.t += dt / (still() ? 0.01 : 0.45); if (fly.t < 1) { const e = fly.t * fly.t; at = v.copy(fly.from).lerp(middle, e); k = 0.5 + 0.9 * e; a = 1 - e * 0.8; } else { if (!fly.hit) { fly.hit = true; light(middle); } a = Math.min(1, fly.t - 1); if (fly.t >= 2) fly = null; } } card.mesh.material.opacity = a; card.place(at, k); chart.place(chartAt);
+      let at = cardAt, k = 1, a = 1; if (grab) { at = grab.at; k = grab.k = Math.max(0.12, w.copy(at).sub(face.head).length() / stage.size(stage.far) * 0.8); /* as large as it hangs on the stage, or a little less */ a = 0.92; } else if (fly) { fly.t += dt / (still() ? 0.01 : 0.45); if (fly.t < 1) { const e = fly.t * fly.t; at = v.copy(fly.from).lerp(middle, e); k = fly.k + (1.4 - fly.k) * e; a = 1 - e * 0.8; } else { if (!fly.hit) { fly.hit = true; light(middle); } a = Math.min(1, fly.t - 1); if (fly.t >= 2) fly = null; } } card.mesh.material.opacity = a; card.place(at, k); chart.place(chartAt);
     }
     return {
       rate: 60,
