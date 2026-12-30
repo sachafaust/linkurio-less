@@ -7,7 +7,7 @@ const graph = (props, pairs = [], cats = []) => ({ nodes: props.map((p, i) => ({
 const many = n => Array.from({ length: n }, (_, i) => ({ id: `other-${i}`, lastupdated: 123456789, region: 'us-east-1', enabled: true, _module_name: 'cartography:aws' }));
 
 test('which values are a trace', () => {
-  assert.equal(traceOf('imagedigest', 'sha256:' + 'a'.repeat(64)), 'image'); assert.equal(traceOf('whatever', 'ann@example.com'), 'email'); assert.equal(traceOf('x', '10.1.2.3'), 'address'); assert.equal(traceOf('kms_key_id', 'k-1'), 'key'); assert.equal(traceOf('master_username', 'root1'), 'creator'); assert.equal(traceOf('db_cluster_identifier', 'cluster-7'), 'id'); assert.equal(traceOf('accountid', '000000000000'), 'account');
+  assert.equal(traceOf('imagedigest', 'sha256:' + 'a'.repeat(64)), 'image'); assert.equal(traceOf('whatever', 'ann@example.com'), 'email'); assert.equal(traceOf('x', '203.0.113.7'), 'address'); assert.equal(traceOf('kms_key_id', 'k-1'), 'key'); assert.equal(traceOf('master_username', 'root1'), 'creator'); assert.equal(traceOf('db_cluster_identifier', 'cluster-7'), 'id'); assert.equal(traceOf('accountid', '000000000000'), 'account');
   for (const [f, v] of [['lastupdated', 123456789], ['firstseen', 1], ['_module_name', 'cartography:aws'], ['region', 'us-east-1'], ['encrypted', true], ['state', 'available'], ['launchtime', '2018-10-14T16:30:26'], ['port', 443], ['x', '0.0.0.0/0'], ['instancetype', 'c4.large'], ['name', null], ['engine_version', '9.6.8']]) assert.equal(traceOf(f, v), null, f);
   assert.equal(plainField('db_cluster_identifier'), 'db cluster'); assert.equal(plainField('volumeId'), 'volume');
 });
