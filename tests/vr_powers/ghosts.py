@@ -62,7 +62,7 @@ def ghosts(b, url, hand):
         pg.wait_for_timeout(300)
         D.js(pg, "() => { if (dev.hands && __vr.S && %s) dev.hands.right.poseId = 'fist'; else dev.controllers.right.updateButtonValue('squeeze', 1); }" % ("true" if hand else "false"))
         pg.wait_for_function(f"{ST}.holder !== null", timeout=5000)
-        expect(D.js(pg, f"__vr.powers.uses({ST}.holder)"), "the hand is not said to be busy")
+        pg.wait_for_function(f"__vr.powers.uses({ST}.holder)", timeout=3000)
         D.js(pg, H.TWIST, ["right", 0.95])
         pg.wait_for_timeout(300)
         t = D.js(pg, ST)
@@ -74,6 +74,18 @@ def ghosts(b, url, hand):
         pg.wait_for_function(f"!{ST}.dial", timeout=5000)
         return f"from {a:.2f} to {t['level']:.2f}"
     check(f"ghosts: the dial round the fist by {who}", dial, pg)
+
+    def passing():
+        """A relaxed hand looks like a fist. On its way it turns nothing."""
+        a = D.js(pg, ST)["level"]
+        D.js(pg, """async () => { const h = dev.hands.right, way = [[.28, .95, -.12, -1], [.3, 1.15, -.3, -.2], [.12, 1.25, -.4, .1], [.3, 1, -.2, -.8]]; h.poseId = 'fist';
+          for (let k = 1; k < way.length; k++) for (let i = 0; i <= 40; i++) { const m = way[k].map((x, c) => way[k - 1][c] + (x - way[k - 1][c]) * i / 40), r = .3 * Math.sin((k + i / 40) * 2); h.position.set(m[0], m[1], m[2]); h.quaternion.set(Math.sin(m[3] / 2) * Math.cos(r), Math.sin(m[3] / 2) * Math.sin(r), Math.cos(m[3] / 2) * Math.sin(r), Math.cos(m[3] / 2) * Math.cos(r)); await new Promise(r => setTimeout(r, 14)); } h.poseId = 'default'; h.quaternion.set(0, 0, 0, 1); }""")
+        expect(D.js(pg, ST)["level"] == a, "a hand on its way turned the dial")
+        rest_hands(pg)
+        pg.wait_for_function(f"!{ST}.dial", timeout=5000)
+        return "the dial stays"
+    if hand:
+        check("ghosts: a loose fist on its way turns nothing", passing, pg)
 
     def keys():
         D.run(pg, "power")

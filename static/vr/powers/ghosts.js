@@ -43,7 +43,7 @@ export function odd(G, near = linksOf(G), { few = 4, share = 0.21 } = {}) {
 }
 
 // ---------- light ---------------------------------------------------------------------------
-const PIECES = 20, MOST = 60, DRAWN = 48, LABELS = 9, ODD = 3, ROWS = 6, STEP = 0.05, NOTCH = 0.17, VIOLET = '#b79cff', RED = '#ff6b5e', clamp = (x, a, b) => Math.max(a, Math.min(b, x)); // NOTCH: radians of the wrist for one step of the dial
+const PIECES = 20, MOST = 60, DRAWN = 48, LABELS = 9, ODD = 3, ROWS = 6, STEP = 0.05, NOTCH = 0.17, SLACK = 0.3, CALM = 0.5, STAY = 0.07, REST = 0.25, VIOLET = '#b79cff', RED = '#ff6b5e', clamp = (x, a, b) => Math.max(a, Math.min(b, x)); // NOTCH: radians of the wrist for one step of the dial; SLACK: radians that a fist has to turn before the first one, and CALM: metres per second above which it does not count, because a relaxed hand on its way looks like a loose fist. So the dial begins where the fist stays: within STAY metres for REST seconds
 const VS = `attribute vec3 aFrom, aTo; attribute vec4 aLook; uniform vec3 uHead; uniform float uRise; varying float vX, vAt, vLen, vOdd, vK, vHot, vT; void main() { // aLook: half the width, 1 for a real link, how much of it is there, 1 when it is pointed at
   float s = length(modelMatrix[0].xyz), t = position.x, u = 1. - t; vec3 a = (modelMatrix * vec4(aFrom, 1.)).xyz, b = (modelMatrix * vec4(aTo, 1.)).xyz, m = (a + b) * 0.5; float l = distance(a, b); vec3 c = m + (normalize(uHead - m) * 0.45 + vec3(0., uRise, 0.)) * l * (1. - aLook.y), p = a * u * u + c * 2. * u * t + b * t * t, go = (c - a) * u + (b - c) * t;
   vec3 f = uHead - p, x = cross(go, f); x /= max(length(x), 1e-6); float w = max(aLook.x * s, length(f) * 0.0017) * (1. + 0.5 * aLook.w); vX = position.y * 4.; p += x * vX * w; vT = t; vLen = l * 1.15 / w; vAt = t * vLen; vOdd = aLook.y; vK = aLook.z; vHot = aLook.w; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); if (aLook.z < 0.01) gl_Position = vec4(2., 2., 2., 1.); }`;
@@ -57,7 +57,7 @@ export default {
   needs: kit => { const G = kit.S.G, near = linksOf(G); return near.some(m => m.size > 1) ? null : 'It compares neighbors, and nothing on your canvas has two links yet'; },
   start(kit) {
     const { THREE, S, view, graph } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), q = V(), still = () => !!kit.prefs.reduceMotion, dark = kit.theme !== 'light', n = S.G.nodes.length, twist = createTwist(kit), ghostHue = dark ? VIOLET : '#7a4fd6', redHue = dark ? RED : '#d0382b';
-    let G = S.G, near, all = [], list = [], odds = [], level = 0.6, mode = 'ghosts', focus = null, hot = null, clock = 0, seen = null, turned = 0, holder = null, stickAt = -9, dialTill = -9, dialSrc = null, sign = null, signText = '';
+    let G = S.G, near, all = [], list = [], odds = [], strange = 0, level = 0.6, mode = 'ghosts', focus = null, hot = null, clock = 0, seen = null, turned = 0, holder = null, stickAt = -9, dialTill = -9, dialSrc = null, sign = null, signText = '';
     const name = i => kit.nameOf(G.nodes[i].id) || G.nodes[i].category || 'this node', pct = p => `${Math.round(p * 100)}%`, kind = i => G.nodes[i].category;
 
     // The graph a little flatter and as wide as the view lets it be, so that the arcs have room.
@@ -81,7 +81,7 @@ export default {
     // ---------- what is shown
     const isOn = x => (mode === 'odd' ? !!x.odd : x.odd ? odds.indexOf(x) < ODD : x.p >= level - 1e-9), shown = () => [...odds, ...list].filter(isOn), ghosts = () => all.filter(x => x.p >= level - 1e-9);
     function load() {
-      near = linksOf(G); all = missing(G, near, { least: 0.1, most: 1e6 }); list = all.slice(0, DRAWN); odds = odd(G, near).slice(0, 8).map(x => ({ ...x, odd: true })); seen = [...odds, ...list]; seen.forEach(x => { x.see = 0; x.hot = 0; }); focus = hot = null;
+      near = linksOf(G); all = missing(G, near, { least: 0.1, most: 1e6 }); list = all.slice(0, DRAWN); { const l = odd(G, near); strange = l.length; odds = l.slice(0, 8).map(x => ({ ...x, odd: true })); } seen = [...odds, ...list]; seen.forEach(x => { x.see = 0; x.hot = 0; }); focus = hot = null;
       level = 0.95; while (level > 0.1 && list.filter(x => x.p >= level - 1e-9).length < Math.min(7, list.length)) level = Math.round((level - STEP) * 100) / 100; if (!list.length && odds.length) mode = 'odd';
     }
     /** The top of the arc, as in the shader. */
@@ -105,8 +105,8 @@ export default {
     // ---------- the dial round the fist
     const nodeOf = h => (h?.on === 'node' || h?.on === 'badge' ? G.index.get(h.id) ?? G.index.get(G.groupOf.get(h.id)) ?? -1 : -1);
     function hands(dt) {
-      const all = kit.sources(); let mine = holder && all.find(s => s.id === holder.id); if (!mine || !holds(kit, mine)) { if (holder) { holder = null; kit.touch(); } mine = all.find(s => s.kind !== 'mouse' && s.tracked && holds(kit, s) && s.hit?.on !== 'panel'); if (mine) { holder = { id: mine.id }; turned = 0; twist.reset(mine.id); kit.cue('grab', { src: mine.id }); kit.touch(); } }
-      if (mine) { turned += twist.step(mine); if (Math.abs(turned) > NOTCH) { const by = Math.sign(turned); turned -= by * NOTCH; set(level + by * STEP, mine.id); } dialTill = clock + 1.2; dialSrc = mine.id; }
+      const all = kit.sources(); let mine = holder && all.find(s => s.id === holder.id); if (!mine || !holds(kit, mine)) { if (holder) { holder = null; kit.touch(); } mine = all.find(s => s.kind !== 'mouse' && s.tracked && holds(kit, s) && s.hit?.on !== 'panel' && !(s.kind === 'hand' && (kit.speed(s.id).length() > CALM || !kit.palm(s, v) || v.y < kit.head.pos.y - 0.6))); if (mine) { holder = { id: mine.id, live: mine.kind !== 'hand', at: v.clone(), t: 0 }; turned = 0; twist.reset(mine.id); kit.cue('grab', { src: mine.id }); kit.touch(); } }
+      if (mine) { const by_ = twist.step(mine); if (mine.kind !== 'hand' || kit.speed(mine.id).length() < CALM) turned += by_; if (!holder.live) { holder.t += dt; if (kit.palm(mine, v) && v.distanceTo(holder.at) > STAY) { holder.at.copy(v); holder.t = turned = 0; } if (holder.t < REST) turned = 0; } if (!holder.live && Math.abs(turned) > SLACK) { holder.live = true; turned -= Math.sign(turned) * (SLACK - NOTCH); } if (holder.live && Math.abs(turned) > NOTCH) { const by = Math.sign(turned); turned -= by * NOTCH; set(level + by * STEP, mine.id); } if (holder.live || holder.t >= REST) { dialTill = clock + 1.2; dialSrc = mine.id; } }
       const s = kit.source(dialSrc), p = clock < dialTill && s ? handAt(kit, s, v) : null, m = dial.material.uniforms; m.uIn.value += ((p ? 1 : 0) - m.uIn.value) * (still() ? 1 : 1 - Math.exp(-dt * 12)); dial.visible = m.uIn.value > 0.02; m.uK.value += (level - m.uK.value) * (still() ? 1 : 1 - Math.exp(-dt * 16)); if (p) { dial.position.copy(p); dial.scale.setScalar(0.105); dial.lookAt(kit.head.pos); }
       const text = p ? `Above ${pct(level)}: ${plural(ghosts().length, 'ghost')}` : ''; if (text !== signText) { signText = text; sign?.dispose(); sign = text ? createTag(kit, text, { edge: ghostHue, deg: 2.2 }) : null; if (sign) sign.mesh.renderOrder = 45; } if (sign && p) { w.copy(p); w.y += 0.135; sign.place(notes.face, inG(w)); }
     }
@@ -119,7 +119,7 @@ export default {
     load(); show();
     { const id = S.sel.nodes.has(S.sel.last?.id) ? S.sel.last.id : [...S.sel.nodes][0], i = id == null ? -1 : G.index.get(id) ?? -1, x = i < 0 ? null : list.find(g => g.a === i || g.b === i); if (x) { level = Math.min(level, Math.floor(x.p / STEP + 1e-6) * STEP); focus = x; show(); } }
     return {
-      frame, rate: 5, positions: () => P, hide: [], uses: id => holder?.id === id,
+      frame, rate: 5, positions: () => P, hide: [], uses: id => holder?.id === id && (holder.live || holder.t >= REST),
       changed(g, same) { if (!same || g.nodes.length !== n) return false; G = g; load(); show(); return true; },
       intent(i) {
         const s = kit.source(i.src); if (i.type === 'drag') { if (i.verb === 'carry' && i.kind === 'controller') return true; return ['node', 'badge', 'stroke'].includes(i.verb) || i.kind === 'hand' && !!s && bareFist(kit, s); } // a grip turns the dial here
@@ -137,7 +137,7 @@ export default {
         const c = ghosts().length, k = kit.kind(), odd_ = mode === 'odd', keys = [{ id: 'more', label: 'More', icon: 'Plus', tip: 'Also what matches less. The percentage: how many neighbors two nodes share, the rare ones count more', off: list.length ? level <= 0.1001 ? 'These are all' : null : 'There are none', do: () => set(level - STEP) }, { id: 'fewer', label: 'Fewer', icon: 'Minus', tip: 'Only what matches better', off: !list.length ? 'There are none' : level > 0.94 ? 'Only the surest already' : null, do: () => set(level + STEP) }, { id: 'odd', label: 'Odd links', icon: 'AlertCircleOutline', on: odd_, tip: odd_ ? 'The missing ones again' : 'Real links that nothing else here is like', off: odds.length ? null : 'No real link looks odd', do: () => { mode = odd_ ? 'ghosts' : 'odd'; focus = null; kit.cue('notch', {}); show(); } }];
         const press = k === 'mouse' ? 'Click' : k === 'hand' ? 'Pinch' : 'Press';
         if (focus) return { text: focus.odd ? `Odd: only ${focus.n} of ${focus.of} ${short(kind(focus.a), 20)}` : `${pct(focus.p)} match, but no link`, sub: focus.odd ? `have a link to any ${short(kind(focus.b), 24)}` : focus.why === 'twin' ? `Its double has it: ${focus.shared.length} of ${focus.of} neighbors shared` : `They share ${focus.shared.length} of ${focus.of} neighbors`, keys };
-        if (odd_) return { text: `${plural(odds.length, 'real link')} look${odds.length === 1 ? 's' : ''} odd`, sub: `Rare on your canvas. ${press} one to see why`, keys }; if (!list.length) return { text: 'No link seems to be missing', sub: 'On your canvas, by the neighbors they share', keys };
+        if (odd_) return { text: `${plural(strange, 'real link')} look${strange === 1 ? 's' : ''} odd`, sub: strange > odds.length ? `The ${odds.length} rarest are drawn. ${press} one: why` : `Rare on your canvas. ${press} one to see why`, keys }; if (!list.length) return { text: 'No link seems to be missing', sub: 'On your canvas, by the neighbors they share', keys };
         return { text: `${plural(c, 'link')} may be missing`, sub: c > list.length ? `The best ${list.length} are drawn. ${press} one: why` : holder ? `Twist: ${pct(level)} or more match` : `On your canvas, above ${pct(level)}. ${press} one: why`, keys };
       },
       /** For the tests. */

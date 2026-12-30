@@ -30,8 +30,8 @@ export function layersOf(G, ties = tiesOf(G)) {
   layers.forEach((l, j) => l.nodes.forEach(i => { at[i] = j; })); return { layers, at, rounds };
 }
 /** What holds a layer, in words. */
-export const heldBy = (l, rounds, one = l.nodes.length === 1) => (rounds ? `${one ? 'a loose end' : 'loose ends'}` : l.k === 0 ? `${one ? 'has' : 'have'} no link at all` : l.k === 1 ? `${one ? 'hangs' : 'hang'} on by one link` : `${one ? 'has' : 'have'} only ${l.k} links inwards`);
-const wereHeld = (l, rounds) => (rounds ? 'were loose ends' : l.k === 0 ? 'had no link at all' : l.k === 1 ? 'hung on by one link' : `had only ${l.k} links inwards`);
+export const heldBy = (l, rounds, one = l.nodes.length === 1) => (rounds ? `${one ? 'a loose end' : 'loose ends'}` : l.k === 0 ? `${one ? 'has' : 'have'} no link at all` : l.k === 1 ? `${one ? 'hangs' : 'hang'} on by one link` : `${one ? 'has' : 'have'} ${l.k} links inwards at most`);
+const wereHeld = (l, rounds) => (rounds ? 'were loose ends' : l.k === 0 ? 'had no link at all' : l.k === 1 ? 'hung on by one link' : `had ${l.k} links inwards at most`);
 /** The core in words. */
 export function coreText(l, ties) { const n = l.nodes.length, all = new Set(l.nodes); if (n === 1) return 'one node'; let least = Infinity; for (const i of l.nodes) least = Math.min(least, ties[i].reduce((s, j) => s + (all.has(j) ? 1 : 0), 0)); return least === n - 1 ? 'all linked to each other' : least < 1 ? 'nothing holds them together' : `each has ${least} or more links to the others`; }
 
@@ -63,7 +63,7 @@ export default {
   needs: kit => (kit.S.G.nodes.some((_, i) => !kit.S.G.hidden[i] && !kit.S.G.grey?.[i]) ? null : 'There is no node on your canvas yet'),
   start(kit) {
     const { THREE, S } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), q = new THREE.Quaternion(), face = createFacing(kit), dark = kit.theme !== 'light', still = () => !!kit.prefs.reduceMotion, light = lights(kit, 16, { order: 0.4 }), lines = strips(THREE, kit.graph, 32, kit.head.pos, 4);
-    let G = null, ties, T, P, goal, R = 1, mid = [0, 0, 0], off = 0, tags = [], masks = null, pull = null, clock = 0, gone = -9, now = [], flung = [], hiddenYet = true, asked = -1, askedAt = 0, turned = false; // off: how many layers are gone; now: the radius of each shell as it is drawn; flung: the way each layer went
+    let G = null, ties, T, P, goal, R = 1, mid = [0, 0, 0], off = 0, tags = [], masks = null, pull = null, clock = 0, gone = -9, now = [], flung = [], hiddenYet = true, asked = -1, turned = false; // off: how many layers are gone; now: the radius of each shell as it is drawn; flung: the way each layer went
     const taken = new Set(), last = () => T.layers.length - 1, left = n => { let s = 0; for (let j = n; j < T.layers.length; j++) s += T.layers[j].nodes.length; return s; }, colors = () => T.layers.map((_, j) => (j === last() ? CORE : mix(LOOSE, MIDDLE, last() < 2 ? 0.35 : j / (last() - 1))));
 
     function load() {
@@ -85,7 +85,7 @@ export default {
     /** What stands beside each shell. The outermost ones, and always the core. */
     function label() {
       tags.forEach(t => t.tag.dispose()); tags = []; const L = last(), list = []; for (let j = off; j < L && list.length < SHOWN - 1; j++) list.push(j); list.push(L);
-      const c = colors(); list.forEach((j, k) => { const l = T.layers[j], n = l.nodes.length; tags.push({ j, k, n: list.length, tag: createTag(kit, j === L ? `Core: ${plural(n, 'node')}` : T.rounds ? `Layer ${j + 1}: ${plural(n, 'loose end')}` : `Layer ${j + 1}: ${n.toLocaleString('en-US')} with ${l.k === 0 ? 'no link' : plural(l.k, 'link')}`, { edge: c[j], deg: 2 }), rgb: rgb(c[j]) }); });
+      const c = colors(); list.forEach((j, k) => { const l = T.layers[j], n = l.nodes.length; tags.push({ j, k, n: list.length, tag: createTag(kit, j === L ? `Core: ${plural(n, 'node')}` : T.rounds ? `Layer ${j + 1}: ${plural(n, 'loose end')}` : `Layer ${j + 1}: ${n.toLocaleString('en-US')} ${l.k === 0 ? 'with' : 'held by'} ${l.k === 0 ? 'no link' : plural(l.k, 'link')}`, { edge: c[j], deg: 2 }), rgb: rgb(c[j]) }); });
     }
 
     // ---------- on and off
@@ -102,10 +102,10 @@ export default {
     function aimed(s) { if (!s?.ray) return false; v.fromArray(mid); kit.graph.localToWorld(v); w.fromArray(s.ray.o); v.sub(w); w.fromArray(s.ray.d); const t = v.dot(w); return t > 0 && v.addScaledVector(w, -t).length() < R * 1.15 * kit.pose.scale; }
     const shut = s => s.tracked && (pressed(s) || holds(kit, s)), was = new Map();
     function hands() {
-      const list = kit.sources().filter(s => s.kind !== 'mouse'), both = list.length > 1 && list.every(shut);
+      const list = kit.sources().filter(s => s.kind !== 'mouse'), both = list.length > 1 && list.every(s => s.tracked && (pressed(s) || s.kind !== 'hand' && holds(kit, s))); // the loose fist of a hand that rests stops no pull
       for (const s of list) {
         const on = shut(s), had = was.get(s.id); was.set(s.id, on); if (pull?.src === s.id) { if (both || !s.tracked) { if (both) release(true); continue; } if (!on) { release(); continue; } if (!kit.palm(s, v)) continue; v.sub(pull.at); const far = v.length(), k = clamp((far - PULL.slack) / PULL.full, 0, 1); if (k > 0.02) { const to = side(v); if (!pull.to || k < 0.9) pull.to = pull.to ? pull.to.map((x, c) => x + (to[c] - x) * 0.25) : to; } if (pull.k < PULL.off !== k < PULL.off) { kit.cue('notch', { src: s.id }); kit.touch(); } pull.k = off >= last() ? k * 0.2 : k; continue; }
-        if (on && !had && !pull && !both && s.hit?.on !== 'panel' && (holds(kit, s) || aimed(s)) && kit.palm(s, v)) pull = { src: s.id, at: v.clone(), k: 0, to: null };
+        if (on && !had && !pull && !both && s.hit?.on !== 'panel' && (s.kind !== 'hand' && holds(kit, s) || aimed(s)) && kit.palm(s, v)) pull = { src: s.id, at: v.clone(), k: 0, to: null };
       }
       if (pull && pull.src !== 'mouse' && !list.some(s => s.id === pull.src)) release(true);
     }
@@ -130,7 +130,7 @@ export default {
           if (!taken.has(i.id)) return false; if (i.kind === 'mouse' && pull?.src === 'mouse' && i.ray) { v.fromArray(i.ray.d).sub(w.fromArray(pull.from)); const k = clamp((v.length() - 0.02) / 0.16, 0, 1); if (k > 0.02) pull.to = side(v.multiplyScalar(2)); pull.k = pull.to ? k : 0; } if (i.phase === 'move') return true; taken.delete(i.id); if (i.kind === 'mouse') release(i.phase === 'cancel'); return true;
         }
         if (i.type === 'stick' && i.verb === 'zoom') { if (Math.abs(i.y) < 0.3 || i.phase === 'end') turned = false; else if (!turned && Math.abs(i.y) > 0.6) { turned = true; if (i.y > 0) peel(i); else back(i); } return true; } // towards the wearer: one off
-        if (i.type !== 'tap') return false; if (!['node', 'badge'].includes(i.hit?.on)) return true; const k = G.index.get(i.hit.id); if (k === undefined || T.at[k] < off) return true; if (T.at[k] === off && off < last()) { peel(i); return true; } asked = k; askedAt = clock; paintMasks(); kit.cue('select', i); kit.touch(); return true;
+        if (i.type !== 'tap') return false; if (!['node', 'badge'].includes(i.hit?.on)) { if (asked >= 0) { asked = -1; paintMasks(); kit.touch(); } return true; } const k = G.index.get(i.hit.id); if (k === undefined || T.at[k] < off) return true; if (T.at[k] === off && off < last()) { peel(i); return true; } asked = k; paintMasks(); kit.cue('select', i); kit.touch(); return true;
       },
       paint(shownNow) { if (G === S.G && masks) Object.assign(shownNow, masks); },
       undo() { if (!off) return false; back(); return true; },
