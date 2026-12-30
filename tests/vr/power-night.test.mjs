@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../../static/vr/powers.js'; // first: the powers and their list import each other
-import power, { DARK, LIT, NONE, UNKNOWN, WIDE, areas, areaText, createBrow, outline, scanned, tally, watch, watcherOf } from '../../static/vr/powers/night.js';
+import power, { DARK, LIT, NONE, UNKNOWN, WIDE, areas, areaText, createBrow, inside, outline, scanned, tally, watch, watcherOf } from '../../static/vr/powers/night.js';
 
 const graph = (list, pairs = []) => { const G = { nodes: list.map(([category, props = {}], i) => ({ id: 'n' + i, kind: 'node', category, labels: [category], props })), curves: pairs.map(([a, b]) => ({ a, b })), hidden: new Uint8Array(list.length), curveHidden: new Uint8Array(pairs.length) }; G.adj = list.map((_, i) => pairs.filter(p => p.includes(i)).map(([a, b]) => ({ to: a === i ? b : a }))); return G; };
 
@@ -25,3 +25,4 @@ test('a hand at the brow counts once, until it was away', () => {
 });
 test('two thousand nodes in a moment', () => { let x = 3; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647, G = graph(Array.from({ length: 2000 }, (_, i) => ['AWSLambda', i % 9 ? {} : { logging_enabled: false }]), []), t = performance.now(), w = watch(G); areas(w.both.of, Float32Array.from({ length: 6000 }, rnd)); assert.ok(performance.now() - t < 1500, `${performance.now() - t} ms`); });
 test('says why it cannot start', () => { assert.ok(power.needs({ S: { G: graph([]) } })); assert.equal(power.needs({ S: { G: graph([['X']]) } }), null); });
+test('a point in an outline', () => { const L = outline([[0, 0, 0.1], [1, 0, 0.1], [0.5, 1, 0.1]]); assert.ok(inside(L, 0.5, 0.3)); assert.ok(!inside(L, 0, 1)); });

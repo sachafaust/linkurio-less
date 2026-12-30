@@ -49,6 +49,8 @@ export function areas(of, pos, links = []) {
 export function outline(spots, turns = 12) {
   const p = spots.flatMap(([x, y, r]) => Array.from({ length: turns }, (_, i) => [x + Math.cos(i / turns * Math.PI * 2) * r, y + Math.sin(i / turns * Math.PI * 2) * r])).sort((a, b) => a[0] - b[0] || a[1] - b[1]), side = l => { const h = []; for (const q of l) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (q[1] - h.at(-2)[1]) - (h.at(-1)[1] - h.at(-2)[1]) * (q[0] - h.at(-2)[0]) <= 1e-12) h.pop(); h.push(q); } h.pop(); return h; }; return [...side(p), ...side(p.slice().reverse())];
 }
+/** Whether a point is inside of such an outline. */
+export const inside = (line, x, y) => line.every((a, i) => { const b = line[(i + 1) % line.length]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= -1e-9; });
 /** The label of an area. What is not known is said so. */
 export const areaText = (l, of, k) => { const dark = l.reduce((s, i) => s + (of[i] === DARK ? 1 : 0), 0); return k ? `And these ${num(l.length)}` : dark === l.length ? `${plural(l.length, 'node')} nobody listens to` : `${plural(l.length, 'node')} with no known listener`; };
 /** Says when a hand has come to the brow: once, until it has been away again. d: metres from the head, or null. */
@@ -72,7 +74,7 @@ export default {
     const now = () => all[LAYERS[layer].id];
     function load() { G = S.G; all = watch(G, kit.nameOf); show(); }
     function show() {
-      const { of } = now(), n = G.nodes.length; list = areas(of, S.rest, G.curves).filter((l, j) => l.length > 1 || !j).slice(0, AREAS); if (list[0]?.length > n * 0.35) list.length = 1; /* the others would lie behind it */ tags.forEach(t => t.dispose()); tags = list.map((l, j) => createTag(kit, areaText(l, of, j), { edge: theme ? ALARM : '#c93a2b', deg: j ? 1.9 : 2.3 })); tags.forEach(t => { t.mesh.material.opacity = 0; }); seen.set(9, 9, 9); since = clock;
+      const { of } = now(), n = G.nodes.length; list = areas(of, S.rest, G.curves).filter((l, j) => l.length > 1 || !j).slice(0, AREAS); if (!tally(of).lit) list = [[...of.keys()].filter(i => of[i] === DARK || of[i] === UNKNOWN)].filter(l => l.length); else if (list[0]?.length > n * 0.35) list.length = 1; /* the others would lie behind it */ tags.forEach(t => t.dispose()); tags = list.map((l, j) => createTag(kit, areaText(l, of, j), { edge: theme ? ALARM : '#c93a2b', deg: j ? 1.9 : 2.3 })); tags.forEach(t => { t.mesh.material.opacity = 0; }); seen.set(9, 9, 9); since = clock;
       // It lights up from the middle outwards.
       order = new Float32Array(n); size = 0.01; for (let i = 0; i < n; i++) { order[i] = Math.hypot(S.rest[i * 3], S.rest[i * 3 + 1], S.rest[i * 3 + 2]); size = Math.max(size, order[i]); } paint(); placed = false; kit.touch();
     }
@@ -87,15 +89,15 @@ export default {
     }
     /** The outlines, as they are seen from where the head is now. */
     function draw() {
-      face.update(); dashes.begin(); let t = 0; const put = (q, x) => { x.toArray(holeAt.array, q * 3); };
+      face.update(); dashes.begin(); let t = 0; const done = [], put = (q, x) => { x.toArray(holeAt.array, q * 3); };
       list.forEach((l, j) => {
-        const c = V(); for (const i of l) c.add(w.fromArray(S.pos, i * 3)); c.divideScalar(l.length); const d = face.at(c), r = face.r.clone(), u = face.u.clone(), f = face.f.clone(); let back = 0; const spots = l.map(i => { w.fromArray(S.pos, i * 3).sub(face.head); const z = -w.dot(f), s = d / Math.max(0.2, z); back = Math.max(back, z - d); return [w.dot(r) * s, w.dot(u) * s, (kit.view.radius(i) * 1.5 + 0.045) * s]; }), line = outline(spots), at = ([x, y], z = 0) => { const s = (d + z) / d; return V().copy(face.head).addScaledVector(f, -(d + z)).addScaledVector(r, x * s).addScaledVector(u, y * s); };
+        const c = V(); for (const i of l) c.add(w.fromArray(S.pos, i * 3)); c.divideScalar(l.length); const d = face.at(c), r = face.r.clone(), u = face.u.clone(), f = face.f.clone(); let back = 0; const spots = l.map(i => { w.fromArray(S.pos, i * 3).sub(face.head); const z = -w.dot(f), s = d / Math.max(0.2, z); back = Math.max(back, z - d); return [w.dot(r) * s, w.dot(u) * s, (kit.view.radius(i) * 1.5 + 0.045) * s]; }), line = outline(spots), g = tags[j], eye = w.copy(c).sub(face.head).normalize().clone(); g.off = done.some(o => o(eye)); if (g.off) return; done.push(e => { const z = e.dot(c.clone().sub(face.head)) > 0 ? d / Math.max(0.2, -e.dot(f)) : 0; return z > 0 && inside(line, e.dot(r) * z, e.dot(u) * z); }); const at = ([x, y], z = 0) => { const s = (d + z) / d; return V().copy(face.head).addScaledVector(f, -(d + z)).addScaledVector(r, x * s).addScaledVector(u, y * s); };
         let len = 0; const step = line.map((a, i) => { const b = line[(i + 1) % line.length], m = Math.hypot(b[0] - a[0], b[1] - a[1]); len += m; return m; }), n = clamp(Math.round(len / 0.07), 10, 120), dash = len / n; let i = 0, s = 0; const spot = x => { while (i < line.length - 1 && x > s + step[i]) s += step[i++]; const a = line[i], b = line[(i + 1) % line.length], q = clamp((x - s) / (step[i] || 1), 0, 1); return at([a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q]).toArray(); };
         for (let m = 0; m < n; m++) { const A = spot(m * dash), B = spot((m + 0.55) * dash); dashes.add(A, B, alarm, j ? 0.0035 : 0.005, k * (j ? 0.7 : 1)); }
         const deep = back + 0.08, mid = at([line.reduce((a, b) => a + b[0], 0) / line.length, line.reduce((a, b) => a + b[1], 0) / line.length], deep); for (let m = 0; m < line.length && t < 1494; m++) { put(t++, mid); put(t++, at(line[m], deep)); put(t++, at(line[(m + 1) % line.length], deep)); }
-        const top = line.reduce((a, b) => (b[1] > a[1] ? b : a)), low = line.reduce((a, b) => (b[1] < a[1] ? b : a)), g = tags[j], h = g.half[1] * d; g.at = j ? at([low[0], low[1] - h * 1.6]) : at([top[0], top[1] + h * 1.7]); g.flat = [w.copy(g.at).sub(face.head).dot(r) / d, w.dot(u) / d];
+        const top = line.reduce((a, b) => (b[1] > a[1] ? b : a)), low = line.reduce((a, b) => (b[1] < a[1] ? b : a)), h = g.half[1] * d; g.at = j ? at([low[0], low[1] - h * 1.6]) : at([top[0], top[1] + h * 1.7]); g.flat = [w.copy(g.at).sub(face.head).dot(r) / d, w.dot(u) / d];
       });
-      for (let a = 1; a < tags.length; a++) for (let b = 0; b < a; b++) { const A = tags[a], B = tags[b], y = A.half[1] * 2.4; if (Math.abs(A.flat[0] - B.flat[0]) < A.half[0] + B.half[0] && Math.abs(A.flat[1] - B.flat[1]) < y) { const by = (B.flat[1] - y - A.flat[1]); A.flat[1] += by; A.at.addScaledVector(face.u, by * A.at.distanceTo(face.head)); } }
+      for (let a = 1; a < tags.length; a++) for (let b = 0; b < a; b++) { const A = tags[a], B = tags[b]; if (A.off || B.off) continue; const y = A.half[1] * 2.4; if (Math.abs(A.flat[0] - B.flat[0]) < A.half[0] + B.half[0] && Math.abs(A.flat[1] - B.flat[1]) < y) { const by = (B.flat[1] - y - A.flat[1]); A.flat[1] += by; A.at.addScaledVector(face.u, by * A.at.distanceTo(face.head)); } }
       dashes.end(); holeGeo.setDrawRange(0, t); holeAt.needsUpdate = true; seen.copy(face.head);
     }
     function flip(i) { on = !on; since = clock; paint(); kit.cue(on ? 'whoosh' : 'notch', i || {}); kit.say({ text: on ? 'Lights out. What glows is watched' : 'Lights on. Once more, and it is night again', ms: 3500 }); kit.touch(); }
@@ -107,7 +109,7 @@ export default {
         clock += dt; busy.clear(); for (const s of kit.sources()) { if (s.kind === 'mouse') continue; let d = null; if (s.tracked && kit.palm(s, v)) { d = v.distanceTo(kit.head.pos); if (v.y < kit.head.pos.y - BROW.below) d += 1; } if (d !== null && d < BROW.near) busy.add(s.id); if (brow(s.id, d, dt)) flip({ src: s.id }); }
         const goal = on ? 1 : 0, was = k; k = still() ? goal : k + clamp(goal - k, -dt * 2.4, dt * 2.4); dome.position.copy(kit.head.pos); dome.material.uniforms.uK.value = k; dome.visible = k > 0.004; v.copy(kit.graph.position); kit.graph.getWorldPosition(v).sub(kit.head.pos).normalize(); if (v.lengthSq() > 0.5) ahead.copy(v);
         const live = clock - since < 1.8 || was !== k || S.moving; if (live || !placed) { glow(); placed = !live; } face.update(); const moved = face.head.distanceTo(seen) > 0.04; if (k > 0.004 && (moved || live)) draw(); dashes.mesh.visible = k > 0.01 && list.length > 0; pit.visible = k > 0.01 && list.length > 0; pit.material.opacity = k * (theme ? 0.62 : 0.4);
-        tags.forEach((t, j) => { const a = still() ? k : k * clamp((clock - since - 0.7 - j * 0.15) * 4, 0, 1); t.mesh.visible = a > 0.01; t.mesh.material.opacity = a; if (t.at) t.place(face, t.at); });
+        tags.forEach((t, j) => { const a = still() ? k : k * clamp((clock - since - 0.7 - j * 0.15) * 4, 0, 1); t.mesh.visible = a > 0.01 && !t.off; t.mesh.material.opacity = a; if (t.at) t.place(face, t.at); });
       },
       intent(i) {
         if (i.type === 'drag') return ['node', 'stroke', 'badge'].includes(i.verb); if (i.type !== 'tap') return false; const j = ['node', 'badge'].includes(i.hit?.on) ? G.index.get(i.hit.id) ?? -1 : -1; if (j < 0) { if (asked >= 0) { asked = -1; paint(); since = Math.min(since, clock - 1); placed = false; kit.touch(); } else if (i.hit?.on === 'empty') flip(i); return true; }
@@ -118,6 +120,7 @@ export default {
       bar() {
         const { of, why } = now(), t = tally(of), L = LAYERS[layer], none = t.dark + t.unknown, keys = [{ id: 'layer', label: `Show: ${L.label}`, icon: 'SwapHorizontal', tip: 'Logs, detection, or both', do: next }, { id: 'select', label: 'Select the dark', icon: 'Check', tip: 'Select what is not watched or not known', off: none ? null : 'Everything here is watched', do: select }, { id: 'lights', label: on ? 'Lights on' : 'Lights out', icon: on ? 'Eye' : 'EyeOff', tip: 'The same as a hand at your brow', do: () => flip() }];
         if (asked >= 0) { const s = of[asked]; return { text: `${short(kit.nameOf(G.nodes[asked].id), 18)}: ${s >= WIDE ? 'watched' : s === DARK ? 'not watched' : s === NONE ? 'not a hiding place' : 'not known'}`, sub: why[asked], keys }; }
+        if (!t.lit && none) return { text: 'No known listener on your canvas', sub: `${t.dark ? `${num(t.dark)} ${t.dark === 1 ? 'says' : 'say'} no, ` : ''}${num(t.unknown)} ${t.unknown === 1 ? 'says' : 'say'} nothing about ${L.say}`, keys };
         return { text: `${num(t.lit)} watched, ${t.dark ? `${num(t.dark)} not, ` : ''}${num(t.unknown)} not known`, sub: t.wide ? `${num(t.wide)} only through their account, on your canvas` : none ? `By ${L.say}, as far as your canvas says` : 'Nobody could hide on your canvas', keys };
       },
       changed(g, same) { asked = -1; if (g.nodes.length + 64 > glows.max) return false; load(); return true; },

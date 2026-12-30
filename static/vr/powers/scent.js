@@ -13,7 +13,7 @@ const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}
 
 // ---------- what counts as a trace: pure ----------------------------------------------------
 // Fields that say how something is set up, or when. Two nodes with the same one have nothing to do with each other.
-const DULL = /^_module|^(lastupdated|firstseen|_ont_source|last_?updated|description|comment|policy_version|platform_\w+|principal|action|effect|progress|label|labels|caption|degree)$|(region|zone|state|status|type|kind|class|version|engine|time|date|_dt|_at|window|port|protocol|enabled|encrypted|public|size|iops|storage|severity|score|architecture|tenancy|scheme|algorithms?|method|model|spec|usage|origin|classification|categories|datatype|count|period|timeout|monitor\w*|interface|publicly\w*|specs?|ttl|mode|level|format|language|os|family|locale|timestamp|launchtimeunix|percent|partition)$/i;
+const DULL = /^_module|^(lastupdated|firstseen|_ont_source|last_?updated|description|comment|policy_version|platform_\w+|principal|action|effect|progress|label|labels|caption|degree)$|(region|zone|state|status|type|kind|class|version|engine|time|date|_dt|_at|window|port|protocol|enabled|encrypted|public|size|iops|storage|severity|score|architecture|tenancy|scheme|algorithms?|method|model|spec|usage|origin|classification|categories|datatype|count|period|timeout|monitor\w*|interface|publicly\w*|specs?|ttl|mode|level|format|language|os|family|locale|timestamp|launchtimeunix|percent|partition|branch)$/i;
 const SHAPES = [
   [/^sha\d+:|@sha\d+:|^[0-9a-f]{40,64}$/i, 'image'], [/^[^@\s/]+@[^@\s/]+\.[a-z]{2,}$/i, 'email'], [/^(AKIA|ASIA|AIDA|AROA)[A-Z0-9]{8,}$/, 'key'], [/^(\d{1,3}\.){3}\d{1,3}(\/\d+)?$|^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}(\/\d+)?$/i, 'address'], [/^\d{12}$/, 'account'],
 ];
@@ -59,18 +59,23 @@ export function bestStart(G, at) {
   let best = null, most = 0; G.nodes.forEach((n, i) => { const l = at[i]; if (!l.length || G.hidden[i] || isHolder(n)) return; const sum = l.slice(0, 4).reduce((s, t) => s + t.power, 0), few = Math.min(1.5, 0.4 + 0.1 * new Set(l.slice(0, 6).flatMap(t => t.nodes)).size), bad = isFinding(n) ? 2 + (severity(n) ?? 0) * 0.5 : exposure(n.props) ? 2.5 : 1, score = sum * few * bad; if (score > most) { most = score; best = { i, why: isFinding(n) ? 'A finding' : exposure(n.props) ? 'Open to the internet' : null }; } }); return best;
 }
 /** The trails from a node: { groups: [{ ...trace, to: [indexes] }], ends: Map(index -> groups it belongs to) }. */
-export function scentOf(at, i, cap = 6) { const groups = [], ends = new Map(); for (const t of at[i]) { if (groups.length >= cap) break; const to = t.nodes.filter(j => j !== i); if (!to.length) continue; const g = { ...t, to }; groups.push(g); for (const j of to) ends.has(j) ? ends.get(j).push(g) : ends.set(j, [g]); } return { groups, ends }; }
+export function scentOf(at, i, cap = 6, beside = 3) {
+  const groups = [], ends = new Map(), by = new Map(); let near = 0; for (const t of at[i]) { const same = by.get(t.label), to = t.nodes.filter(j => j !== i && !same?.to.includes(j)); if (!to.length) continue; if (same) { same.to.push(...to); same.more++; } else { if (groups.length >= cap || t.kind === 'near' && near >= beside) continue; if (t.kind === 'near') near++; const g = { ...t, to }; groups.push(g); by.set(t.label, g); } } // two with the same words are one
+  for (const g of groups) for (const j of g.to) ends.has(j) ? ends.get(j).push(g) : ends.set(j, [g]); return { groups, ends };
+}
 
 /**
  * Where they stand: the node at the left, the ends in a fan to the right, trace by trace from the top. Right and up, in metres, the middle at 0.
  * { ends: Map(index -> [x, y]), marks: [[x, y]] for the label of each trace }. skip: nodes that stand elsewhere. high: how far two labels keep apart.
+ * No more than `most` have a place: each trace gets its first one, then its second one, so that a large trace does not push the others out.
  */
-export function fan(groups, skip = [], most = 27, high = 0.17) {
-  const list = [], seen = new Set(skip), of = []; groups.forEach((g, c) => { for (const j of g.to) if (!seen.has(j) && list.length < most) { seen.add(j); list.push(j); of.push(c); } });
+export function fan(groups, skip = [], most = 16, high = 0.17) {
+  const seen = new Set(skip), own = groups.map(g => g.to.filter(j => !seen.has(j) && seen.add(j))), room = own.map(() => 0); for (let left = most, more = true; left && more;) { more = false; own.forEach((l, c) => { if (left && room[c] < l.length) { room[c]++; left--; more = true; } }); }
+  const list = [], of = []; own.forEach((l, c) => l.slice(0, room[c]).forEach(j => { list.push(j); of.push(c); }));
   const n = list.length, half = Math.min(46, 7 * (n - 1)) * Math.PI / 180, cols = n < 5 ? 1 : n < 13 ? 2 : 3, ends = new Map(), sum = groups.map(() => [0, 0]);
-  list.forEach((j, k) => { const a = n < 2 ? 0 : half - 2 * half * k / (n - 1), R = 1.45 + (cols > 1 ? (k % cols) * 0.42 - (cols - 1) * 0.12 : 0.1), p = [-1.2 + Math.cos(a) * R * 1.15, Math.sin(a) * R * 0.92]; ends.set(j, p); const q = sum[of[k]]; q[0] += Math.sin(a); q[1]++; });
+  list.forEach((j, k) => { const a = n < 2 ? 0 : half - 2 * half * k / (n - 1), R = 1.5 + (cols > 1 ? (k % cols) * 0.42 - (cols - 1) * 0.07 : 0.1), p = [-1.2 + Math.cos(a) * R * 1.12, Math.sin(a) * R * 0.86 + 0.06]; ends.set(j, p); const q = sum[of[k]]; q[0] += Math.sin(a); q[1]++; });
   const y = groups.map((g, c) => { if (sum[c][1]) return sum[c][0] / sum[c][1] * 0.62; const at = g.to.filter(j => ends.has(j)).map(j => ends.get(j)[1]); return at.length ? at.reduce((a, b) => a + b, 0) / at.length * 0.45 : 0; }), order = y.map((_, i) => i).sort((a, b) => y[b] - y[a]);
-  for (let round = 0; round < 40; round++) for (let i = 1; i < order.length; i++) { const a = order[i - 1], b = order[i], d = high - (y[a] - y[b]); if (d > 1e-4) { y[a] += d / 2; y[b] -= d / 2; } } return { ends, marks: y.map(v => [-0.42 + 0.1 * Math.cos(v * 2), v]) };
+  for (let round = 0; round < 40; round++) for (let i = 1; i < order.length; i++) { const a = order[i - 1], b = order[i], d = high - (y[a] - y[b]); if (d > 1e-4) { y[a] += d / 2; y[b] -= d / 2; } } return { ends, marks: y.map(v => [-0.5 + 0.1 * Math.cos(v * 2), v]) };
 }
 
 // ---------- the skill -----------------------------------------------------------------------------
@@ -80,7 +85,7 @@ export default {
   needs: kit => (kit.S.G.nodes.filter((_, i) => !kit.S.G.hidden[i] && !kit.S.G.grey?.[i]).length > 1 ? null : 'It needs two nodes or more on your canvas'),
   start(kit) {
     const { THREE, S } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), dark = kit.theme !== 'light', hues = (dark ? HUES : INK).map(rgb), face = createFacing(kit), mist = trails(kit, TRAILS * STRANDS), light = lights(kit, 220, { order: 0.6 }), crumbs = strips(THREE, kit.graph, 64, kit.head.pos, 3.5), still = () => !!kit.prefs.reduceMotion;
-    let G = null, at = null, src = -1, why = null, path = [], now = null, tags = [], masks = null, clock = 0, t0 = 0, drawn = 0, home = null, lifted = null, P = null, axes = null, count = 0; // path: the nodes that were left behind, the first one first
+    let G = null, at = null, src = -1, why = null, path = [], now = null, tags = [], masks = null, clock = 0, t0 = 0, drawn = 0, home = null, lifted = null, front = new Set(), P = null, axes = null, count = 0; // path: the nodes that were left behind, the first one first
     const taken = new Set(), name = (i, k = 24) => short(kit.nameOf(G.nodes[i].id), k), gone = i => G.hidden[i] || G.grey?.[i];
 
     function load() { G = S.G; at = byNode(traces(G, kit.nameOf), G.nodes.length); }
@@ -89,7 +94,7 @@ export default {
     function seat() {
       const lo = [9, 9, 9], hi = [-9, -9, -9], p = S.rest; for (let i = 0; i < G.nodes.length; i++) if (!gone(i)) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], p[i * 3 + c]); hi[c] = Math.max(hi[c], p[i * 3 + c]); }
       const C = v.set(...lo.map((x, c) => (x + hi[c]) / 2)).clone(); kit.graph.updateWorldMatrix(true, false); face.update(); const away = face.at(C), near = Math.max(...hi.map((x, c) => x - lo[c])) * 0.22, size = clamp((away - 0.4) / 2.7, 0.45, 1), out = clamp(Math.max(near, away * 0.16), 0, Math.max(0, away - 1.1 / kit.pose.scale)); C.addScaledVector(face.f, out); axes = { C, r: face.r.clone(), u: face.u.clone(), size };
-      P = Float32Array.from(p); const put = (i, x, y) => { w.copy(C).addScaledVector(axes.r, x * size).addScaledVector(axes.u, y * size).toArray(P, i * 3); }, last = path.slice(-4).reverse(), L = fan(now.groups, last); for (const [j, [x, y]] of L.ends) put(j, x, y); last.forEach((i, k) => { put(i, -1.32 - 0.1 * k, -0.34 * (k + 1)); }); put(src, -1.2, 0); tags.forEach((t, k) => t.p.copy(C).addScaledVector(axes.r, L.marks[k][0] * size).addScaledVector(axes.u, L.marks[k][1] * size));
+      P = Float32Array.from(p); const put = (i, x, y) => { w.copy(C).addScaledVector(axes.r, x * size).addScaledVector(axes.u, y * size).toArray(P, i * 3); }, last = path.slice(-4).reverse(), L = fan(now.groups, last); front = new Set([...L.ends.keys(), ...last.filter(i => now.ends.has(i))]); for (const [j, [x, y]] of L.ends) put(j, x, y); last.forEach((i, k) => { put(i, -1.32 - 0.1 * k, -0.34 * (k + 1)); }); put(src, -1.2, 0); tags.forEach((t, k) => t.p.copy(C).addScaledVector(axes.r, L.marks[k][0] * size).addScaledVector(axes.u, L.marks[k][1] * size));
     }
     /** Goes to a node. An end of a trail: the way to it stays. Any other: a new trail. */
     function go(i, i2) {
@@ -103,14 +108,14 @@ export default {
     function draw() {
       const p = S.pos, A = [p[src * 3], p[src * 3 + 1], p[src * 3 + 2]]; let n = 0, k = 0; face.update(); face.at(v.fromArray(A)); const U = axes.u;
       now.groups.forEach((g, c) => g.to.forEach((j, m) => {
-        if (k >= TRAILS) return; k++; const B = [p[j * 3], p[j * 3 + 1], p[j * 3 + 2]], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], l = Math.hypot(...d) || 1e-6, r = Math.min(kit.view.radius(j) * 0.9, l * 0.3), end = B.map((x, q) => x - d[q] / l * r), rise = d[0] * U.x + d[1] * U.y + d[2] * U.z, side = (rise >= 0 ? 1 : -1) * (0.05 + 0.03 * ((c + m) % 3)) * l + rise * 0.12, up = [U.x, U.y, U.z].map(u => u * side);
+        if (k >= TRAILS || !front.has(j)) return; k++; const B = [p[j * 3], p[j * 3 + 1], p[j * 3 + 2]], d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], l = Math.hypot(...d) || 1e-6, r = Math.min(kit.view.radius(j) * 0.9, l * 0.3), end = B.map((x, q) => x - d[q] / l * r), rise = d[0] * U.x + d[1] * U.y + d[2] * U.z, side = (rise >= 0 ? 1 : -1) * (0.05 + 0.03 * ((c + m) % 3)) * l + rise * 0.12, up = [U.x, U.y, U.z].map(u => u * side);
         for (let s = 0; s < STRANDS; s++) mist.put(n++, { from: A, to: end, bow: up, color: hues[c], alpha: s ? 0.24 + 0.12 * g.power : 0.5 + 0.4 * g.power, wide: (0.007 + 0.02 * g.power ** 2) * (s ? 1.9 : 1), seed: j * 1.7 + s * 2.1, wave: s ? 0.045 : 0.012, at: 0.1 * c + 0.03 * Math.min(m, 10) });
       })); mist.done(n); count = k;
-      n = 0; const r0 = kit.view.radius(src); light.put(n++, ...A, Math.max(0.16, r0 * 6), hues[0], dark ? 0.6 : 0.35, GLOW); light.put(n++, ...A, r0 * 1.75, [1, 1, 1].map(x => (dark ? x : 0.2)), 0.95, RING); for (const [j, gs] of now.ends) { if (n > 200) break; const c = now.groups.indexOf(gs[0]), q = j * 3, r = kit.view.radius(j); light.put(n++, p[q], p[q + 1], p[q + 2], r * 3.2, hues[c], 0.35, GLOW); light.put(n++, p[q], p[q + 1], p[q + 2], r * 1.7, hues[c], 1, RING); } light.done(n);
+      n = 0; const r0 = kit.view.radius(src); light.put(n++, ...A, Math.max(0.16, r0 * 6), hues[0], dark ? 0.6 : 0.35, GLOW); light.put(n++, ...A, r0 * 1.75, [1, 1, 1].map(x => (dark ? x : 0.2)), 0.95, RING); for (const [j, gs] of now.ends) { if (n > 200) break; if (!front.has(j)) continue; const c = now.groups.indexOf(gs[0]), q = j * 3, r = kit.view.radius(j); light.put(n++, p[q], p[q + 1], p[q + 2], r * 3.2, hues[c], 0.35, GLOW); light.put(n++, p[q], p[q + 1], p[q + 2], r * 1.7, hues[c], 1, RING); } light.done(n);
       crumbs.begin(); const line = [...path, src]; for (let i = 1; i < line.length; i++) { const a = line[i - 1] * 3, b = line[i] * 3; crumbs.add([p[a], p[a + 1], p[a + 2]], [p[b], p[b + 1], p[b + 2]], dark ? [0.95, 0.97, 1] : [0.2, 0.25, 0.3], 0.0045, 0.35 + 0.5 * i / line.length, 0.35 + 0.5 * (i + 1) / line.length); } crumbs.end();
     }
     function paintMasks() {
-      const n = G.nodes.length, lit = new Uint8Array(n), one = new Uint8Array(n), halo = new Uint8Array(n); one[src] = 1; for (const i of path) lit[i] = halo[i] = 1; lit[src] = 1; let k = 0; for (const j of now.ends.keys()) { lit[j] = 1; if (k++ < NAMES) halo[j] = 1; }
+      const n = G.nodes.length, lit = new Uint8Array(n), one = new Uint8Array(n), halo = new Uint8Array(n); one[src] = 1; for (const i of path) lit[i] = halo[i] = 1; lit[src] = 1; let k = 0; for (const j of front) { lit[j] = 1; if (k++ < NAMES) halo[j] = 1; }
       masks = { selNodes: one, halo, dim: Uint8Array.from(lit, x => 1 - x), selCurves: null, haloCurves: null, pathCurves: null, dimCurves: new Uint8Array(G.curves.length).fill(1) }; kit.repaint();
     }
     load(); { const id = S.sel.nodes.has(S.sel.last?.id) ? S.sel.last.id : [...S.sel.nodes][0], i = id == null ? -1 : G.index.get(id) ?? -1, b = bestStart(G, at); if (i >= 0 && !gone(i) && G.nodes[i].kind !== 'hub') from(i); else if (b) { why = b.why; from(b.i); } else from(G.nodes.findIndex((_, k) => !gone(k))); }
@@ -134,11 +139,11 @@ export default {
       bar() {
         const n = now.ends.size, far = next(), g = now.groups[0], keys = [{ id: 'follow', label: 'Strongest', icon: 'ChevronRight', tip: 'Go on along the strongest trail', off: far < 0 ? 'No trail leads further' : null, do: () => { const j = next(); if (j >= 0) go(j); } }, { id: 'back', label: 'Back', icon: 'ArrowLeft', tip: 'One step back on the trail', off: path.length ? null : 'This is where the trail starts', do: () => back() }, { id: 'keep', label: 'Keep the trail', icon: 'Check', tip: 'Select where you came along, and all that shares a trace with this node', off: n ? null : 'There is no trail to keep', do: keep }];
         if (!n) return { text: `${name(src)} leaves no trace`, sub: 'Nothing else on your canvas shares one', keys };
-        return { text: `${n.toLocaleString('en-US')} ${n === 1 ? 'shares' : 'share'} a trace with ${name(src, 13)}`, sub: why ? `${why}. Follow a thick trail` : path.length ? `Step ${path.length + 1}. ${n === 1 ? 'Its' : 'The rarest'} trace: ${g.label.replace(/^S/, 's').replace(/^L/, 'l').replace(/^N/, 'n')}` : 'On your canvas. Follow a thick trail', keys };
+        return { text: `${n.toLocaleString('en-US')} ${n === 1 ? 'shares' : 'share'} a trace with ${name(src, 13)}`, sub: why ? `${why}. Follow a thick trail` : path.length ? `Step ${path.length + 1}. ${n === 1 ? 'Its' : 'The rarest'} trace: ${g.label.replace(/^S/, 's').replace(/^L/, 'l').replace(/^N/, 'n')}` : n > front.size ? `${front.size} of them stand in front of you` : 'On your canvas. Follow a thick trail', keys };
       },
       changed(g, same) { const id = G.nodes[src]?.id, old = path.map(i => G.nodes[i]?.id); load(); const i = G.index.get(id); if (i === undefined || gone(i)) return false; path = old.map(x => G.index.get(x)).filter(x => x !== undefined); from(i); return true; },
       /** For the tests. */
-      state: () => ({ src, id: G.nodes[src].id, why, path: [...path], groups: now.groups.map(g => ({ label: g.label, kind: g.kind, value: g.value, to: g.to, power: g.power, more: g.more })), ends: [...now.ends.keys()], trails: count, lifted: !!lifted, next: next(), age: clock - t0 }),
+      state: () => ({ src, id: G.nodes[src].id, why, path: [...path], groups: now.groups.map(g => ({ label: g.label, kind: g.kind, value: g.value, to: g.to, power: g.power, more: g.more })), ends: [...now.ends.keys()], front: [...front], trails: count, lifted: !!lifted, next: next(), age: clock - t0 }),
       stop() { tags.forEach(t => t.tag.dispose()); mist.dispose(); light.dispose(); crumbs.mesh.removeFromParent(); crumbs.mesh.geometry.dispose(); crumbs.mesh.material.dispose(); },
     };
   },
