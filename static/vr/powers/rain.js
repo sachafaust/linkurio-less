@@ -9,7 +9,7 @@ import { lookOf, rgb } from './_draw.js';
 import { createFacing, createTag } from './_tag.js';
 
 const DAY = 864e5, AMBER = '#ffb347', AMBER_LIGHT = '#c86a00', MOST = 11, ENOUGH = 5; // the most columns, and how many nodes must have a value before it is worth a picture
-const FALL = 1.15, SPREAD = 1.25, TRAILS = 400, FLING = 1.25, REST = 0.9;  // seconds of one fall and between the first and the last start; how many get a trail; metres per second of a closed hand that throws them down or up, and the pause after it
+const FALL = 1.15, SPREAD = 1.25, TRAILS = 400, FLING = 1.9, REST = 0.9;  // seconds of one fall and between the first and the last start; how many get a trail; metres per second of a closed hand that throws them down or up (an arm that is just lowered or raised is slower), and the pause after it
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // ---------- what can be counted: pure ----------
@@ -175,7 +175,8 @@ export default {
         if (range) return { text: words(ids.length), sub: first ? `${first}, on your canvas` : `${Math.round(ids.length / axis.has * 100) || 'Under 1'}% of ${axis.has.toLocaleString('en-US')} on your canvas. Drag for more`, keys };
         return { text: first && axis.kind !== 'level' ? `${first}: ${axis.kind === 'age' ? unitOf(bins[plan.at[ids[0]]].label) : unitOf(whole(axis.value[ids[0]]))}, far out` : out.length ? outWords() : usual, sub: silent || (out.length ? `On your canvas m${usual.slice(1)}` : `On your canvas. ${invite}`), keys };
       },
-      /** A hand that drags over columns, or throws. */ uses: id => !!drag && drag.src === id || kit.sources().some(s => s.id === id && s.kind !== 'mouse' && holds(kit, s)),
+      /** A hand that drags over columns, or throws. */
+      uses: id => !!drag && drag.src === id || kit.sources().some(s => s.id === id && s.kind !== 'mouse' && holds(kit, s) && Math.abs(kit.speed(id).y) > FLING * 0.4), // a closed hand that rests is free to turn its wrist
       /** For the tests. */
       state: () => ({ axis: axis?.id, axes: axes.map(a => a.id), bins: plan?.bins, at: plan && [...plan.at], range, out, down, falling, over, far: P ? Math.max(...G.nodes.map((_, i) => (plan.at[i] < 0 ? 0 : Math.hypot(S.pos[i * 3] - to[i * 3], S.pos[i * 3 + 1] - to[i * 3 + 1], S.pos[i * 3 + 2] - to[i * 3 + 2])))) : 0, middle: k => { v.set(plan.x(k), 0.05, 0).applyMatrix4(box.matrix); return graph.localToWorld(v).toArray(); }, parts: box.children.length }),
       stop() { note(null); if (ground) { ground.material.map.dispose(); ground.material.dispose(); ground.geometry.dispose(); } for (const q of [plate, glass, edges.mesh, trails.mesh]) { q.removeFromParent(); q.geometry.dispose(); q.material.dispose(); } box.removeFromParent(); kit.view.labelBudget(kit.captions()); },
