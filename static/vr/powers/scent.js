@@ -25,7 +25,7 @@ export const WORDS = { image: 'Same image', email: 'Same email', key: 'Same key'
 const WEIGHT = { image: 1, email: 1, key: 1, address: 0.95, creator: 0.75, account: 0.45, tag: 0.7, role: 0.9, network: 0.6, weakness: 0.9, name: 0.55, id: 0.85, near: 0.7 };
 /** Which kind of trace this value of this field is: a word of WORDS, 'id' for anything else that looks like it belongs to one thing, or null. */
 export function traceOf(field, value) {
-  if (value == null || typeof value === 'boolean' || typeof value === 'object') return null; const s = String(value).trim(); if (s.length < 3 || s.length > 300 || /^(true|false|none|null|unknown|default|enabled|disabled|available|active|yes|no|n\/a|\*|"\*"|-1)$/i.test(s)) return null; if (/^\d+(\.\d+)?$/.test(s) && !/(account|owner|project|customer|user|serial|subscription)\w*$/i.test(field)) return null; if (/^\d{4}-\d\d-\d\d/.test(s) || /^(0\.0\.0\.0|::)(\/0)?$/.test(s)) return null;
+  if (value == null || typeof value === 'boolean' || typeof value === 'object') return null; const s = String(value).trim(); if (s.length < 3 || s.length > 300 || /^(true|false|none|null|unknown|default|enabled|disabled|available|active|yes|no|n\/a|\*|"\*"|-1)$/i.test(s)) return null; if (/^\d+(\.\d+)?$/.test(s) && !/^\d{12}$/.test(s) && !/(account|owner|project|customer|user|serial|subscription)\w*$/i.test(field)) return null; if (/^\d{4}-\d\d-\d\d/.test(s) || /^(0\.0\.0\.0|::)(\/0)?$/.test(s)) return null;
   for (const [re, k] of SHAPES) if (re.test(s)) return k; if (DULL.test(field)) return null; for (const [re, k] of FIELDS) if (re.test(field)) return k; return /\d/.test(s) && s.length > 3 || /^arn:|[/:]/.test(s) ? 'id' : null;
 }
 const COMMON = new Set('aws amazon azure google cloud prod production test tests testing staging stage dev development default main name names service services server client internal external public private example group groups role roles policy user users admin data resource resources with from this that some awsid local compute instance cluster node node1 root http https snapshot east west north south central'.split(' '));
@@ -46,7 +46,7 @@ export function traces(G, nameOf = id => id) {
   });
   const out = [], near = nearOf(G), strength = (n, kind) => clamp(Math.log2(all / n) / Math.max(1, Math.log2(all / 2)), 0.05, 1) * WEIGHT[kind];
   for (const t of by.values()) { const n = t.nodes.size; if (n < 2 || n > most) continue; const label = WORDS[t.kind] || (plainField(t.field) ? `Same ${short(plainField(t.field), 20)}` : 'Same id'); out.push({ kind: t.kind, label: t.kind === 'name' ? `Name with “${t.value}”` : label, value: t.value, nodes: [...t.nodes], power: strength(n, t.kind) }); }
-  G.nodes.forEach((n, i) => { if (!here(i) || isHolder(n) || n.kind !== 'node') return; const l = [...new Set(near[i].map(x => x.to))].filter(here); if (l.length < 2 || l.length > Math.min(12, most)) return; out.push({ kind: 'near', label: `Linked to ${short(nameOf(n.id), 12)}`, value: n.id, by: i, nodes: l, power: strength(l.length, 'near') }); });
+  G.nodes.forEach((n, i) => { if (!here(i) || isHolder(n) || n.kind !== 'node') return; const l = [...new Set(near[i].map(x => x.to))].filter(j => here(j) && !isHolder(G.nodes[j])); if (l.length < 2 || l.length > Math.min(12, most)) return; out.push({ kind: 'near', label: `Linked to ${short(nameOf(n.id), 12)}`, value: n.id, by: i, nodes: l, power: strength(l.length, 'near') }); });
   return out;
 }
 /** Which traces each node carries, the strongest first. Two that lead to the same nodes are one, with more: how many others say the same. */
@@ -96,7 +96,7 @@ export default {
       if (gone(i)) return kit.refuse('This node is filtered out', i2); if (G.nodes[i].kind === 'hub') return kit.refuse('Those nodes are not on your canvas', i2); if (i === src) { from(i, i2); return; } why = null; const old = path.lastIndexOf(i); if (old >= 0) path = path.slice(0, old); else if (now?.ends.has(i)) path.push(src); else path = []; if (path.length > 30) path.shift(); kit.say(''); from(i, i2 || {});
     }
     function back(i2) { if (!path.length) return false; why = null; from(path.pop(), i2 || {}); return true; }
-    const next = () => { for (const g of now.groups) for (const j of g.to) if (!path.includes(j) && at[j].length && !gone(j)) return j; return -1; };
+    const next = () => { for (const g of now.groups) for (const j of g.to) if (!path.includes(j) && at[j].length > 1 && !gone(j) && !isHolder(G.nodes[j])) return j; return -1; };
     function keep() { const ids = [...new Set([...path, src, ...now.ends.keys()])].map(i => G.nodes[i].id), text = `Selected the trail: ${plural(ids.length, 'node')}`; kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text, ms: 5000 }); }
 
     /** The trails: the strongest trace first, and each end in the colour of its trace. */
