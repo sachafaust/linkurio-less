@@ -3,7 +3,7 @@
 // The node and the ends of its trails come out in front of the crowd, else neighbours in the graph would lie on top of each other. They go home at the end.
 import { rgb } from './_draw.js';
 import { exposure, isFinding, isHolder, severity } from './_facts.js';
-import { short, strips } from './_fx.js';
+import { bareFist, short, strips } from './_fx.js';
 import { GLOW, RING, lights, trails } from './_mist.js';
 import { createFacing, createTag } from './_tag.js';
 import { nearOf } from './_ways.js';
@@ -89,7 +89,7 @@ export default {
     const taken = new Set(), name = (i, k = 24) => short(kit.nameOf(G.nodes[i].id), k), gone = i => G.hidden[i] || G.grey?.[i];
 
     function load() { G = S.G; at = byNode(traces(G, kit.nameOf), G.nodes.length); }
-    function from(i, i2) { src = i; now = scentOf(at, i); t0 = clock; tags.forEach(t => t.tag.dispose()); tags = now.groups.map((g, k) => ({ g, k, tag: createTag(kit, `${g.label}: ${g.to.length.toLocaleString('en-US')}`, { edge: (dark ? HUES : INK)[k], deg: 2 }), p: V() })); tags.forEach(t => { t.tag.mesh.material.opacity = 0; }); seat(); S.moving = true; draw(); paintMasks(); kit.touch(); if (i2 !== undefined) kit.cue(now.groups.length ? 'whoosh' : 'notch', i2); }
+    function from(i, i2) { lifted = null; src = i; now = scentOf(at, i); t0 = clock; tags.forEach(t => t.tag.dispose()); tags = now.groups.map((g, k) => ({ g, k, tag: createTag(kit, `${g.label}: ${g.to.length.toLocaleString('en-US')}`, { edge: (dark ? HUES : INK)[k], deg: 2 }), p: V() })); tags.forEach(t => { t.tag.mesh.material.opacity = 0; }); seat(); S.moving = true; draw(); paintMasks(); kit.touch(); if (i2 !== undefined) kit.cue(now.groups.length ? 'whoosh' : 'notch', i2); }
     /** Brings the node, the ends of its trails and the last steps out in front of the graph. */
     function seat() {
       const lo = [9, 9, 9], hi = [-9, -9, -9], p = S.rest; for (let i = 0; i < G.nodes.length; i++) if (!gone(i)) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], p[i * 3 + c]); hi[c] = Math.max(hi[c], p[i * 3 + c]); }
@@ -132,7 +132,7 @@ export default {
           if (i.phase === 'start') { if (i.verb !== 'node' && i.verb !== 'badge') return false; taken.add(i.id); if (k >= 0 && !gone(k) && G.nodes[k].kind !== 'hub') { if (k !== src) go(k, i); home = Array.from(P.subarray(src * 3, src * 3 + 3)); lifted = { id: i.id, far: Math.max(0.6, i.hit.dist || 1.5) }; } return true; }
           if (!taken.has(i.id)) return false; if (i.phase !== 'move') { taken.delete(i.id); if (lifted?.id === i.id) drop(); return true; } if (lifted?.id === i.id && i.ray) { const s = lifted; s.far += (Math.max(0.75, s.far * 0.55) - s.far) * 0.04; w.fromArray(i.ray.o).addScaledVector(v.fromArray(i.ray.d), s.far); kit.inGraph(w, w); P[src * 3] = w.x; P[src * 3 + 1] = w.y; P[src * 3 + 2] = w.z; } return true;
         }
-        if (i.type === 'menu' || i.type === 'tap') { if (k >= 0) go(k, i); return true; } return false;
+        if (i.type === 'menu' || i.type === 'tap') { const s = kit.source(i.src); if (k >= 0 && !(s && bareFist(kit, s))) go(k, i); return true; } return false;
       },
       paint(shown) { if (G === S.G && masks) Object.assign(shown, masks); },
       undo() { return back(); }, uses: id => false,
