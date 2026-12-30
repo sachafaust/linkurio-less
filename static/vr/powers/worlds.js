@@ -8,6 +8,7 @@ import { rgb } from './_draw.js';
 import { bareFist, drop, effect, short, strips } from './_fx.js';
 import { netOf } from './motif.js';
 import { createFacing, createTag } from './_tag.js';
+import { putAway, withoutCard } from './_scenery.js';
 import { createCard, createStage, font, line, plain, plural, random, smooth } from './_stage.js';
 
 export const WALKS = 600, LONG = 16; // how many walks for one answer, and after how many links a walker gives up
@@ -71,8 +72,8 @@ export default {
   how: { controller: 'Pull the trigger on a link or node of the copy on the right to take it out, then on empty space to run the walks', hand: 'Pinch a link or node of the copy on the right to take it out, then pinch in the air to run the walks', mouse: 'Click a link or node of the copy on the right to take it out, then click beside it to run the walks' },
   needs: kit => (netOf(kit.S.G).pairs.length > 1 ? null : 'It needs a few linked nodes on your canvas'),
   start(kit) {
-    const { THREE, S, view } = kit, V = () => new THREE.Vector3(), stage = createStage(kit), { box } = stage, face = createFacing(kit), v = V(), w = V(), o = V(), d = V(), still = () => !!kit.prefs.reduceMotion, dark = kit.theme !== 'light', icons = globalThis.window?.ICONS || {}, nameOf = i => kit.nameOf(G.nodes[i].id) || plain(G.nodes[i].category);
-    const G = S.G, net = netOf(G), first = firstPair(G, net, [...S.sel.nodes].map(id => G.index.get(id)).filter(i => i !== undefined && net.cat[i] >= 0)); if (!first) { kit.refuse('Nothing on your canvas is more than one link away from its start'); return null; } const start = first.start; let which = 0, target = -1, on = null, now = null, then_ = null, cuts = [], pending = false, hint = null, ids = [], at = null, pairs = [], out = Float32Array.from(S.pos), home = null, run = null, masks = null, clock = 0, hot = null, quiet = new Set(), slid = 0, tags = [], hotTag = null, slot = new Map(), sparks = [], pulse = [0, 0], shownAt = [-1, -1];
+    const { THREE, S, view } = kit, V = () => new THREE.Vector3(), stage = createStage(kit, 2.1, withoutCard(kit)), { box } = stage, face = createFacing(kit), v = V(), w = V(), o = V(), d = V(), still = () => !!kit.prefs.reduceMotion, dark = kit.theme !== 'light', icons = globalThis.window?.ICONS || {}, nameOf = i => kit.nameOf(G.nodes[i].id) || plain(G.nodes[i].category);
+    const G = S.G, net = netOf(G), first = firstPair(G, net, [...S.sel.nodes].map(id => G.index.get(id)).filter(i => i !== undefined && net.cat[i] >= 0)); if (!first) { kit.refuse('Nothing on your canvas is more than one link away from its start'); return null; } const bring = putAway(kit), start = first.start; let which = 0, target = -1, on = null, now = null, then_ = null, cuts = [], pending = false, hint = null, ids = [], at = null, pairs = [], out = Float32Array.from(S.pos), home = null, run = null, masks = null, clock = 0, hot = null, quiet = new Set(), slid = 0, tags = [], hotTag = null, slot = new Map(), sparks = [], pulse = [0, 0], shownAt = [-1, -1];
     const half = 0.29, mid = [box.l + half + 0.03, box.r - half - 0.03], my = (box.t + box.b) / 2 + 0.06, high = 0.235, cards = [0, 1].map(() => createCard(kit, stage, 0.34, 0.115)), cardAt = mid.map(x => stage.at(x, box.b + 0.05));
     const lines = strips(THREE, kit.graph, 700, face.head, 3), lights = strips(THREE, kit.graph, SPARKS * 2 + 8, face.head, 5); let nodes = null, atlas = null, geo = null;
     const cutSet = () => new Set(cuts.filter(c => c.k !== undefined).map(c => c.k)), goneSet = () => new Set(cuts.filter(c => c.i !== undefined).map(c => c.i)), ends = k => [Math.floor(k / net.n), k % net.n];
@@ -156,7 +157,7 @@ export default {
       },
       /** For the tests. */
       state: () => ({ start, target, ids: [...ids], cuts: cuts.map(c => ({ ...c })), pending, now: now.share, then: then_.share, over: !!run?.over, ready: slid >= 1, hint, quiet: [...quiet], pairs: pairs.length, others: first.list.length, linkAt: hint === null ? null : (() => { const [a, b] = ends(hint); return place(1, a, V()).add(place(1, b, V())).multiplyScalar(0.5).applyMatrix4(kit.graph.matrixWorld).toArray(); })(), nodeAt: ids.map(i => place(1, i, V()).applyMatrix4(kit.graph.matrixWorld).toArray()) }),
-      stop() { for (const t of tags) t.tag.dispose(); hotTag?.dispose(); for (const c of cards) c.dispose(); drop(lines.mesh); drop(lights.mesh); drop(nodes); atlas.dispose(); kit.view.labelBudget(kit.captions()); },
+      stop() { bring(); for (const t of tags) t.tag.dispose(); hotTag?.dispose(); for (const c of cards) c.dispose(); drop(lines.mesh); drop(lights.mesh); drop(nodes); atlas.dispose(); kit.view.labelBudget(kit.captions()); },
     };
   },
 };

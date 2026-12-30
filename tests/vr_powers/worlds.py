@@ -88,6 +88,22 @@ def wear(b, url, hand):
         D.quiet(pg)
         return "another target, one cut by the key"
     check(f"worlds: next target by {who}", other, pg)
+
+    def chosen():
+        D.js(pg, "__vr.setSel({ nodes: new Set(__vr.S.nodes.slice(20, 40).map(n => n.id)), edges: new Set(), last: null })")
+        D.settle(pg)
+        start(pg, "worlds")
+        over(pg)
+        D.shot(pg, f"worlds-8-{who}")
+        w = D.js(pg, f"(() => {{ const s = {ON}, x = i => __vr.world(i).x; return [Math.max(...s.ids.map(x)), Math.min(...s.nodeAt.map(p => p[0]))]; }})()")
+        expect(w[0] < w[1] and not D.js(pg, "__vr.sel().nodes.length"), ("the two worlds lie over each other", w))
+        D.run(pg, "power")
+        pg.wait_for_function("!__vr.S.power")
+        expect(len(D.js(pg, "__vr.sel().nodes")) == 20, "the selection did not come back")
+        D.run(pg, "select.clear")
+        D.settle(pg)
+        return "the card of the selection makes room, and comes back"
+    check(f"worlds: with a selection by {who}", chosen, pg)
     pg.context.close()
 
 

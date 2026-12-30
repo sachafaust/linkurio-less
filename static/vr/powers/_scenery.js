@@ -30,6 +30,9 @@ export function createSettle(kit) { const was = new kit.THREE.Matrix4(), key = (
 /** The selection opens a panel that takes half of the view. It goes away while a skill runs, and comes back with what this gives. */
 export function putAway(kit) { const sel = kit.S.sel; if (!sel.nodes.size && !sel.edges.size) return () => {}; kit.app.setSel(null, 'restore'); return () => kit.app.setSel(sel, 'restore'); }
 
+/** The free part of the view without that panel, before it is gone. Nothing when nothing is selected. */
+export const withoutCard = kit => (kit.S.sel.nodes.size || kit.S.sel.edges.size ? { ...kit.ui.free(), left: -45 } : undefined);
+
 /** The same with the middle left out: names that begin alike differ at the end. */
 export const cutMiddle = (g, s, w) => { s = String(s ?? ''); if (g.measureText(s).width <= w) return s; let k = s.length; while (k > 4 && g.measureText(s.slice(0, Math.ceil(k / 2)) + '…' + s.slice(-Math.floor(k / 2))).width > w) k--; return s.slice(0, Math.ceil(k / 2)) + '…' + s.slice(-Math.floor(k / 2)); };
 export const cut = (g, s, w) => { s = String(s ?? ''); if (g.measureText(s).width <= w) return s; let a = [...s]; while (a.length > 1 && g.measureText(a.join('') + '…').width > w) a.pop(); return a.join('').trimEnd() + '…'; };
