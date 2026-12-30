@@ -14,6 +14,7 @@ test('offers only what enough nodes say', () => {
 test('hidden nodes, grey ones and hubs do not fall', () => {
   const G = star(12); G.hidden[1] = 1; G.nodes[2].kind = 'hub'; G.grey = new Uint8Array(12); G.grey[3] = 1; const a = axesOf(G)[0]; assert.equal(a.id, 'links'); assert.deepEqual([a.value[1], a.value[2], a.value[3]], [null, null, null]); assert.equal(a.has, 9);
 });
+test('a bundle counts as the links it stands for', () => { const G = star(12); G.curves[0].count = 6; const a = axesOf(G)[0]; assert.deepEqual(a.value.slice(0, 3), [16, 6, 1]); });
 test('every value has its column, and the columns add up', () => {
   for (const a of [axis([1, 1, 2, 3, 3, 9], 'count'), axis([1, 2, 2, 3, 4, 6, 116], 'count'), axis([0.5, 3.2, 8, 12.4, 99.5]), axis([0, 4, 40, 40, 1e6, 2e6]), axis([1, 30, 400, 9000, null], 'age'), axis([0, 4, 2, null], 'level'), axis([-5, -3, 2, 40])]) {
     const { bins, at } = binsOf(a); assert.ok(bins.length <= 12 && bins[0].n && bins.at(-1).n, JSON.stringify(bins)); assert.equal(bins.reduce((s, b) => s + b.n, 0), a.value.filter(v => v !== null).length); a.value.forEach((v, i) => assert.equal(at[i] < 0, v === null));

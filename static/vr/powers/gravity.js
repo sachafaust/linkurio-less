@@ -143,7 +143,7 @@ export default {
       },
       paint(shown) {
         if (G !== S.G) return; const main = new Set(wells.map(c => c.i)), lit = new Set([...main, ...(lists?.top || []), ...(lists?.both || [])]); shown.selNodes = null; shown.halo = Uint8Array.from(G.nodes, (_, i) => (lit.has(i) ? 1 : 0)); shown.dim = null; shown.selCurves = null; shown.pathCurves = null;
-        const on = c => lit.has(c.a) && lit.has(c.b); shown.haloCurves = Uint8Array.from(G.curves, c => (on(c) ? 1 : 0)); shown.dimCurves = Uint8Array.from(G.curves, c => (on(c) ? 0 : 1));
+        const on = c => lit.has(c.a) && lit.has(c.b); shown.haloCurves = Uint8Array.from(G.curves, c => (on(c) ? 1 : 0)); shown.dimCurves = Uint8Array.from(G.curves, c => (on(c) ? 0 : 1)); shown.curveHidden = Uint8Array.from(G.curves, (c, k) => (G.curveHidden?.[k] || c.labelAlways && !on(c) ? 1 : 0)); // a bundle has its word also when it is dim, and that would stand over the names
       },
       bar() {
         const k = kit.kind(), how = k === 'mouse' ? 'Drag a node down' : k === 'hand' ? 'Pinch a node, pull down' : 'Hold a node, pull it down', keys = [{ id: 'more', label: 'Reach +', icon: 'Plus', tip: 'What is further away counts more', off: !wells.length ? 'Press a node first' : level === REACH.length - 1 ? 'It reaches everything already' : null, do: () => reach(1) }, { id: 'less', label: 'Reach -', icon: 'Minus', tip: 'Only what is close counts', off: !wells.length ? 'Press a node first' : level ? null : 'Only the closest count already', do: () => reach(-1) }, { id: 'clear', label: 'Clear', icon: 'Refresh', tip: 'The sheet is flat again', off: wells.length ? null : 'It is flat already', do: clear }];
