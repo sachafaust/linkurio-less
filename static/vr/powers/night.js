@@ -3,7 +3,7 @@
 import { rgb } from './_draw.js';
 import { isFinding, isHolder, isWatcher, logged, owners } from './_facts.js';
 import { drop, effect, short, strips } from './_fx.js';
-import { GLOW, RING, lights } from './_mist.js';
+import { DOT, GLOW, RING, lights } from './_mist.js';
 import { createFacing, createTag } from './_tag.js';
 
 export const LAYERS = [{ id: 'both', label: 'Both', say: 'logs or detection' }, { id: 'logs', label: 'Logs', say: 'logs' }, { id: 'detection', label: 'Detection', say: 'detection' }];
@@ -66,7 +66,7 @@ export default {
   needs: kit => (kit.S.G.nodes.some((n, i) => !kit.S.G.hidden[i] && !kit.S.G.grey?.[i] && n.kind !== 'hub') ? null : 'There is no node on your canvas yet'),
   start(kit) {
     const { THREE, S } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), theme = kit.theme !== 'light', still = () => !!kit.prefs.reduceMotion, face = createFacing(kit), brow = createBrow(), alarm = rgb(theme ? ALARM : '#c93a2b'), green = rgb(theme ? GREEN : '#0f9a50');
-    const glows = lights(kit, S.G.nodes.length + 64, { order: 0.5 }), rings = lights(kit, 80, { order: 5, depth: false }), dashes = strips(THREE, kit.graph, 420, kit.head.pos, 4), ahead = V().set(0, 0, -1);
+    const glows = lights(kit, S.G.nodes.length + 64, { order: 0.5 }), rings = lights(kit, S.G.nodes.length + 66, { order: 5, depth: false }), dashes = strips(THREE, kit.graph, 420, kit.head.pos, 4), ahead = V().set(0, 0, -1);
     const dome = effect(THREE, kit.scene, new THREE.SphereGeometry(18, 32, 20), new THREE.ShaderMaterial({ uniforms: { uK: { value: 0 }, uDark: { value: theme ? 1 : 0 }, uAhead: { value: ahead } }, vertexShader: DOME_VS, fragmentShader: DOME_FS, transparent: true, depthWrite: false, side: THREE.BackSide, toneMapped: false }), -20);
     const holeGeo = new THREE.BufferGeometry(), holeAt = new THREE.BufferAttribute(new Float32Array(3 * 1500), 3); holeAt.setUsage(THREE.DynamicDrawUsage); holeGeo.setAttribute('position', holeAt); const pit = effect(THREE, kit.graph, holeGeo, new THREE.MeshBasicMaterial({ color: theme ? 0x010403 : 0x9fb0a6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }), 0.3);
     let G = null, all = null, layer = 0, on = true, k = 0, asked = -1, list = [], tags = [], masks = null, seen = V().set(9, 9, 9), clock = 0, since = 0, busy = new Set(), order = null, size = 1, placed = false;
@@ -85,7 +85,7 @@ export default {
     }
     function glow() {
       const { of } = now(), p = S.pos, n = G.nodes.length, wave = still() ? 9 : (clock - since) / 0.7; let q = 0, r = 0; for (let i = 0; i < n; i++) { const s = of[i]; if (s < WIDE) continue; const a = clamp((wave - order[i] / size) * 3, 0, 1), flash = still() ? 0 : Math.max(0, 1 - Math.abs(wave - order[i] / size - 0.2) * 4) * 0.5, R = kit.view.radius(i); glows.put(q++, p[i * 3], p[i * 3 + 1], p[i * 3 + 2], R * (s === LIT ? 3.6 : n > 900 ? 1.8 : 2.2), green, k * ((s === LIT ? 0.85 : 0.3) * a + flash) * (theme ? 1 : 0.6), GLOW); }
-      for (let i = 0; i < n && r < 78; i++) if (of[i] === DARK) rings.put(r++, p[i * 3], p[i * 3 + 1], p[i * 3 + 2], kit.view.radius(i) * 2, alarm, k * 0.95, RING); if (asked >= 0) rings.put(r++, p[asked * 3], p[asked * 3 + 1], p[asked * 3 + 2], kit.view.radius(asked) * 2.3, theme ? [1, 1, 1] : [0.1, 0.1, 0.1], 0.9, RING); glows.done(q); rings.done(r);
+      const many = tally(of).dark > 40; for (let i = 0; i < n; i++) if (of[i] === DARK) rings.put(r++, p[i * 3], p[i * 3 + 1], p[i * 3 + 2], kit.view.radius(i) * (many ? 0.6 : 2), alarm, k * 0.95, many ? DOT : RING); /* each one is marked: a ring, or a small dot when there are many */ if (asked >= 0) rings.put(r++, p[asked * 3], p[asked * 3 + 1], p[asked * 3 + 2], kit.view.radius(asked) * 2.3, theme ? [1, 1, 1] : [0.1, 0.1, 0.1], 0.9, RING); glows.done(q); rings.done(r);
     }
     /** The outlines, as they are seen from where the head is now. */
     function draw() {
