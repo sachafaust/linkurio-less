@@ -11,6 +11,9 @@ test('findings stand with what most of them hang on, each one once, the longest 
   const G = graph([['ECRImage'], CVE('a'), CVE('b'), CVE('c'), ['AWSRole'], CVE('d'), CVE('d'), ['AWSAccount']], [[0, 1], [0, 2], [0, 3], [4, 5], [7, 1], [7, 2], [7, 3], [7, 5], [7, 6]]), r = rowsOf(G, id => id);
   assert.ok(r.real); assert.equal(r.all, 5); assert.deepEqual(r.rows.map(x => x.tiles), [[1, 2, 3], [5, 6]]); assert.equal(r.rows[0].root, 0); assert.equal(r.rows[0].fix, 'Fix ECR image n0'); assert.equal(r.rows[1].fix, 'Fix d', 'the same cause without a node'); assert.ok(!r.rows.some(x => x.root === 7), 'an account is nothing to fix');
 });
+test('two CVEs of Wiz, where the type only repeats the kind of the node, are two rows', () => {
+  const G = graph([['CVE', { type: 'CVE', name: 'CVE-1' }], ['CVE', { type: 'CVE', name: 'CVE-2' }]], []), r = rowsOf(G); assert.deepEqual(r.rows.map(x => [x.fix, x.tiles.length]), [['Fix CVE-1', 1], ['Fix CVE-2', 1]]);
+});
 test('through a package to the image that has it', () => {
   const G = graph([['ECRImage'], ['Package'], ['Package'], CVE('a'), CVE('b')], [[0, 1], [0, 2], [1, 3], [2, 4]]), r = rowsOf(G); assert.equal(r.rows.length, 1); assert.equal(r.rows[0].root, 0);
 });

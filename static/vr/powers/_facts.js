@@ -23,8 +23,8 @@ export function severity(n) {
   const p = propsOf(n); for (const k of ['severity', '_ont_severity', 'severity_label', 'risk_severity', 'base_severity', '_ont_base_severity', 'vendorseverity']) { const v = p[k]; if (typeof v === 'number') return v >= 9 ? 4 : v >= 7 ? 3 : v >= 4 ? 2 : v > 0 ? 1 : 0; const hit = LEVELS.find(([w]) => w === text(v).toLowerCase()); if (hit) return hit[1]; }
   return null;
 }
-/** The name of the cause that several findings share: the CVE, the rule, or the title. */
-export function causeOf(n) { const p = propsOf(n); for (const k of ['cve_id', '_ont_cve_id', 'cveid', 'rule_id', 'rule', 'type', '_ont_title', 'title', 'name']) if (p[k] && !Array.isArray(p[k])) return text(p[k]); return n?.category || ''; }
+/** The name of the cause that several findings share: the CVE, the rule, or the title. A type that only repeats the kind of the node, as Wiz has it, names no cause. */
+export function causeOf(n) { const p = propsOf(n); for (const k of ['cve_id', '_ont_cve_id', 'cveid', 'rule_id', 'rule', 'type', '_ont_title', 'title', 'name']) if (p[k] && !Array.isArray(p[k]) && text(p[k]) !== n.category) return text(p[k]); return n?.category || ''; }
 
 /** A moment of any kind that a source writes, in ms, or null: ISO text, seconds or milliseconds. */
 export function moment(v) { if (v == null || v === '' || v === 0) return null; if (typeof v === 'number' || /^\d{9,13}$/.test(text(v))) { const x = Number(v); return x > 1e11 ? x : x > 1e8 ? x * 1000 : null; } const s = text(v).replace(/(\.\d{3})\d+/, '$1'), t = Date.parse(/T\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(s) ? `${s}Z` : s) /* without a zone it is UTC: that is how the sources write it */; return Number.isFinite(t) ? t : null; }
