@@ -103,6 +103,7 @@ export default {
     /** The file under a place in the heap, the front one first. */
     const under = p => { let best = -1, least = 0.075 * big; if (p) for (let k = 0; k < n; k++) { if (k === out) continue; const d = Math.hypot(inHeap(k) - p[0], highIn(k) - p[1]) - (found.includes(k) ? 0.03 : 0) + home[k].z * 0.2; if (d < least) { least = d; best = k; } } return best; };
     function sweep(dt) {
+      for (const a of points.values()) a.on = false; // a hand that is gone is not at work
       for (const s of kit.sources()) {
         const p = inside(s), a = points.get(s.id); if (!over(p)) { points.delete(s.id); continue; } if (!a) { points.set(s.id, { p, at: clock }); continue; } const dx = p[0] - a.p[0], dy = p[1] - a.p[1], d = Math.hypot(dx, dy), hold = s.kind === 'mouse' ? pressed(s) : pressed(s) || holds(kit, s); a.p = p; a.on = false; if (d > 0.6 || d < 0.0015 || !hold && (s.kind === 'mouse' || d / Math.max(dt, 0.004) < 1.5)) continue; // pointing at something is no digging, a wave is
         a.on = hold; if (out >= 0 && !hold) continue; if (!push(p[0], p[1], clamp(dx, -0.12, 0.12), clamp(dy, -0.12, 0.12))) continue; dug += d; if (clock - (a.tick || 0) > 0.09) { a.tick = clock; kit.cue('catch', { src: s.id }, { count: Math.floor(dug * 8) }); } if (dug > 0.45) { const k = next(p[0], p[1]); if (k >= 0) { dug = 0; reveal(k, s.id); } }
@@ -121,7 +122,7 @@ export default {
       undo() { if (out < 0) return false; putBack(); return true; },
       intent(i) {
         if (i.type === 'drag') {
-          if (i.phase === 'start') { const s = kit.source(i.src), k = nodeOf(i), p = s && inside(s); if (i.hit?.on === 'panel') return false; if (i.verb === 'carry' || k >= 0 || over(p) || i.kind === 'hand' && s && bareFist(kit, s)) { taken.set(i.id, 1); if (i.verb !== 'carry' && k >= 0 && k !== out && found.includes(k)) pull(k, i.src); return true; } return false; }
+          if (i.phase === 'start') { const s = kit.source(i.src), p = s && inside(s); let k = nodeOf(i); if (i.hit?.on === 'panel') return false; if (k < 0 && i.kind === 'hand' && over(p)) k = under(p); if (i.verb === 'carry' || k >= 0 || over(p) || i.kind === 'hand' && s && bareFist(kit, s)) { taken.set(i.id, 1); if (i.verb !== 'carry' && k >= 0 && k !== out && (found.includes(k) || i.kind === 'hand' && hot[k])) pull(k, i.src); /* a bare hand moves while it pinches: that is still a press on a green file. It digs with a wave */ return true; } return false; }
           if (!taken.has(i.id)) return false; if (i.phase !== 'move') taken.delete(i.id); return true;
         }
         if (i.type !== 'tap' || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (i.kind === 'hand' && s && bareFist(kit, s)) return true; let k = nodeOf(i); if (k < 0 && s) { const p = inside(s); if (over(p)) k = under(p); } if (k >= 0) { pull(k, i.src); return true; } if (out >= 0) { putBack(); return true; } if (i.hit?.on === 'node') { kit.refuse(`${short(name(G.index.get(i.hit.id)), 30)} does not look like trash`, i); return true; } return false;
