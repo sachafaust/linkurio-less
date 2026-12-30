@@ -27,4 +27,7 @@ test('accounts, hubs and what is hidden let nothing through', () => {
 test('it starts where the outside gets in, and runs to where data is', () => {
   const G = graph(6, [[0, 1], [0, 2], [1, 3], [2, 3], [3, 4], [3, 5]]); G.nodes[0].props = { exposed_internet: true }; G.nodes[5].category = 'AWSS3Bucket'; const e = chooseEnds(G); assert.deepEqual([e.s, e.t], [0, 5]); assert.equal(chooseEnds(G, 2).s, 2);
 });
+test('a canvas in two parts: both ends are in one part', () => {
+  const G = graph(9, [[0, 1], [0, 2], [1, 2], [3, 4], [3, 5], [4, 6], [5, 6], [3, 6], [4, 5]]); G.nodes[0].props = { exposed_internet: true }; G.nodes[6].category = 'AWSS3Bucket'; const e = chooseEnds(G); assert.ok(flowOf(netOf(G), e.s, e.t).value > 0); const f = chooseEnds(G, 0); assert.ok(f.s === 0 && [1, 2].includes(f.t));
+});
 test('says why it cannot start', () => { assert.ok(power.needs({ S: { G: graph(3, []) } })); assert.equal(power.needs({ S: { G: graph(2, [[0, 1]]) } }), null); });

@@ -43,7 +43,7 @@ export function odd(G, near = linksOf(G), { few = 4, share = 0.21 } = {}) {
 }
 
 // ---------- light ---------------------------------------------------------------------------
-const PIECES = 20, MOST = 90, LABELS = 9, ODD = 3, ROWS = 6, STEP = 0.05, NOTCH = 0.17, VIOLET = '#b79cff', RED = '#ff6b5e', clamp = (x, a, b) => Math.max(a, Math.min(b, x)); // NOTCH: radians of the wrist for one step of the dial
+const PIECES = 20, MOST = 60, DRAWN = 48, LABELS = 9, ODD = 3, ROWS = 6, STEP = 0.05, NOTCH = 0.17, VIOLET = '#b79cff', RED = '#ff6b5e', clamp = (x, a, b) => Math.max(a, Math.min(b, x)); // NOTCH: radians of the wrist for one step of the dial
 const VS = `attribute vec3 aFrom, aTo; attribute vec4 aLook; uniform vec3 uHead; uniform float uRise; varying float vX, vAt, vLen, vOdd, vK, vHot, vT; void main() { // aLook: half the width, 1 for a real link, how much of it is there, 1 when it is pointed at
   float s = length(modelMatrix[0].xyz), t = position.x, u = 1. - t; vec3 a = (modelMatrix * vec4(aFrom, 1.)).xyz, b = (modelMatrix * vec4(aTo, 1.)).xyz, m = (a + b) * 0.5; float l = distance(a, b); vec3 c = m + (normalize(uHead - m) * 0.45 + vec3(0., uRise, 0.)) * l * (1. - aLook.y), p = a * u * u + c * 2. * u * t + b * t * t, go = (c - a) * u + (b - c) * t;
   vec3 f = uHead - p, x = cross(go, f); x /= max(length(x), 1e-6); float w = max(aLook.x * s, length(f) * 0.0017) * (1. + 0.5 * aLook.w); vX = position.y * 4.; p += x * vX * w; vT = t; vLen = l * 1.15 / w; vAt = t * vLen; vOdd = aLook.y; vK = aLook.z; vHot = aLook.w; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); if (aLook.z < 0.01) gl_Position = vec4(2., 2., 2., 1.); }`;
@@ -81,7 +81,7 @@ export default {
     // ---------- what is shown
     const isOn = x => (mode === 'odd' ? !!x.odd : x.odd ? odds.indexOf(x) < ODD : x.p >= level - 1e-9), shown = () => [...odds, ...list].filter(isOn), ghosts = () => all.filter(x => x.p >= level - 1e-9);
     function load() {
-      near = linksOf(G); all = missing(G, near, { least: 0.1, most: 1e6 }); list = all.slice(0, MOST - 12); odds = odd(G, near).slice(0, 8).map(x => ({ ...x, odd: true })); seen = [...odds, ...list]; seen.forEach(x => { x.see = 0; x.hot = 0; }); focus = hot = null;
+      near = linksOf(G); all = missing(G, near, { least: 0.1, most: 1e6 }); list = all.slice(0, DRAWN); odds = odd(G, near).slice(0, 8).map(x => ({ ...x, odd: true })); seen = [...odds, ...list]; seen.forEach(x => { x.see = 0; x.hot = 0; }); focus = hot = null;
       level = 0.95; while (level > 0.1 && list.filter(x => x.p >= level - 1e-9).length < Math.min(7, list.length)) level = Math.round((level - STEP) * 100) / 100; if (!list.length && odds.length) mode = 'odd';
     }
     /** The top of the arc, as in the shader. */
