@@ -23,16 +23,20 @@ export function reasons(n, { now, owned = true, links = 1, alone = false, about 
   if (alone) add(2, 'Linked to nothing'); else if (!links) add(1, 'Linked to nothing but its account'); if (!owned) add(1, 'Nobody here owns it');
   out.sort((a, b) => b[0] - a[0]); return { score: out.reduce((a, x) => a + x[0], 0), why: out.map(x => x[1]) };
 }
+// When nothing here looks like trash, the skill still shows how it works: real nodes, with made-up reasons, and it says so everywhere.
+const SAMPLES = [{ score: 5, why: ['Not used for 2 years', 'Its name says "old"'] }, { score: 4, why: ['It is switched off', 'Nobody here owns it'] }, { score: 3, why: ['Not used for 7 months'] }];
+/** The heap of this canvas, or the made-up one, { sample: true }. */
+export const orSample = G => { const h = heapOf(G); if (h.list.length) return h; const s = heapOf(G, 24, true); return { ...s, all: s.list.length, sample: true }; };
 /** The heap: { list: [{ i, score, why, self, to: [{ i, far }] }] the worst first, green: the places in the list of those that still reach something, best: the first of them }. */
-export function heapOf(G, most = MOST) {
+export function heapOf(G, most = MOST, sample = false) {
   const near = waysOf(G), facts = G.nodes.map(n => factsOf(G, n)), own = owners(G), known = own.some(Boolean), now = today({ nodes: facts }), list = [], good = facts.map((n, i) => !G.hidden[i] && !G.grey?.[i] && G.nodes[i].kind !== 'hub' && !isFinding(n) && (isKey(n) || isData(n) || isAdmin(n)));
   const degree = new Uint32Array(facts.length), about = new Uint8Array(facts.length), tied = new Uint8Array(facts.length); G.curves.forEach((c, k) => { if (c.a === c.b || G.curveHidden?.[k]) return; degree[c.a]++; degree[c.b]++; if (/ATTACHED|NETWORK_INTERFACE|USES/.test(c.type || '')) tied[c.a] = tied[c.b] = 1; if (!isFinding(facts[c.b])) about[c.a] = 1; if (!isFinding(facts[c.a])) about[c.b] = 1; });
-  facts.forEach((n, i) => { if (G.hidden[i] || G.grey?.[i] || G.nodes[i].kind === 'hub' || holdsOthers(n)) return; const r = reasons(n, { now, owned: !known || !!own[i], links: near[i].length, alone: !degree[i], about: !!about[i], used: !!tied[i] }); if (r.score >= 1.5) list.push({ i, ...r, self: isKey(n) ? 'a key or secret' : isAdmin(n) ? 'an administrator' : '', to: [] }); });
+  facts.forEach((n, i) => { if (G.hidden[i] || G.grey?.[i] || G.nodes[i].kind === 'hub' || holdsOthers(n)) return; if (sample) { if ((i * 7) % 10 < 4 && !isFinding(n)) list.push({ i, ...SAMPLES[i % SAMPLES.length], self: '', to: [] }); return; } const r = reasons(n, { now, owned: !known || !!own[i], links: near[i].length, alone: !degree[i], about: !!about[i], used: !!tied[i] }); if (r.score >= 1.5) list.push({ i, ...r, self: isKey(n) ? 'a key or secret' : isAdmin(n) ? 'an administrator' : '', to: [] }); });
   list.sort((a, b) => b.score - a.score || a.i - b.i); let sure = list.findIndex(x => x.score < 2); if (sure < 0) sure = list.length; if (sure >= 5) list.length = sure; /* what is only old counts when little else is there */ const all = list.length; list.length = Math.min(list.length, most); const inside = new Set(list.map(x => x.i)), at = new Int32Array(facts.length).fill(-1);
   list.forEach((x, k) => { const q = [[x.i, 0]]; at[x.i] = k; for (let h = 0; h < q.length && q.length < 600; h++) { const [i, far] = q[h]; if (far === STEPS) break; for (const { to } of near[i]) { if (at[to] === k) continue; at[to] = k; q.push([to, far + 1]); if (good[to]) x.to.push({ i: to, far: far + 1 }); } } x.to.sort((a, b) => inside.has(a.i) - inside.has(b.i) || a.far - b.far || a.i - b.i); });
   const worth = x => x.score + Math.min(4, x.to.reduce((a, t) => a + 1.5 / t.far, 0)) + (x.self ? 2 : 0), green = [...list.keys()].filter(k => list[k].to.length || list[k].self).sort((a, b) => worth(list[b]) - worth(list[a]) || a - b); return { list, green, all, best: green[0] ?? -1 };
 }
-const known = new WeakMap(), heapIn = G => { let h = known.get(G); if (!h || h.hidden !== G.hidden || h.grey !== G.grey) known.set(G, h = Object.assign(heapOf(G), { hidden: G.hidden, grey: G.grey })); return h; }; // the menu asks again and again whether there is something
+const known = new WeakMap(), heapIn = G => { let h = known.get(G); if (!h || h.hidden !== G.hidden || h.grey !== G.grey) known.set(G, h = Object.assign(orSample(G), { hidden: G.hidden, grey: G.grey })); return h; }; // the menu asks again and again whether there is something
 /** Where n files lie: [{ x, y, z, turn }] in metres from the middle of the bottom: rows that get shorter to the top, as many layers behind each other as it takes. */
 export function pile(n, wide = 1.25) {
   const most = Math.max(4, Math.floor(wide / W)), rows = n > 60 ? 5 : 4, holds = c => { let k = 0; for (let j = 0; j < rows; j++) k += Math.max(0, c - j); return k; }, layers = Math.max(1, Math.ceil(n / holds(most))), each = Math.ceil(n / layers), out = []; let c = 1; while (holds(c) < each) c++;
@@ -50,7 +54,7 @@ const hex = c => { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, 
 export default {
   name: 'garbage', label: 'Garbage file', icon: 'SkillGarbage', line: 'What looks like trash and still has keys?', rooms: ['graph'],
   how: { controller: 'Hold the grip and sweep through the heap to dig. Point at a green file and pull the trigger to take it out.', hand: 'Wave your hand through the heap to dig. Pinch a green file to take it out.', mouse: 'Drag across the heap to dig. Click a green file to take it out.' },
-  needs: kit => (!kit.S.G.nodes.length ? 'There are no nodes on your canvas yet' : heapIn(kit.S.G).list.length ? null : 'Nothing on your canvas looks like trash'),
+  needs: kit => (!kit.S.G.nodes.length ? 'There are no nodes on your canvas yet' : heapIn(kit.S.G).list.length ? null : 'It needs a few more nodes on your canvas'),
   start(kit) {
     const { THREE, S, graph } = kit, pale = kit.theme === 'light' ? [0.10, 0.46, 0.05] : [0.80, 1, 0.70], V = () => new THREE.Vector3(), v = V(), w = V(), still = () => !!kit.prefs.reduceMotion, light = kit.theme === 'light', GREEN = light ? '#2f8f1d' : '#8cff66', green = hex(GREEN), G = S.G, name = i => kit.nameOf(G.nodes[i].id) || G.nodes[i].category || 'this node';
     let heap = heapIn(G), n = heap.list.length, big = clamp(Math.sqrt(75 / n), 1, 1.45), stage = null, P = null, clock = 0, out = -1, found = [], since = -9, dug = 0, busy = 1.5, tags = [], card = null; const turn = new THREE.Matrix4(), O = V(), X = V(), Y = V(), Z = V(), settle = createSettle(kit), home = pile(n, 1.25 / big).map(h => ({ ...h, x: h.x * big, y: h.y * big })), item = new Map(), points = new Map(), taken = new Map(), hot = new Uint8Array(n), wormy = heap.best >= 0;
@@ -88,10 +92,11 @@ export default {
     /** The card that says why it is trash, and the names of what it still reaches. */
     function paper() {
       tags.forEach(t => t.dispose()); card?.dispose(); const x = heap.list[out], why = x.why.slice(0, 4), h = 186 + why.length * 50 + 66; card = createSheet(kit, graph, 620, h, 8); const ink = light ? '#303030' : '#f0f0f0', soft = light ? '#6b6b6b' : '#a9adb6', more = x.to.length;
-      card.draw((g, cw, ch, font) => { g.beginPath(); g.roundRect(4, 4, cw - 8, ch - 8, 26); g.fillStyle = light ? '#ffffff' : '#12161b'; g.fill(); g.lineWidth = 5; g.strokeStyle = hot[out] ? GREEN : soft; g.stroke(); g.fillStyle = ink; g.font = font(42, 700); g.fillText(cutMiddle(g, name(x.i), cw - 72), 36, 52); g.fillStyle = soft; g.font = font(31); g.fillText(cut(g, G.nodes[x.i].category || '', cw - 72), 36, 98); g.fillText('It looks like trash because', 36, 142);
+      card.draw((g, cw, ch, font) => { g.beginPath(); g.roundRect(4, 4, cw - 8, ch - 8, 26); g.fillStyle = light ? '#ffffff' : '#12161b'; g.fill(); g.lineWidth = 5; g.strokeStyle = hot[out] ? GREEN : soft; g.stroke(); g.fillStyle = ink; g.font = font(42, 700); g.fillText(cutMiddle(g, name(x.i), cw - 72), 36, 52); g.fillStyle = soft; g.font = font(31); g.fillText(cut(g, G.nodes[x.i].category || '', cw - 72), 36, 98); g.fillText(heap.sample ? 'Made-up reasons, as a sample' : 'It looks like trash because', 36, 142);
         why.forEach((t, j) => { g.fillStyle = soft; g.beginPath(); g.arc(46, 189 + j * 50, 6, 0, 7); g.fill(); g.fillStyle = ink; g.font = font(35); g.fillText(cut(g, t, cw - 104), 68, 190 + j * 50); }); g.fillStyle = hot[out] ? GREEN : soft; g.font = font(35, 600); g.fillText(cut(g, more ? `Still reaches ${more} that matter${more === 1 ? 's' : ''}` : x.self ? `It is ${x.self} itself` : 'Reaches no key and no data', cw - 72), 36, ch - 48); });
       card.high = h / 620; tags = goals.map(t => createTag(kit, `${short(name(t.i), 22)}  ·  ${plural(t.far, 'step')}`, { edge: GREEN, deg: 2 }));
     }
+    const mark = heap.sample ? createTag(kit, 'Made-up sample', { edge: '#f2b84b', deg: 2.2 }) : null;
     build(); const bring = putAway(kit); kit.view.labelBudget(0); // names would lie over each other in a heap. What is pointed at still says its name
 
     // ---------- hands
@@ -128,7 +133,7 @@ export default {
         if (i.type !== 'tap' || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (i.kind === 'hand' && s && bareFist(kit, s)) return true; let k = nodeOf(i); if (k < 0 && s) { const p = inside(s); if (over(p)) k = under(p); } if (k >= 0) { pull(k, i.src); return true; } if (out >= 0) { putBack(); return true; } if (i.hit?.on === 'node') { kit.refuse(`${short(name(G.index.get(i.hit.id)), 30)} does not look like trash`, i); return true; } return false;
       },
       frame(dt) {
-        clock += dt; graph.updateWorldMatrix(true, false); if (clock < 2.5 && settle.moved()) build(); sweep(dt); if (busy > 0) { busy -= dt; move(dt); } face.update(); const grow = still() ? 1 : clamp((clock - 0.15) / 0.7, 0, 1), u = files.material.uniforms; u.uGrow.value = grow; if (grow <= 0) return;
+        clock += dt; graph.updateWorldMatrix(true, false); if (clock < 2.5 && settle.moved()) build(); sweep(dt); if (busy > 0) { busy -= dt; move(dt); } face.update(); mark?.place(face, stage.graph(stage.mid - 0.7, stage.y0 + 0.04, FAR, w)); const grow = still() ? 1 : clamp((clock - 0.15) / 0.7, 0, 1), u = files.material.uniforms; u.uGrow.value = grow; if (grow <= 0) return;
         for (let k = 0; k < n; k++) { // the files go with their nodes
           const m = M[k], i = heap.list[k].i, o = i * 3, on = k === out ? 1 : 0, up = found.includes(k); m.lift += (on - m.lift) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (m.lift < 0.001 && !on) m.lift = 0; const beat = still() ? 0.35 : 0.26 + 0.2 * Math.sin(clock * 2.6 + m.seed * 6), glowTo = !hot[k] ? 0 : up ? 1 : beat; m.glow += (glowTo - m.glow) * Math.min(1, dt * 6);
           const aside = beside.get(k); if (on) stage.graph(stage.mid, stage.out, NEAR, v); else if (aside) v.fromArray(aside); else { v.copy(O).addScaledVector(X, inHeap(k)).addScaledVector(Y, highIn(k) + (up ? 0.03 : 0)).addScaledVector(Z, home[k].z - (up ? k === heap.best ? 0.2 : 0.12 : 0)); } P[o] = v.x; P[o + 1] = v.y; P[o + 2] = v.z;
@@ -145,16 +150,17 @@ export default {
         const c = G.nodes.length, on = new Uint8Array(c); for (const k of found) on[heap.list[k].i] = 1; if (out >= 0) { on.fill(0); on[heap.list[out].i] = 1; for (const t of goals) on[t.i] = 1; } shown.dim = Uint8Array.from(on, x => 1 - x); shown.selNodes = new Uint8Array(c); shown.halo = shown.path = shown.pathCurves = shown.selCurves = shown.haloCurves = null; shown.dimCurves = new Uint8Array(G.curves.length).fill(1);
         shown.curveHidden = Uint8Array.from(G.curves, (e, k) => (G.curveHidden[k] || out >= 0 || item.has(e.a) || item.has(e.b) ? 1 : 0));
       },
-      bar() {
+      bar() { const b = barOf(); if (heap.sample) { b.text = `For example: ${b.text.charAt(0).toLowerCase()}${b.text.slice(1)}`; b.sub = 'Made-up sample: nothing here looks like trash'; } return b; },
+      state: () => ({ sample: !!heap.sample, heap: heap.list.map(x => x.i), all: heap.all, green: heap.green.map(k => heap.list[k].i), best: heap.best < 0 ? -1 : heap.list[heap.best].i, found: found.map(k => heap.list[k].i), out: out < 0 ? -1 : heap.list[out].i, why: out < 0 ? null : heap.list[out].why, to: goals.map(t => t.i), worm: since >= 0, clock, shift: M.reduce((a, m) => a + Math.abs(m.x), 0) }),
+      /** A place in the heap, for the tests. */ at: (x, y) => graph.localToWorld(V().copy(O).addScaledVector(X, x).addScaledVector(Y, y)).toArray(),
+      stop() { bring(); kit.view.labelBudget(kit.captions()); mark?.dispose(); tags.forEach(t => t.dispose()); card?.dispose(); for (const m of [files, lines.mesh, worm.mesh]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
+    };
+    function barOf() {
         const many = heap.green.length, left = hidden().length, x = out >= 0 ? heap.list[out] : null, keys = [{ id: 'dig', label: 'Dig', icon: 'Refresh', tip: 'Turn the heap over', do: dig }, { id: 'pull', label: x && found.length > 1 ? 'Pull the next' : 'Pull it out', icon: 'ArrowExpand', tip: 'Hold up what still reaches the most', off: many ? found.length === 1 && x && out === found[0] ? 'Dig for another one first' : null : 'None of them reaches a key or data', do: take }, { id: 'select', label: 'Select the glowing', icon: 'Check', tip: 'Keep all that looks like trash and still reaches something', off: many ? null : 'None of them reaches a key or data', do: keep }];
         if (x) return { text: x.to.length ? `Trash that still reaches ${x.to.length}` : x.self ? `Trash, and ${x.self}` : 'Just trash', sub: x.to.length || x.self ? `${short(name(x.i), 22)}, on your canvas` : 'No key and no data within 3 steps', keys };
         return { text: `${heap.all.toLocaleString('en-US')} look${heap.all === 1 ? 's' : ''} like trash`, sub: !many ? 'None reaches a key or data on your canvas' : left ? found.length ? `${found.length} of ${many} that still reach something are out` : `${many} still reach${many === 1 ? 'es' : ''} keys or data. Dig for ${many === 1 ? 'it' : 'them'}` : `${many} still reach${many === 1 ? 'es' : ''} keys or data on your canvas`, keys };
-      },
-      state: () => ({ heap: heap.list.map(x => x.i), all: heap.all, green: heap.green.map(k => heap.list[k].i), best: heap.best < 0 ? -1 : heap.list[heap.best].i, found: found.map(k => heap.list[k].i), out: out < 0 ? -1 : heap.list[out].i, why: out < 0 ? null : heap.list[out].why, to: goals.map(t => t.i), worm: since >= 0, clock, shift: M.reduce((a, m) => a + Math.abs(m.x), 0) }),
-      /** A place in the heap, for the tests. */ at: (x, y) => graph.localToWorld(V().copy(O).addScaledVector(X, x).addScaledVector(Y, y)).toArray(),
-      stop() { bring(); kit.view.labelBudget(kit.captions()); tags.forEach(t => t.dispose()); card?.dispose(); for (const m of [files, lines.mesh, worm.mesh]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
-    };
+    }
     function take() { if (!found.length) { reveal(heap.best); pull(heap.best); return; } const order = heap.green.filter(k => found.includes(k)), at = order.indexOf(out), k = order[(at + 1) % order.length]; if (k !== out) { if (out >= 0) putBack(true); pull(k); } }
-    function keep() { const ids = heap.green.map(k => G.nodes[heap.list[k].i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected ${plural(ids.length, 'node')}: they look like trash and still reach something`, ms: 6000 }); }
+    function keep() { const ids = heap.green.map(k => G.nodes[heap.list[k].i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected ${plural(ids.length, 'node')}: ${heap.sample ? 'a made-up sample' : 'they look like trash and still reach something'}`, ms: 6000 }); }
   },
 };

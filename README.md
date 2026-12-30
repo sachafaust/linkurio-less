@@ -171,7 +171,7 @@ What the 3D and VR page does differently from the 2D page:
   - **To change the tab**, press it, or push the stick of the hand that wears the menu to the left or right. With bare hands you can also touch a fingertip of that hand with the other one: index, middle, ring and little finger wear the colors of the four tabs.
   - **All 10** opens the full list. Data science has more skills than fit on the wrist, so six stand there. Press a **pin** in the list to choose which. The page remembers the tab and the pins.
   - **What they know** is what is on your canvas and nothing else. A count means "on your canvas". Whether something is open to the internet, holds data, or looks like trash comes from the type and the properties of a node, and is a hint, not a proof.
-  - **Made-up samples.** Ghost walk, Shrink wrap and Blueprint need activity times, last-used times, or the tags of a deployment tool. When your canvas has them, they use them. When it has none, they show how they work on a sample, and say **Made-up sample** as long as they run.
+  - **Made-up samples.** Ghost walk, Shrink wrap and Blueprint need activity times, last-used times, or the tags of a deployment tool. When your canvas has them, they use them. When it has none, they show how they work on a sample, and say **Made-up sample** as long as they run. So does Garbage file, when nothing on your canvas looks forgotten.
 
   | Data science | What it does | With your hands |
   | --- | --- | --- |
