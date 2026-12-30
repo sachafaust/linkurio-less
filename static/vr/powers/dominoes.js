@@ -19,6 +19,7 @@ export function risksOf(G) {
   }); return out;
 }
 const DO = { open: c => `Close every ${c} to the internet`, admin: c => `Take admin away from every ${c}`, log: c => `Turn on logs for every ${c}`, old: c => `Renew every old ${c}` };
+const ONE = { open: c => `Close ${c} to the internet`, admin: c => `Take admin away from ${c}`, log: c => `Turn on logs for ${c}`, old: c => `Renew the old ${c}` };
 /** { rows: [{ key, root: the node to mend or -1, fix: what to do, tiles: [node] }], all, real }: each finding in one row, the longest first. real: these are findings, not open risks. */
 export function rowsOf(G, nameOf = id => id) {
   const found = []; G.nodes.forEach((n, i) => { if (!G.hidden[i] && !G.grey?.[i] && n.kind === 'node' && isFinding(n)) found.push({ i }); }); const real = found.length > 0, list = real ? found : risksOf(G), near = nearOf(G), sets = new Map();
@@ -30,7 +31,7 @@ export function rowsOf(G, nameOf = id => id) {
   });
   const rows = []; let left = [...sets.values()]; while (left.length) {
     let best = left[0]; for (const s of left) if (s.has.size > best.has.size || s.has.size === best.has.size && (s.rank < best.rank || s.rank === best.rank && s.key < best.key)) best = s; if (!best.has.size) break;
-    const mine = [...best.has]; rows.push({ key: best.key, root: best.root, fix: best.fix, tiles: mine.map(k => list[k].i).sort((a, b) => (severity(G.nodes[b]) ?? -1) - (severity(G.nodes[a]) ?? -1) || a - b) }); for (const s of left) if (s !== best) for (const k of mine) s.has.delete(k); left = left.filter(s => s !== best && s.has.size);
+    const mine = [...best.has]; const alone = !real && best.root < 0 && mine.length === 1 ? list[mine[0]] : null; rows.push({ key: best.key, root: best.root, fix: alone ? ONE[alone.risk](nameOf(G.nodes[alone.i].id)) : best.fix, tiles: mine.map(k => list[k].i).sort((a, b) => (severity(G.nodes[b]) ?? -1) - (severity(G.nodes[a]) ?? -1) || a - b) }); for (const s of left) if (s !== best) for (const k of mine) s.has.delete(k); left = left.filter(s => s !== best && s.has.size);
   }
   return { rows, all: list.length, real };
 }
@@ -62,16 +63,17 @@ export default {
     const C = Object.fromEntries(Object.entries(dark ? { wait: '#ffb454', back: '#7f8f9d', done: '#3ecf8e', root: '#ff7d70' } : { wait: '#d08312', back: '#8b99a5', done: '#1d9e64', root: '#d8483a' }).map(([k, c]) => [k, { hex: c, rgb: rgb(c) }]));
     // The rows stand on steps in front of the wearer, towards the graph.
     const base = new THREE.Group(); kit.scene.add(base); kit.graph.getWorldPosition(v).sub(kit.head.pos); base.position.copy(kit.head.pos); base.rotation.y = Math.atan2(-v.x, -v.z); base.updateMatrixWorld(true);
-    { const g = kit.space.goal(); if (!kit.flat()) { g.pos = g.pos.clone(); g.pos.y += 0.36; g.pos.z -= 0.25; kit.space.restore({ ...g, framed: false }, false); } } // the graph makes room for them, and comes back at the end
+    { const g = kit.space.goal(); g.pos = g.pos.clone(); g.pos.y += 0.36; g.pos.z -= 0.25; kit.space.restore({ ...g, framed: false }, false); } // the graph makes room for them, and comes back at the end
     const rows = found.rows.map((r, at) => { const n = Math.min(MOST, r.tiles.length), gap = Math.min(0.07, LONG / Math.max(1, n - 1)); return { ...r, at, n, gap, thick: Math.min(THICK, gap * 0.42), fall: createRow(n, gap / HIGH, Math.min(THICK, gap * 0.42) / HIGH), lit: 0, slot: at, k: 1, x: 0, y: 0, z: 0 }; });
     const room = Math.max(...rows.map(r => r.n)) * SHOW, geo = new THREE.BoxGeometry(1, 1, 1).translate(-0.5, 0.5, 0), tiles = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, toneMapped: false }), room), look = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4); geo.setAttribute('aLook', look); // it turns about the lower edge at the side it falls to
     look.setUsage(THREE.DynamicDrawUsage); tiles.frustumCulled = false; tiles.renderOrder = 2.5; tiles.raycast = () => {}; tiles.count = 0; base.add(tiles);
     const light = strips(THREE, base, 260, kit.head.pos, 4), face = createFacing(kit), m = new THREE.Matrix4(), q = new THREE.Quaternion(), lean = new THREE.Quaternion(), axis = V().set(0, 0, 1), size = V(), a3 = [0, 0, 0], b3 = [0, 0, 0], cosT = Math.cos(TURN), sinT = Math.sin(TURN), side = new THREE.Quaternion().setFromAxisAngle(V().set(0, 1, 0), TURN);
+    const low = kit.flat() ? -0.33 : -0.2; // on a plain screen the bar stands lower
     let now = 0, clock = 0, tags = [], inside = new Map(), sparks = [], painted = -1, hot = -1, dirty = true, masks = null;
 
     const slotOf = r => (r.at - now + rows.length) % rows.length, shown = () => rows.filter(r => slotOf(r) < SHOW), done = () => rows.filter(r => r.fall.on === r.n), sum = list => list.reduce((s, r) => s + r.tiles.length, 0);
     /** Where a row belongs: the one in front lowest and nearest, the others behind it on steps. */
-    function spot(r, out) { const k = Math.min(SHOW, slotOf(r)); return out.set(-(r.n - 1) * r.gap / 2 * cosT + k * 0.02, -0.2 + k * 0.08, -FAR - k * 0.2); }
+    function spot(r, out) { const k = Math.min(SHOW, slotOf(r)); return out.set(-(r.n - 1) * r.gap / 2 * cosT + k * 0.02, low + k * 0.08, -FAR - k * 0.2); }
     const where = (r, i, up, out) => out.set(r.x + i * r.gap * cosT, r.y + up, r.z - (i * r.gap - (r.n - 1) * r.gap / 2) * sinT); // place of a tile, in the space of the base
 
     function paint() { // the row in front is lit in the graph, what has fallen is green
@@ -82,7 +84,7 @@ export default {
     }
     function label() {
       for (const t of tags) t.tag.dispose(); tags = []; const add = (text, edge, r, i, up, deg, side) => tags.push({ tag: createTag(kit, text, { edge, deg }), r, i, up, side }); // side: -1 ends at the tile, 1 begins there
-      for (const r of shown()) { const k = slotOf(r), d = r.fall.on === r.n, n = r.tiles.length, c = d ? C.done.hex : C.wait.hex; if (!k) { add(short(r.fix, 42), c, r, 0, 0.225, 2.4, -1); add(d ? `${plural(n, one)} closed` : `${plural(n, one)} ${n === 1 ? 'falls' : 'fall'} with it`, c, r, 0, 0.18, 2.4, -1); } else add(`${n} · ${short(r.fix, 44)}`, d ? C.done.hex : '#7b838d', r, r.n - 1, 0.1, 1.9, 1); }
+      for (const r of shown()) { const k = slotOf(r), d = r.fall.on === r.n, n = r.tiles.length, c = d ? C.done.hex : C.wait.hex; if (!k) { add(short(r.fix, 42), c, r, 0, 0.225, 2.4, -1); add(d ? `${plural(n, one)} would close` : `${plural(n, one)} ${n === 1 ? 'falls' : 'fall'} with it`, c, r, 0, 0.18, 2.4, -1); } else add(`${n} · ${short(r.fix, 44)}`, d ? C.done.hex : '#7b838d', r, r.n - 1, 0.1, 1.9, 1); }
     }
     function tip(r, src) {
       if (r.fall.on) { stand(r); return; } if (slotOf(r)) { now = r.at; label(); } kit.cue('press', { src }); push(r.fall); r.src = src; if (still()) { fell(r.fall); r.lit = r.n; end(r); } dirty = true; kit.say(''); kit.touch();

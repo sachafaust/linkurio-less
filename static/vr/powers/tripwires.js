@@ -11,9 +11,9 @@ import { carries, counts, createSpread, gone, offRay, plainLink, plural } from '
 // ---------- routes: pure ---------------------------------------------------------------------------
 export const MOST = 12, FARTHEST = 8;
 const PERSON = /(User|UserAccount|HUMAN|USER_ACCOUNT)$/;
-/** Who comes in and what they want: { from, to, people }. people: nothing says that it is open to the internet, so persons are the way in. */
-export function endsOf(G, picked = null) {
-  const real = (n, i) => n.kind === 'node' && !gone(G, i) && !isHolder(n) && !isFinding(n), all = test => G.nodes.flatMap((n, i) => (real(n, i) && test(n) ? [i] : [])); let from = all(n => exposure(n.props) === true && !/DNSZone$/.test(n.category)), people = false; if (!from.length) { from = all(n => PERSON.test(n.category)); people = from.length > 0; }
+/** Who comes in and what they want: { from, to, people }. people: nothing says that it is open to the internet, or no route starts there, so persons are the way in. */
+export function endsOf(G, picked = null, persons = false) {
+  const real = (n, i) => n.kind === 'node' && !gone(G, i) && !isHolder(n) && !isFinding(n), all = test => G.nodes.flatMap((n, i) => (real(n, i) && test(n) ? [i] : [])); let from = persons ? [] : all(n => exposure(n.props) === true && !/DNSZone$/.test(n.category)), people = false; if (!from.length) { from = all(n => PERSON.test(n.category)); people = from.length > 0; }
   let to = all(n => isData(n) || isKey(n)); if (!to.length) to = all(n => isIdentity(n) && isAdmin(n)); const mine = picked?.size ? all(n => picked.has(n.id)) : []; if (mine.length) { const goal = mine.every(i => to.includes(i)); if (goal) to = mine; else { from = mine; people = false; to = to.filter(i => !mine.includes(i)); } } return { from, to, people, mine: mine.length > 0 };
 }
 /** Short routes from the ways in to the targets, each target first by its nearest way in, then by the next one: [{ nodes, curves }]. */
@@ -24,6 +24,8 @@ export function routesOf(G, { from, to }, most = MOST) {
     return hits.map(i => { const nodes = [i], curves = []; for (let x = i; x !== t; x = by[x]) { curves.push(via[x]); nodes.push(by[x]); } return { nodes, curves }; });
   }), out = []; for (const far of [true, false]) for (let n = 0; n < 3; n++) for (const l of found) { const r = l.filter(x => x.curves.length > 1 === far)[n]; if (r && out.length < most) out.push(r); } return out; // a machine and its own disk are one step: ways that go through something tell more
 }
+/** The ends and the routes to start with. When nothing leads in from what is open, people are the way in. */
+export function begins(G, picked = null, most = MOST) { let ends = endsOf(G, picked), routes = routesOf(G, ends, most); if (!routes.length && picked?.size) { ends = endsOf(G); routes = routesOf(G, ends, most); } if (!routes.length && !ends.people) { const other = endsOf(G, null, true), more = routesOf(G, other, most); if (more.length) return { ends: other, routes: more }; } return { ends, routes }; }
 /** Lays the routes out as a plan: the ways in at the left, the targets at the right: Map(node -> [x, y]), x from -0.5 to 0.5, y in the same measure. */
 export function planOf(routes, wide = 2.3, high = 1.25) {
   const at = new Map(), order = routes.map((r, k) => k).sort((a, b) => routes[a].nodes[0] - routes[b].nodes[0] || routes[a].nodes.at(-1) - routes[b].nodes.at(-1) || a - b); order.forEach((k, lane) => routes[k].nodes.forEach((i, h, l) => { const s = at.get(i) || { x: 0, y: 0, n: 0, first: false, last: false }; at.set(i, s); s.x += h / (l.length - 1); s.y += lane; s.n++; s.first ||= !h; s.last ||= h === l.length - 1; }));
@@ -48,9 +50,9 @@ const PACE = 0.5, NEXT = 0.24, PAUSE = 1.8, FRONT = 0.55, ALARM = '#ffb454'; // 
 export default {
   name: 'tripwires', label: 'Tripwires', icon: 'SkillTripwires', line: 'Which routes get by unheard?', rooms: ['graph'],
   how: { controller: 'Pull both triggers and stretch a wire across the routes, or pull one at a link', hand: 'Pinch with both hands and stretch a wire over the routes, or pinch a link', mouse: 'Click a link of a route to put a wire there. Click a wire to take it away' },
-  needs: kit => { const e = endsOf(kit.S.G, kit.S.sel.nodes); return !e.from.length ? 'Nothing here is open to the internet, and there are no people either' : !e.to.length ? 'No data, no keys and no administrators on your canvas' : routesOf(kit.S.G, e, 1).length ? null : 'No route leads from outside to data or keys on your canvas'; },
+  needs: kit => { const { ends: e, routes } = begins(kit.S.G, kit.S.sel.nodes, 1); return !e.from.length ? 'Nothing here is open to the internet, and there are no people either' : !e.to.length ? 'No data, no keys and no administrators on your canvas' : routes.length ? null : 'No route leads from outside to data or keys on your canvas'; },
   start(kit) {
-    const { THREE, S } = kit, G = S.G, V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), dark = kit.theme !== 'light', still = () => !!kit.prefs.reduceMotion, ends = endsOf(G, S.sel.nodes), routes = routesOf(G, ends), plan = planOf(routes);
+    const { THREE, S } = kit, G = S.G, V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), dark = kit.theme !== 'light', still = () => !!kit.prefs.reduceMotion, { ends, routes } = begins(G, S.sel.nodes), plan = planOf(routes);
     const C = Object.fromEntries(Object.entries(dark ? { calm: '#8fa3b0', wire: ALARM, bad: '#ff3626', good: '#2dd4bf', spark: '#ffffff' } : { calm: '#6d7f8b', wire: '#c97a08', bad: '#d8362a', good: '#0f8a7e', spark: '#303a42' }).map(([k, c]) => [k, { hex: c, rgb: rgb(c) }]));
     const face = createFacing(kit), lay = createSpread(kit, face), light = strips(THREE, kit.graph, 700, kit.head.pos, 4), out = S.rest.slice(), net = new Set(plan.keys()), used = new Set(routes.flatMap(r => r.curves)), segs = new Map();
     // The plan stands in front of the graph and looks at the wearer. All of it is in the space of the graph, so it turns along.
@@ -128,7 +130,7 @@ export default {
       paint(shown) { if (mask) Object.assign(shown, mask); },
       undo() { if (!past.length) return false; wires = past.pop(); kit.cue('undo'); changed(); return true; },
       bar() {
-        const n = heard(), all = routes.length, miss = all - n; return { text: pull ? 'Let go across the routes' : miss ? `${n} of ${all} routes ring. ${miss} ${miss === 1 ? 'gets' : 'get'} by unheard` : `Every route rings, all ${all} of them`, sub: ends.people ? 'Nothing here is open, so people are the way in' : wires.length ? 'A wire is a place to log. On your canvas' : 'Stretch a wire across them. On your canvas',
+        const n = heard(), all = routes.length, miss = all - n; return { text: pull ? 'Let go across the routes' : miss ? `${n} of ${all} routes ring. ${miss} ${miss === 1 ? 'gets' : 'get'} by unheard` : `Every route rings, all ${all} of them`, sub: ends.people ? 'No way in from the internet, so from people' : wires.length ? 'A wire is a place to log. On your canvas' : 'Stretch a wire across them. On your canvas',
           keys: [{ id: 'suggest', label: 'Suggest', icon: 'Plus', tip: 'A wire on the link that most of the unheard routes use', off: miss ? null : 'Every route rings already', do: () => propose() }, { id: 'again', label: 'Run again', icon: 'PlayOutline', tip: 'Send the sparks once more, with sound', do: () => { begin(); kit.cue('press'); } }, { id: 'clear', label: 'Clear wires', icon: 'Close', tip: 'Take all wires away', off: wires.length ? null : 'There is no wire', do: () => { remember(); wires = []; kit.cue('clear'); changed(); } }] };
       },
       /** For the tests. */

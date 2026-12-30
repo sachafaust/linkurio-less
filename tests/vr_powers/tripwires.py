@@ -103,3 +103,33 @@ def check_tripwires(b, url):
 
 def check_tripwires_hand(b, url):
     tripwires(b, url, True)
+
+
+def check_tripwires_flat(b, url):
+    """The mouse, on a plain screen, and with less motion."""
+    pg = D.page(b, url, into=False, xr=False)
+
+    def mouse():
+        if D.js(pg, "!document.querySelector('#explore').hidden && !!document.querySelector('#explore').offsetParent"):
+            pg.click("#explore")
+        D.settle(pg)
+        before = D.js(pg, "hash()")
+        D.run(pg, "pref", key="reduceMotion", value=True)
+        D.run(pg, "power", name="tripwires")
+        pg.wait_for_function("__vr.S.power === 'tripwires'")
+        pg.wait_for_timeout(1200)
+        w = D.js(pg, "__vr.powers.on.state().segs.sort((a, b) => b[1][1] - a[1][1])[0][1]")
+        p = D.js(pg, "w => { const v = __vr.camera.position.clone().set(...w).project(__vr.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }", w)
+        pg.mouse.move(*p)
+        pg.wait_for_timeout(200)
+        pg.mouse.click(*p)
+        pg.wait_for_function("__vr.powers.on.state().wires.length !== 2", timeout=8000)
+        D.shot(pg, "tripwires-flat")
+        D.run(pg, "power")
+        pg.wait_for_function("!__vr.S.power")
+        D.settle(pg)
+        expect(D.js(pg, "hash()") == before, "the graph changed")
+        D.quiet(pg)
+        return "a click does it, at once"
+    check("tripwires: by mouse, with less motion", mouse, pg)
+    pg.context.close()

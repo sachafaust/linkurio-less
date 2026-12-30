@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../../static/vr/powers.js'; // first: the powers and their list import each other
-import power, { crossed, endsOf, hears, meet, planOf, routesOf, suggest } from '../../static/vr/powers/tripwires.js';
+import power, { begins, crossed, endsOf, hears, meet, planOf, routesOf, suggest } from '../../static/vr/powers/tripwires.js';
 
 const graph = (nodes, pairs) => ({ nodes: nodes.map(([category, props = {}], i) => ({ id: 'n' + i, kind: 'node', category, labels: [category], props })), curves: pairs.map(([a, b]) => ({ a, b, type: 'X' })), hidden: new Uint8Array(nodes.length), curveHidden: new Uint8Array(pairs.length) });
 const OPEN = { exposed_internet: true };
@@ -13,7 +13,7 @@ test('routes go from what is open to what is worth taking, not through the accou
   assert.equal(routesOf(G, e, 2).length, 2);
 });
 test('nothing open: people are the way in, and it knows so. The selection comes first', () => {
-  const P = graph([['User'], ['Role'], ['Secret']], [[0, 1], [1, 2]]); assert.ok(endsOf(P).people); assert.deepEqual(endsOf(G, new Set(['n2'])).from, [2]); assert.deepEqual(endsOf(G, new Set(['n3'])).to, [3]);
+  const P = graph([['User'], ['Role'], ['Secret']], [[0, 1], [1, 2]]); assert.ok(endsOf(P).people); const Q = graph([['Repo', OPEN], ['User'], ['Secret']], [[1, 2]]); assert.ok(begins(Q).ends.people, 'nothing leads on from what is open'); assert.equal(begins(Q).routes.length, 1); assert.equal(begins(Q, new Set(['n0'])).routes.length, 1, 'a selection that leads nowhere does not stop it'); assert.deepEqual(endsOf(G, new Set(['n2'])).from, [2]); assert.deepEqual(endsOf(G, new Set(['n3'])).to, [3]);
   assert.equal(power.needs({ S: { G, sel: { nodes: new Set() } } }), null); assert.ok(power.needs({ S: { G: graph([['Role']], []), sel: { nodes: new Set() } } }));
 });
 test('a wire hears what crosses it', () => {
