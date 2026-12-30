@@ -58,9 +58,13 @@ def onion(b, url, hand):
         pull(pg, hand, far=0.07)
         expect(st(pg)["off"] == 0, "a short pull took a layer off")
         yaw = D.js(pg, "__vr.view.yaw")
+        if hand:  # the other hand rests as a loose fist
+            D.js(pg, "dev.hands.left.poseId = 'fist'")
         pull(pg, hand, name=f"onion-1-{who}")
         off(pg, 1)
         expect(abs(D.js(pg, "__vr.view.yaw") - yaw) < 0.02, "the pull turned the graph too")
+        if hand:
+            D.js(pg, "dev.hands.left.poseId = 'default'")
         s = st(pg)
         shown = D.js(pg, "__vr.masks().hidden.reduce((a, x) => a + (x ? 0 : 1), 0)")
         expect(shown == sum(x["n"] for x in s["layers"][1:]), (shown, s["layers"]))
