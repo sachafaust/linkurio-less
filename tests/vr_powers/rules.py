@@ -51,6 +51,9 @@ def wear(b, url, hand):
     check(f"rules: something to see at once, by {who}", begins, pg)
 
     def picks():
+        i = D.T.free_node(pg)
+        tap_node(pg, i)  # the first one takes the place of the example
+        expect(D.js(pg, ON)["picked"] == [i], (D.js(pg, ON)["picked"], i))
         D.press(pg, "power", "clear")
         pg.wait_for_function(f"!{ON}.picked.length")
         pg.wait_for_timeout(1500)
@@ -73,6 +76,21 @@ def wear(b, url, hand):
             D.shot(pg, f"rules-5-{who}")
         return f"{text}: {s['tags'][-1]}"
     check(f"rules: pick a few by {who}", picks, pg)
+
+    def hides():
+        D.run(pg, "power")
+        start(pg)
+        pg.wait_for_function(f"{ON}.over", timeout=30000)
+        i = D.js(pg, ON)["through"][0]
+        D.js(pg, "i => __vr.run({ cmd: 'hide', args: { ids: [__vr.id(i)] } })", i)
+        pg.wait_for_function(f"!{ON}.over", timeout=3000)
+        pg.wait_for_function(f"{ON}.over", timeout=30000)
+        s = D.js(pg, ON)
+        expect(i not in s["picked"] and i not in s["through"] and len(s["through"]) == s["rules"][0]["left"][-1], s)
+        D.js(pg, "void __vr.run({ cmd: 'undo' })")
+        pg.wait_for_function(f"{ON}.over && {ON}.picked.includes({i})", timeout=30000)
+        return "another rule while one is hidden, and the old one after Undo"
+    check(f"rules: something is hidden meanwhile, {who}", hides, pg)
 
     def keeps():
         s = D.js(pg, ON)
