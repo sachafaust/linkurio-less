@@ -59,7 +59,9 @@ export function apart(discs, w, h, gap = 0.1, room = 0.09) {
       for (let i = 0; i < n; i++) { at[i][0] = clamp(at[i][0] * 0.998, -Math.max(0, w / 2 - r[i]), Math.max(0, w / 2 - r[i])); at[i][1] = clamp(at[i][1] * 0.998, -Math.max(0, h / 2 - r[i] - room * k), Math.max(0, h / 2 - r[i])); } if (worst < 0.02) break;
     }
     if (worst < 0.06) break; k *= 0.88;
-  } return { at, k };
+  }
+  const fx = Math.min(1.7, ...at.map((p, i) => (w / 2 - discs[i].r * k) / (Math.abs(p[0]) || 1e-6))), fy = Math.min(1.7, ...at.map((p, i) => (h / 2 - discs[i].r * k - room * k) / (Math.abs(p[1]) || 1e-6))); // what room is left goes between them
+  return { at: at.map(p => [p[0] * Math.max(1, fx), p[1] * Math.max(1, fy)]), k };
 }
 /** The outline of flat points, a little outside of them: a polygon with straight edges, like a shard. */
 export function hull(pts, pad) {
@@ -152,7 +154,7 @@ export default {
     }
     load();
     return {
-      get rate() { return hold ? 9 : 5; }, positions: () => (level || pull > 0.01 ? P : null), hide: [],
+      get rate() { return still() ? 1e3 : hold ? 9 : 5; }, positions: () => (level || pull > 0.01 ? P : null), hide: [],
       changed(g, same) { if (!same) return false; const k = level; clearTags(); load(); opened = true; goal = k; return true; },
       frame(dt) {
         clock += dt; if (!ready) { const t = performance.now(); while (performance.now() - t < SLICE) { const x = job.next(); if (x.value) levels = x.value; if (x.done) { ready = true; kit.touch(); break; } } }
@@ -170,7 +172,7 @@ export default {
         const p = plan(), kind = kit.kind(), pullOn = kind === 'mouse' ? 'Turn the wheel for more' : 'Pull your hands apart for more', keys = [{ id: 'more', label: '\u00a0More pieces\u00a0', icon: 'Plus', tip: 'It cracks once more', off: !ready ? 'Still looking for the lines' : level >= most() ? 'It does not break any further' : null, do: () => step(1) }, { id: 'less', label: '\u00a0Fewer pieces\u00a0', icon: 'Minus', tip: 'The last crack heals', off: level ? null : 'It is whole', do: () => step(-1) }, { id: 'whole', label: 'Whole', icon: 'ArrowCollapseAll', tip: 'All cracks heal', off: level ? null : 'It is whole', do: whole }];
         if (!ready) return { text: 'Looking for the fault lines', sub: 'On your canvas', keys }; if (!p) return most() ? { text: 'One piece', sub: kind === 'mouse' ? 'Turn the wheel to crack it' : 'Take hold with both hands and pull', keys } : { text: 'One single piece', sub: 'No line to break it along, on your canvas', keys };
         if (focus >= 0) { const d = p.discs[focus], { type, n } = mainType(G, d.ids), out = p.pairs.filter(x => x.a === focus || x.b === focus), links = out.reduce((s, x) => s + x.n, 0); keys[2] = { id: 'keep', label: '\u00a0Keep selected\u00a0', icon: 'Check', tip: 'Select this piece', do: keep }; return { text: n === d.ids.length ? `${n} ${short(type, 26)}` : `${plural(d.ids.length, 'node')}, ${n} ${short(type, 22)}`, sub: links ? `${plural(links, 'link')} to ${plural(out.length, 'other piece')} on your canvas` : 'No link to the rest of your canvas', keys }; }
-        const loose = p.crumbs ? `, ${p.crumbs} loose` : ''; return { text: `${plural(p.big, 'piece')}${loose}, ${p.all.length ? `${plural(p.all.length, 'link')} between` : 'no link between'}`, sub: hold ? 'Push your hands together to heal it' : p.knot ? `On your canvas ${p.knot.n} of them meet in ${short(kit.nameOf(G.nodes[p.knot.node].id), 16)}` : p.all.length ? `On your canvas. ${pullOn}` : 'They do not touch, on your canvas', keys };
+        const loose = p.crumbs ? `, ${p.crumbs} loose` : ''; return { text: `${plural(p.big, 'piece')}${loose}, ${p.all.length ? `${plural(p.all.length, 'link')} between` : 'no link between'}`, sub: hold ? 'Push your hands together to heal it' : p.knot ? `On your canvas ${p.knot.n === p.all.length ? 'all' : `${p.knot.n} of them`} meet in ${short(kit.nameOf(G.nodes[p.knot.node].id), 16)}` : p.all.length ? `On your canvas. ${pullOn}` : 'They do not touch, on your canvas', keys };
       },
       uses: id => !!hold && hold.ids.includes(id),
       state: () => ({ ready, level, most: most(), pull, held: !!hold, pieces: plan()?.discs.slice(0, plan().big).map(d => d.ids.length) || [], crumbs: plan()?.crumbs || 0, links: plan()?.all.length || 0, focus, small: plan()?.small, sizes: levels.map(l => l.pieces.filter(p => p.length >= SMALL).length), busy: goal !== null, first: k => plan().discs[k].ids[0] }),

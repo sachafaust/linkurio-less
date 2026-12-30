@@ -149,7 +149,7 @@ export default {
     const TA = [0, 0, 0], TB = [0, 0, 0], hues = new Map(), hue = i => { const c = kit.style?.nodeColor(G.nodes[i]) || '#8fb7d9'; let h = hues.get(c); if (!h) hues.set(c, h = rgb(c)); return h; };
     if (!load()) return null; wait = 0.12;
     return {
-      get rate() { return falling ? 90 : down ? 14 : 5; }, positions: () => (down ? P : null), hide: [], 
+      get rate() { return still() ? 1e3 : falling ? 90 : down ? 14 : 5; }, positions: () => (down ? P : null), hide: [], 
       changed(g, same) { if (!same) return false; const d = down; if (d) rain(axis.id); else { if (!load(axis.id)) return false; mark(); } return true; },
       frame(dt) {
         clock += dt; if (wait > 0) { wait -= dt; if (wait <= 0) rain(axis.id); return; } hands(); fall(); if (!down) return;

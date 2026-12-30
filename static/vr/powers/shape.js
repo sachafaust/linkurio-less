@@ -8,7 +8,7 @@ import { holds, pressed } from './_hands.js';
 import { rgb } from './_draw.js';
 import { createFacing, createTag } from './_tag.js';
 
-const SPAN = 0.3, SLICE = 5, SAME = 0.45, ALONE = 0.5, MOST = 3, LIKE = 3, TAGS = 9, SLIDE = 2.4; // metres of the hand from 0 to 100 percent; ms of a frame for the maths; how alike a group is; below this a node is alone; how many of those are named; lookalikes that are shown; signs; seconds of the first slide
+const SPAN = 0.3, SLICE = 5, SAME = 0.45, ALONE = 0.5, MOST = 3, LIKE = 3, TAGS = 11, SLIDE = 2.4; // metres of the hand from 0 to 100 percent; ms of a frame for the maths; how alike a group is; below this a node is alone; how many of those are named; lookalikes that are shown; signs; seconds of the first slide
 const AMBER = '#ffb347', AMBER_LIGHT = '#c86a00', TEAL = '#2dd4bf', TEAL_LIGHT = '#148f8a';
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = t => t * t * (3 - 2 * t);
 export const plain = t => String(t).replace(/^AWS(?=[A-Z])/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
@@ -53,7 +53,7 @@ export function axesFor(T, leads) {
 }
 /** Where everybody stands on a board of w times h: { at: [[x, y, z] of each node, or null], discs: [{ x, y, r }] of each group }. r: radius of a node. Who is like nothing else stands at the edge, with room around it. */
 export function likeLayout(C, n, w, h, r) {
-  const ax = axesFor(C.T, C.leads), odd = new Set(C.lone), step = r * 1.42, discs = C.groups.map((g, k) => { const lone = g.length === 1 && odd.has(g[0]); let [x, y] = ax[k]; x = Math.sign(x) * Math.sqrt(Math.abs(x)); y = Math.sign(y) * Math.sqrt(Math.abs(y)); /* from a few strong axes: the crowd in the middle spreads */ if (lone) { const d = Math.hypot(x, y) || 1; x = x / d * 1.9; y = y / d * 1.5; } return { x, y, r: step * Math.sqrt(g.length) + r * 1.3 + (lone ? r * 2.2 : 0), lone }; });
+  const ax = axesFor(C.T, C.leads), odd = new Set(C.lone), step = r * 1.42, discs = C.groups.map((g, k) => { const lone = g.length === 1 && odd.has(g[0]); let [x, y] = ax[k]; x = Math.sign(x) * Math.sqrt(Math.abs(x)); y = Math.sign(y) * Math.sqrt(Math.abs(y)); /* from a few strong axes: the crowd in the middle spreads */ if (lone) { const d = Math.hypot(x, y) || 1; x = x / d * 1.9; y = y / d * 1.5; } return { x, y, r: step * Math.sqrt(g.length) + r * 1.3 + (lone ? r * 3.4 : 0), lone }; });
   const { at, k: small } = apart(discs, w, h, r * 1.8, r * 2), out = Array(n).fill(null); discs.forEach((d, k) => { d.x = at[k][0]; d.y = at[k][1]; if (d.lone) d.r = r * 2 / small; d.r *= small; d.z = clamp(ax[k][2], -1, 1) * h * 0.08; const g = [...C.groups[k]].sort((a, b) => alike(C.T, b, C.leads[k]) - alike(C.T, a, C.leads[k]) || a - b); g.forEach((i, j) => { const q = step * small * Math.sqrt(j + (g.length > 1 ? 0.35 : 0)), a = j * 2.39996; out[i] = [d.x + Math.cos(a) * q, d.y + Math.sin(a) * q, d.z]; }); }); return { at: out, discs, small };
 }
 /** What sets a node apart, in words: its rarest trait. */
@@ -90,7 +90,7 @@ export default {
     function clearTags() { tags.forEach(x => x.tag.dispose()); tags = []; } function clearNear() { near.forEach(x => x.tag.dispose()); near = []; shownFor = -1; }
     function signs() {
       clearTags(); if (!C || zone < 2) return; face.update(); const far = face.at(mid), put = (text, d, low, edge, ids, deg) => { const tag = createTag(kit, text, { edge, deg }), y = d.y + low; if (tags.some(x => Math.abs(x.d.x - d.x) < (x.tag.half[0] + tag.half[0]) * far * 1.04 && Math.abs(x.y - y) < tag.half[1] * far * 2.3)) return tag.dispose(); tags.push({ tag, d, y, ids }); };
-      const down = far * 0.02; let n = 0; L.discs.forEach((d, k) => { if (d.lone && n < MOST) { n++; put(`${nameOf(C.groups[k][0], 15)}: like nothing else`, d, -d.r - down, amber(), C.groups[k], 2.1); } }); L.discs.forEach((d, k) => { if (tags.length >= TAGS || d.lone || C.groups[k].length < 3) return; const [[type, m], more] = typeOf(k), g = C.groups[k].length; put(k === C.few ? `Few of their kind, ${g}` : m >= g * 0.6 ? `${short(plain(type), 22)}, ${g}` : `${short(plain(type), 14)}${more ? ` and ${typeOf(k).length > 2 ? 'others' : short(plain(more[0]), 14)}` : ''}, ${g}`, d, -d.r * 1.08 - down, hueOf(k), C.groups[k], 1.85); });
+      const down = far * 0.02; let n = 0; L.discs.forEach((d, k) => { if (d.lone && n < MOST) { n++; put(`${nameOf(C.groups[k][0], 15)}: like nothing else`, d, -d.r - down, amber(), C.groups[k], 2.1); } }); const order = L.discs.map((_, k) => k).sort((a, b) => C.groups[b].length - C.groups[a].length); order.forEach(k => { const d = L.discs[k]; if (tags.length >= TAGS || d.lone || C.groups[k].length < 3) return; const [[type, m], more] = typeOf(k), g = C.groups[k].length; put(k === C.few ? `Few of their kind, ${g}` : m >= g * 0.6 ? `${short(plain(type), 22)}, ${g}` : `${short(plain(type), 14)}${more ? ` and ${typeOf(k).length > 2 ? 'others' : short(plain(more[0]), 14)}` : ''}, ${g}`, d, -d.r * 1.08 - down, hueOf(k), C.groups[k], 1.85); });
     }
     /** zone 0: by links, 1: on the way, 2: by likeness. Masks and signs change only between them. */
     function look() { const z = !C ? 0 : t > 0.9 ? 2 : t > 0.12 ? 1 : 0; if (z === zone) return; zone = z; signs(); mark(); kit.view.labelBudget(z ? 0 : kit.captions()); kit.touch(); }
@@ -134,7 +134,7 @@ export default {
     }
     load();
     return {
-      rate: 16, positions: () => (t > 0.001 ? P : null), hide: [],
+      get rate() { return still() ? 1e3 : 16; }, positions: () => (t > 0.001 ? P : null), hide: [],
       changed(g, same) { if (!same) return false; zone = 0; load(); masks = null; return true; },
       frame(dt) {
         clock += dt; if (!C) { const a = performance.now(); while (performance.now() - a < SLICE) { const x = job.next(); if (x.done) { done(x.value); mark(); wait = 0.35; break; } } } else if (!opened && (wait -= dt) <= 0) { opened = true; slide(1); kit.cue('whoosh', {}); }
