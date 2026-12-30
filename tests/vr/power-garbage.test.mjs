@@ -25,3 +25,10 @@ test('the heap is wide below and stands on the ground', () => {
   for (const n of [1, 3, 27, 90, 200]) { const p = pile(n); assert.equal(p.length, n); assert.ok(p.every(q => q.y > -0.03 && q.y < 0.4 && Math.abs(q.x) < 0.85), String(n)); } const p = pile(90), low = p.filter(q => q.y < 0.04).length, high = p.filter(q => q.y > 0.25).length; assert.ok(low > high);
 });
 test('says why it cannot start', () => { assert.ok(power.needs({ S: { G: graph([], []) } })); assert.match(power.needs({ S: { G: graph([node('AWSS3Bucket', { name: 'b' }), node('AWSLambda', { name: 'l' })], [[0, 1]]) } }), /trash/); assert.equal(power.needs({ S: { G: G() } }), null); });
+test('the facts know the names that Wiz uses', async () => {
+  const f = await import('../../static/vr/powers/_facts.js'), n = (category, props = {}) => ({ category, props });
+  assert.equal(f.exposure({ 'accessibleFrom.internet': true }), true); assert.equal(f.exposure({ 'accessibleFrom.internet': false }), false); assert.equal(f.exposure({ region: 'us-east-1' }), null);
+  assert.ok(f.lastUsed(n('ACCESS_KEY', { lastUsedAt: '2026-01-02T03:04:05Z' }))); assert.ok(f.madeAt(n('BUCKET', { creationDate: '2020-01-02T03:04:05Z' }))); assert.ok(f.isKey(n('SECRET_INSTANCE'))); assert.ok(f.isData(n('VOLUME'))); assert.ok(f.isAdmin(n('SERVICE_ACCOUNT', { riskFactor_has_admin_privileges: true }))); assert.equal(f.logged(n('BUCKET', { loggingEnabled: true })), true);
+  assert.ok(f.isHolder(n('SUBSCRIPTION'))); assert.ok(!f.isHolder(n('AWSSNSTopicSubscription'))); assert.equal(f.moment('2024-01-15T17:00:00.000000'), Date.UTC(2024, 0, 15, 17));
+  assert.ok(reasons(n('ACCESS_KEY', { inactiveInLast90Days: true }), { now: Date.now() }).score >= 3);
+});

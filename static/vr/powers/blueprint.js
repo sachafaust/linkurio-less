@@ -10,7 +10,7 @@ export const ROOM = 220; // so many things find room on the sheet and can still 
 const COME = 1.15, SNAP = 0.13, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = x => x * x * (3 - 2 * x), rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16) / 255);
 
 // ---------- who is in the plan: pure -------------------------------------------------------------
-const TOOL = /terraform|opentofu|cloudformation|pulumi|\bcdk\b|ansible|crossplane|helm|argo-?cd|\bflux\b|\bbicep\b|serverless framework|automation/i, KEY = /^(managed[_-]?by|provisioned[_-]?by|provisioner|created[_-]?by|createdby|deployed[_-]?by|iac|source)$/i, OWN = /terraform|cloudformation|pulumi|aws:cdk/i;
+const TOOL = /terraform|opentofu|cloudformation|pulumi|\bcdk\b|ansible|crossplane|helm|argo-?cd|\bflux\b|\bbicep\b|serverless framework|automation/i, KEY = /^(managed[_-]?by|provisioned[_-]?by|provisioner|created[_-]?by|createdby|deployed[_-]?by|iac|iacPlatform|source)$/i, OWN = /terraform|cloudformation|pulumi|aws:cdk/i;
 const says = (k, v) => v != null && v !== '' && v !== false && (OWN.test(k) || KEY.test(k) && TOOL.test(String(v)));
 /** The tool that made a thing, by its properties: true or false. */
 export function marked(n) { for (const [k, v] of Object.entries(n.props || {})) { if (says(k, v)) return true; if (/^(tags?|labels)$/i.test(k) && v) { if (Array.isArray(v) ? v.some(x => typeof x === 'object' && x ? says(String(x.key ?? x.Key ?? ''), x.value ?? x.Value) : TOOL.test(String(x))) : typeof v === 'object' ? Object.entries(v).some(([a, b]) => says(a, b)) : TOOL.test(String(v))) return true; } } return false; }

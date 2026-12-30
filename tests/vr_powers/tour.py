@@ -5,16 +5,30 @@ from run_vr2_tests import check, expect
 LEFT = "() => { let n = 0; __vr.graphView; const root = __vr.hands.slots[0].grip; let s = root; while (s.parent) s = s.parent; s.traverse(() => n++); return n; }"
 
 
-def round_(b, url, hand):
-    who = "hand" if hand else "controller"
+def round_(b, url, hand, wiz=False):
+    who = "Wiz" if wiz else "hand" if hand else "controller"
     pg = D.page(b, url, hand=hand)
+    if wiz:
+        pg.wait_for_function("(__vr.S.sources || []).length > 1", timeout=20000)
+        D.js(pg, "void __vr.run({ cmd: 'source.switch', args: { id: 'wiz' } })")
+        pg.wait_for_function("__vr.S.source.id === 'wiz' && __vr.S.nodes.length > 5 && !__vr.S.busy", timeout=40000)
+        D.settle(pg)
+        pg.wait_for_function("!__vr.S.moving", timeout=20000)
+    quiet = (lambda pg: expect(not pg.errors, pg.errors[:3])) if wiz else D.quiet  # D.quiet does not know the request that loads the Wiz graph
     names = D.js(pg, "import('/vr/powers.js').then(m => m.SKILLS.slice(7).map(p => p.name))")
     before = D.js(pg, "hash()")
 
     def one(name):
         def go():
             n0 = D.js(pg, LEFT)
+            quiet(pg)
             D.run(pg, "power", name=name)
+            if wiz:  # a small canvas may lack what a skill needs. Then it says so
+                pg.wait_for_timeout(500)
+                if not D.js(pg, "__vr.S.power"):
+                    why = D.said(pg)
+                    expect(why, "it did not start and said nothing")
+                    return f"not here: {why}"
             pg.wait_for_function("n => __vr.S.power === n", arg=name, timeout=8000)
             pg.wait_for_timeout(1200)
             pg.screenshot(path=str(D.T.SHOTS / f"tour-{name}-a-{who}.png"))
@@ -30,7 +44,7 @@ def round_(b, url, hand):
             expect(D.js(pg, "hash()") == before, "the canvas changed")
             n1 = D.js(pg, LEFT)
             expect(n1 <= n0 + 1, f"{n1 - n0} things are left in the room")
-            D.quiet(pg)
+            quiet(pg)
             return f"{bar['text']} | {bar['sub']} | {', '.join(bar['keys'])} | {ms} ms a frame"
         return go
     for n in names:
@@ -44,3 +58,8 @@ def check_tour(b, url):
 
 def check_tour_hand(b, url):
     round_(b, url, True)
+
+
+def check_schema_tour_wiz(b, url):
+    """Under the name check_schema the server has two sources, and Wiz is the made-up sample."""
+    round_(b, url, False, wiz=True)
