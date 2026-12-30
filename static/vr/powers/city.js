@@ -7,6 +7,7 @@ import { drop, effect, glow, short, strips } from './_fx.js';
 import { rgb, sign } from './_draw.js';
 import { bothHands, handAt } from './_hands.js';
 import { isCompute, isFinding, isHolder, isIdentity, owners, today } from './_facts.js';
+import { raised } from './_engineer.js';
 import { card, createRooms, doorsOf, factsOf, isLock, isPolicy, isStore, openOf, roomsOf, useOf } from './_rooms.js';
 
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), is = re => n => [n?.category, ...(n?.labels || [])].filter(Boolean).some(w => re.test(w));
@@ -232,7 +233,7 @@ export default {
     }
 
     const had = S.sel; let kept = null; if (had.nodes.size || had.edges.size) kit.app.setSel(null, 'restore'); // what is selected opens its card in front of the city. It comes back at the end, or what was selected here
-    build(); level = { table: head.pos.y - DOWN, floor: head.pos.y > 0.8 && head.pos.y < 2.3 ? 0.03 : head.pos.y - 1.5 }; base = Math.min(TABLE / plan.w, 1.15 / plan.d, 0.16); table(true); lessons = teach(); stood.copy(head.pos);
+    build(); level = { table: head.pos.y - DOWN + raised(kit), floor: head.pos.y > 0.8 && head.pos.y < 2.3 ? 0.03 : head.pos.y - 1.5 }; base = Math.min(TABLE / plan.w, 1.15 / plan.d, 0.16); table(true); lessons = teach(); stood.copy(head.pos);
     { const id = had.nodes.has(had.last?.id) ? had.last.id : [...had.nodes][0], i = id == null ? -1 : G.index.get(id) ?? G.index.get(G.groupOf?.get(id)) ?? -1, best = plan.list.reduce((a, b, k) => { const n = G.nodes[b.i], s = (plan.weak.get(b.i)?.length || 0) * 4 + near[b.i].length - (isHolder(n) ? 1e4 : 0); return s > a.s ? { k, s } : a; }, { k: 0, s: -Infinity }).k; look(i >= 0 && plan.at[i] >= 0 ? plan.at[i] : i >= 0 && isFinding(G.nodes[i]) ? plan.list.findIndex(b => plan.weak.get(b.i)?.includes(i)) : best); if (focus < 0) look(best); }
     const openMany = plan.list.filter(b => openOf(G.nodes[b.i], G) === true && !/DNSZone$/.test(G.nodes[b.i].category)).length; // a public DNS zone is what such a zone is for
     return {

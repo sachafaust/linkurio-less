@@ -40,3 +40,5 @@ export const presses = i => i.type === (i.kind === 'hand' ? 'tap' : 'press') && 
 export const carries = i => i.type === 'drag' && i.verb === 'carry' && i.kind === 'controller';
 /** Ends the skill and selects these nodes. That is a step in the history, so Undo takes it back. */
 export function selectAll(kit, ids, text, edges = []) { kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(edges), last: null }, 'replace'); kit.cue('select'); kit.say({ text, ms: 5000 }); }
+/** How much higher than usual the bar stands for these eyes, in metres: somebody who sat down after the start has it before the face. What stands by the height of the head goes up as much, or it would hide Exit. */
+export function raised(kit) { const m = kit.flat() ? null : kit.ui.panel('strip')?.mesh; return m ? Math.min(0.5, Math.max(0, m.getWorldPosition(new kit.THREE.Vector3()).y - kit.head.pos.y + 0.42)) : 0; }
