@@ -7,7 +7,7 @@ import { strips } from './_fx.js';
 import { holds, handAt } from './_hands.js';
 import { bareFist, short } from './_fx.js';
 import { createFacing, createTag } from './_tag.js';
-import { createStage, factsOf, holdsOthers, putAway, waysOf } from './_scenery.js';
+import { createSettle, createStage, factsOf, holdsOthers, putAway, waysOf } from './_scenery.js';
 
 export const FLOORS = ['Get in', 'Gain power', 'Move around', 'Do damage'];
 const COLORS = ['#d6b27c', '#ff9d42', '#f0705a', '#ff4d6d'], INKS = ['#8a6420', '#b85c00', '#c23a22', '#c4173d'], FAR = 2.6, LEAN = 0.42, DEEP = 0.86, LEG = 0.55, LIFT = 0.11; // metres to the tower; radians one looks down on each floor; metres from front to back; seconds for a step; metres a hand goes up for a step
@@ -46,7 +46,7 @@ export default {
   start(kit) {
     const { THREE, S, graph } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), still = () => !!kit.prefs.reduceMotion, light = kit.theme === 'light', tint = light ? INKS : COLORS, rgb = tint.map(c => new THREE.Color(c)), raw = tint.map(c => { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; });
     const face = createFacing(kit), glowing = strips(THREE, graph, 160, face.head, 4), edges = strips(THREE, graph, 24, face.head, 1), hot = light ? [0.85, 0.42, 0] : [1, 0.70, 0.28], pale = light ? [0.55, 0.42, 0.25] : [0.62, 0.50, 0.36]; let P = null, T = null, G = null, stage = null, base = null, wide = 1.4, tags = [], note = null, names = [];
-    let climb = null, at = 0, goal = 0, turn = 0, own = false, clock = 0, seen = -1, held = null; const taken = new Set(), was = new THREE.Matrix4(); // at: how many steps are lit, goes to goal. turn: which of the climbs. own: it starts at a pressed node
+    let climb = null, at = 0, goal = 0, turn = 0, own = false, clock = 0, seen = -1, held = null; const taken = new Set(), settle = createSettle(kit); // at: how many steps are lit, goes to goal. turn: which of the climbs. own: it starts at a pressed node
     const slab = new THREE.BufferGeometry(), quads = new Float32Array(4 * 4 * 3), shade = new Float32Array(4 * 4 * 4), ix = []; for (let k = 0; k < 4; k++) ix.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3); slab.setAttribute('position', new THREE.BufferAttribute(quads, 3)); slab.setAttribute('color', new THREE.BufferAttribute(shade, 4)); slab.setIndex(ix);
     const glass = new THREE.Mesh(slab, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); glass.frustumCulled = false; glass.renderOrder = -1; glass.raycast = () => {}; graph.add(glass);
     const name = i => kit.nameOf(G.nodes[i].id) || G.nodes[i].category || 'this node', spots = [];
@@ -58,7 +58,7 @@ export default {
       for (let k = 0; k < 4; k++) { const y = y0 + gap * k; stage.mids.push(stage.world((R.l + R.r) / 2 - 0.09, y, FAR)); stage.leans.push(Math.atan(y) + LEAN); }
       base = new Float32Array(S.rest.length); for (let k = 0; k < 4; k++) { const list = []; T.of.forEach((f, i) => { if (f === k && !G.hidden[i]) list.push([v.fromArray(S.rest, i * 3).x, i]); }); const at = placesOn(list.length, wide * 2, DEEP), rows = [...new Set(at.map(p => p[1]))]; list.sort((a, b) => a[0] - b[0]);
         const order = at.map((p, j) => [rows.length > 1 ? p[0] : j, j]).sort((a, b) => a[0] - b[0]); order.forEach(([, j], m) => { spot(k, at[j][0], at[j][1], w).toArray(base, list[m][1] * 3); }); } // who stood on the left stays there
-      G.nodes.forEach((_, i) => { if (G.hidden[i]) for (let q = 0; q < 3; q++) base[i * 3 + q] = S.rest[i * 3 + q]; }); P = base.slice(); was.copy(graph.matrixWorld);
+      G.nodes.forEach((_, i) => { if (G.hidden[i]) for (let q = 0; q < 3; q++) base[i * 3 + q] = S.rest[i * 3 + q]; }); P = base.slice(); settle.set();
       for (let k = 0; k < 4; k++) { [[-1, 0], [1, 0], [1, 1], [-1, 1]].forEach(([x, z], j) => { spot(k, x, z, w).toArray(quads, (k * 4 + j) * 3); const c = rgb[k], o = (k * 4 + j) * 4; shade[o] = c.r; shade[o + 1] = c.g; shade[o + 2] = c.b; shade[o + 3] = z ? 0.05 : 0.20; }); } slab.attributes.position.needsUpdate = slab.attributes.color.needsUpdate = true; stand();
     }
     /** The nodes of the climb step forward on their floors. */
@@ -90,7 +90,7 @@ export default {
         own = true; show(way); at = still() ? goal : 0; kit.cue('select', i); return true;
       },
       frame(dt) {
-        clock += dt; if (S.G !== G) return; graph.updateWorldMatrix(true, false); if (clock < 2.5 && !was.equals(graph.matrixWorld)) build(); // the graph may still glide to its place
+        clock += dt; if (S.G !== G) return; graph.updateWorldMatrix(true, false); if (clock < 2.5 && settle.moved()) build(); // the graph may still glide to its place
         lift(); if (climb && !held?.up && at < goal) at = Math.min(goal, at + dt / LEG); const k = climb ? Math.max(0, Math.floor(at + 1e-4)) : -1; if (climb && at >= 0 && k !== seen) reach(k, held?.src);
         face.update(); const grow = still() ? 1 : Math.min(1, clock / 0.6), size = kit.pose.scale; glass.material.opacity = grow; edges.begin(); for (let f = 0; f < 4; f++) { const q = f * 12, lit = climb && at >= 0 && T.of[climb[k]] === f ? 1 : 0.55, p = j => (spots[j] ||= [0, 0, 0], spots[j][0] = quads[q + j * 3], spots[j][1] = quads[q + j * 3 + 1], spots[j][2] = quads[q + j * 3 + 2], spots[j]); for (let j = 0; j < 4; j++) edges.add(p(j), p((j + 1) % 4), raw[f], 0.0035 / size, lit * grow * (j ? 0.6 : 1)); } edges.end();
         for (let f = 0; f < 4; f++) { const t = tags[f]; spot(f, 1, 0.3, w); const far = face.at(w); w.addScaledVector(face.r, far * (t.half[0] + 0.018)); t.place(face, w); t.mesh.material.opacity = grow; } spot(3, 0, 1, w); const far = face.at(w); w.addScaledVector(face.u, far * 0.05); note.place(face, w); note.mesh.material.opacity = grow * 0.9;
@@ -102,11 +102,11 @@ export default {
         shown.path = lit; shown.selNodes = new Uint8Array(n); shown.halo = new Uint8Array(n); shown.dim = Uint8Array.from(on, x => 1 - x); shown.selCurves = shown.haloCurves = shown.pathCurves = null; shown.dimCurves = new Uint8Array(G.curves.length).fill(1); shown.curveHidden = Uint8Array.from(G.curves, (c, j) => (G.curveHidden[j] || on[c.a] && on[c.b] ? 1 : 0)); // the climb draws its own links
       },
       bar() {
-        const last = climb ? climb.length - 1 : 0, k = climb ? Math.max(0, Math.min(last, Math.floor(at + 1e-4))) : 0, many = T.climbs.length, open = T.counts[T.low], first = T.low === 0 ? 'open to the outside' : `on floor ${T.low + 1}`;
+        const last = climb ? climb.length - 1 : 0, k = climb ? Math.max(0, Math.min(last, Math.floor(at + 1e-4))) : 0, many = T.climbs.length;
         const keys = [{ id: 'up', label: k >= last ? 'Again' : 'Up', icon: k >= last ? 'Refresh' : 'ArrowExpand', tip: k >= last ? 'Climb it once more, step by step' : 'One step up', off: climb ? null : 'There is no climb', do: () => step() }, { id: 'next', label: 'Next climb', icon: 'ChevronRight', tip: 'The climb that comes next by the number of steps', off: many > 1 || many && own ? null : many ? 'There is only one' : 'There is no climb', do: () => pick(own ? 0 : turn + 1) }, { id: 'select', label: 'Select the climb', icon: 'Check', tip: 'Keep the nodes of this climb as the selection', off: climb ? null : 'There is no climb', do: keep }];
-        if (!climb) return { text: 'No way up', sub: T.low === T.top ? 'All of it stands on one floor, on your canvas' : `${plural(open, 'node')} ${first}, none leads to floor ${T.top + 1} on your canvas`, keys };
+        if (!climb) return { text: 'No way up', sub: T.low === T.top ? 'All of it stands on one floor, on your canvas' : `No link leads from floor ${T.low + 1} to floor ${T.top + 1} on your canvas`, keys };
         if (k < last) return { text: k ? `Step ${k} of ${last}: ${short(name(climb[k]), 24)}` : `Start: ${short(name(climb[0]), 26)}`, sub: `Floor ${T.of[climb[k]] + 1}, ${FLOORS[T.of[climb[k]]].toLowerCase()}. Next: ${short(name(climb[k + 1]), 22)}`, keys };
-        return { text: `${plural(last, 'step')} up to ${short(name(climb[last]), 22)}`, sub: own ? `From ${short(name(climb[0]), 20)}, on your canvas` : `Climb ${turn + 1} of ${many} on your canvas`, keys };
+        return { text: `${plural(last, 'step')} up to ${short(name(climb[last]), 22)}`, sub: own ? `From ${short(name(climb[0]), 20)}, on your canvas` : T.low ? `Climb ${turn + 1} of ${many}. Nothing here is open to the outside` : `Climb ${turn + 1} of ${many} on your canvas`, keys };
       },
       state: () => ({ climb: climb && [...climb], at, goal, turn, own, climbs: T.climbs.length, counts: T.counts, floors: [...T.of], held: held && { ...held }, clock }),
       stop() { bring(); kit.view.labelBudget(kit.captions()); [...tags, ...names, note].forEach(t => t.dispose()); for (const m of [glowing.mesh, edges.mesh, glass]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },

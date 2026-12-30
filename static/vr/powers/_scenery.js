@@ -24,9 +24,14 @@ export function createStage(kit) {
     /** The same in the space of the graph. */ graph(x, y, d, out = new THREE.Vector3()) { this.world(x, y, d, v); return kit.inGraph(v, out); } };
 }
 
+/** True as long as the graph or the panels still move to their places, so that what was built for them is built again. */
+export function createSettle(kit) { const was = new kit.THREE.Matrix4(), key = () => { const R = kit.space.room(); return `${R.l.toFixed(3)} ${R.r.toFixed(3)} ${R.b.toFixed(3)} ${R.t.toFixed(3)}`; }; let room = ''; return { set() { was.copy(kit.graph.matrixWorld); room = key(); }, moved: () => !was.equals(kit.graph.matrixWorld) || room !== key() }; }
+
 /** The selection opens a panel that takes half of the view. It goes away while a skill runs, and comes back with what this gives. */
 export function putAway(kit) { const sel = kit.S.sel; if (!sel.nodes.size && !sel.edges.size) return () => {}; kit.app.setSel(null, 'restore'); return () => kit.app.setSel(sel, 'restore'); }
 
+/** The same with the middle left out: names that begin alike differ at the end. */
+export const cutMiddle = (g, s, w) => { s = String(s ?? ''); if (g.measureText(s).width <= w) return s; let k = s.length; while (k > 4 && g.measureText(s.slice(0, Math.ceil(k / 2)) + '…' + s.slice(-Math.floor(k / 2))).width > w) k--; return s.slice(0, Math.ceil(k / 2)) + '…' + s.slice(-Math.floor(k / 2)); };
 export const cut = (g, s, w) => { s = String(s ?? ''); if (g.measureText(s).width <= w) return s; let a = [...s]; while (a.length > 1 && g.measureText(a.join('') + '…').width > w) a.pop(); return a.join('').trimEnd() + '…'; };
 /** A flat picture made of text: draw(g, w, h, font) paints it, again only when it is told to. It stands in `parent`, one unit wide per `px` pixels times scale. */
 export function createSheet(kit, parent, w, h, order = 7) {
