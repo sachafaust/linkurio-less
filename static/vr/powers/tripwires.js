@@ -52,7 +52,7 @@ export default {
   how: { controller: 'Pull both triggers and stretch a wire across the routes, or pull one at a link', hand: 'Pinch with both hands and stretch a wire over the routes, or pinch a link', mouse: 'Click a link of a route to put a wire there. Click a wire to take it away' },
   needs: kit => { const { ends: e, routes } = begins(kit.S.G, kit.S.sel.nodes, 1); return !e.from.length ? 'Nothing here is open to the internet, and there are no people either' : !e.to.length ? 'No data, no keys and no administrators on your canvas' : routes.length ? null : 'No route leads from outside to data or keys on your canvas'; },
   start(kit) {
-    const { THREE, S } = kit, G = S.G, V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), dark = kit.theme !== 'light', still = () => !!kit.prefs.reduceMotion, { ends, routes } = begins(G, S.sel.nodes), plan = planOf(routes);
+    const { THREE, S } = kit, G = S.G, V = () => new THREE.Vector3(), v = V(), w = V(), u = V(), dark = kit.theme !== 'light', still = () => !!kit.prefs.reduceMotion, { ends, routes: all_ } = begins(G, S.sel.nodes, MOST + 1), routes = all_.slice(0, MOST), more = all_.length > MOST, plan = planOf(routes);
     const C = Object.fromEntries(Object.entries(dark ? { calm: '#8fa3b0', wire: ALARM, bad: '#ff3626', good: '#2dd4bf', spark: '#ffffff' } : { calm: '#6d7f8b', wire: '#c97a08', bad: '#d8362a', good: '#0f8a7e', spark: '#303a42' }).map(([k, c]) => [k, { hex: c, rgb: rgb(c) }]));
     const face = createFacing(kit), lay = createSpread(kit, face), light = strips(THREE, kit.graph, 700, kit.head.pos, 4), out = S.rest.slice(), net = new Set(plan.keys()), used = new Set(routes.flatMap(r => r.curves)), segs = new Map();
     // The plan stands in front of the graph and looks at the wearer. All of it is in the space of the graph, so it turns along.
@@ -78,7 +78,7 @@ export default {
     }
     function label() {
       for (const t of tags) t.tag.dispose(); tags = []; const put = (text, edge, x, y, deg = 2.1) => tags.push({ tag: createTag(kit, text, { edge, deg }), p: place(x, y, V()) }), n = heard(), top = (list) => Math.max(...list.map(i => plan.get(i)[1])) + 0.25, from = [...new Set(routes.map(r => r.nodes[0]))], to = [...new Set(routes.map(r => r.nodes.at(-1)))];
-      put(n === routes.length ? 'Every route rings' : `${n} of ${routes.length} routes ring`, n === routes.length ? C.good.hex : C.wire.hex, 0, box.y1 + 0.34, 2.5); put(ends.people ? 'People' : ends.mine ? 'From here' : from.length > 1 ? 'Ways in' : 'Way in', '#d9b26a', box.x0, top(from)); put(to.length > 1 ? 'Targets' : 'Target', C.good.hex, box.x1, top(to));
+      put(n === routes.length ? more ? `All ${n} shown ring` : 'Every route rings' : `${n} of ${routes.length} routes ring`, n === routes.length ? C.good.hex : C.wire.hex, 0, box.y1 + 0.34, 2.5); put(ends.people ? 'People' : ends.mine ? 'From here' : from.length > 1 ? 'Ways in' : 'Way in', '#d9b26a', box.x0, top(from)); put(to.length > 1 ? 'Targets' : 'Target', C.good.hex, box.x1, top(to));
       for (const x of wires.slice(-5)) { const m = routes.filter(r => r.curves.some(k => x.on.has(k))).length, hi = x.p[1] > x.q[1] ? x.p : x.q; put(plural(m, 'route'), C.wire.hex, hi[0], hi[1] + 0.07, 1.9); } if (gap >= 0) { const [a, b] = segs.get(gap); put('No wire here yet', C.bad.hex, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.13, 1.9); }
     }
 
@@ -130,7 +130,7 @@ export default {
       paint(shown) { if (mask) Object.assign(shown, mask); },
       undo() { if (!past.length) return false; wires = past.pop(); kit.cue('undo'); changed(); return true; },
       bar() {
-        const n = heard(), all = routes.length, miss = all - n; return { text: pull ? 'Let go across the routes' : miss ? `${n} of ${all} routes ring. ${miss} ${miss === 1 ? 'gets' : 'get'} by unheard` : `Every route rings, all ${all} of them`, sub: ends.people ? 'No way in from the internet, so from people' : wires.length ? 'A wire is a place to log. On your canvas' : 'Stretch a wire across them. On your canvas',
+        const n = heard(), all = routes.length, miss = all - n; return { text: pull ? 'Let go across the routes' : miss ? `${n} of ${all} routes ring. ${miss} ${miss === 1 ? 'gets' : 'get'} by unheard` : more ? `All ${all} routes that are shown ring` : `Every route rings, all ${all} of them`, sub: ends.people ? 'No way in from the internet, so from people' : more && !pull ? `Shows ${all} routes, your canvas has more` : wires.length ? 'A wire is a place to log. On your canvas' : 'Stretch a wire across them. On your canvas',
           keys: [{ id: 'suggest', label: 'Suggest', icon: 'Plus', tip: 'A wire on the link that most of the unheard routes use', off: miss ? null : 'Every route rings already', do: () => propose() }, { id: 'again', label: 'Run again', icon: 'PlayOutline', tip: 'Send the sparks once more, with sound', do: () => { begin(); kit.cue('press'); } }, { id: 'clear', label: 'Clear wires', icon: 'Close', tip: 'Take all wires away', off: wires.length ? null : 'There is no wire', do: () => { remember(); wires = []; kit.cue('clear'); changed(); } }] };
       },
       /** For the tests. */

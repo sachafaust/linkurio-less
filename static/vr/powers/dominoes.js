@@ -5,7 +5,7 @@ import { causeOf, exposure, isAdmin, isFinding, isHolder, isIdentity, isKey, isW
 import { drop, short, strips } from './_fx.js';
 import { rgb } from './_draw.js';
 import { createFacing, createTag } from './_tag.js';
-import { carries, offRay, plainType, plural, presses, selectAll } from './_engineer.js';
+import { carries, offRay, plainType, plural, presses, raised, selectAll } from './_engineer.js';
 
 // ---------- rows: pure ----------------------------------------------------------------------
 const OLD = 90 * 864e5, STEPS = /(Package|Dependency|Library|Image|ImageLayer|Layer)$/, NOFIX = /(Feed|Deployment|Assistant|Scan|Tenant|DNSZone|CVE)$/, SHARED = /(SecurityGroup|Policy|PolicyStatement|Image|ImageLayer|Package|Dependency|Firewall|LaunchTemplate|KeyPair)$/;
@@ -68,7 +68,7 @@ export default {
     const room = Math.max(...rows.map(r => r.n)) * SHOW, geo = new THREE.BoxGeometry(1, 1, 1).translate(-0.5, 0.5, 0), tiles = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, toneMapped: false }), room), look = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4); geo.setAttribute('aLook', look); // it turns about the lower edge at the side it falls to
     look.setUsage(THREE.DynamicDrawUsage); tiles.frustumCulled = false; tiles.renderOrder = 2.5; tiles.raycast = () => {}; tiles.count = 0; base.add(tiles);
     const light = strips(THREE, base, 260, kit.head.pos, 4), face = createFacing(kit), m = new THREE.Matrix4(), q = new THREE.Quaternion(), lean = new THREE.Quaternion(), axis = V().set(0, 0, 1), size = V(), a3 = [0, 0, 0], b3 = [0, 0, 0], cosT = Math.cos(TURN), sinT = Math.sin(TURN), side = new THREE.Quaternion().setFromAxisAngle(V().set(0, 1, 0), TURN);
-    const low = kit.flat() ? -0.33 : -0.135, far_ = kit.flat() ? 0.86 : FAR; // on a plain screen the bar stands lower, and nobody reaches
+    const low = kit.flat() ? -0.33 : -0.135 + raised(kit) * 0.75, far_ = kit.flat() ? 0.86 : FAR; // on a plain screen the bar stands lower, and nobody reaches
     let now = 0, clock = 0, tags = [], inside = new Map(), sparks = [], painted = -1, hot = -1, dirty = true, masks = null, calm = 0;
 
     const slotOf = r => (r.at - now + rows.length) % rows.length, shown = () => rows.filter(r => slotOf(r) < SHOW), done = () => rows.filter(r => r.fall.on === r.n), sum = list => list.reduce((s, r) => s + r.tiles.length, 0);
