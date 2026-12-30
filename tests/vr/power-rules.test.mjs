@@ -28,7 +28,11 @@ test('names, ids, dates and long texts are no questions', () => {
 });
 test('says no in plain words', () => {
   assert.equal(gateText({ q: 'Encrypted', a: 'yes', not: true }), 'Encrypted: no'); assert.equal(gateText({ q: 'Links', a: '3 or more', not: true }), 'Links: fewer than 3'); assert.equal(gateText({ q: 'Linked to', a: 'Host', not: true }), 'Not linked to: Host');
-  assert.equal(ruleText([{ q: 'Encrypted', a: 'yes', not: true }, { q: 'Type', a: 'Store' }, { q: 'Owner', a: 'none' }]), 'Store, not encrypted, no owner');
+  assert.equal(ruleText([{ q: 'Encrypted', a: 'yes', not: true }, { q: 'Type', a: 'Store' }, { q: 'Owner', a: 'none' }]), 'Store, not encrypted, no known owner');
+});
+test('a no does not claim what the data leaves open', () => {
+  const G = graph([['A', { mfa: true }], ['A', { mfa: false }], ['A'], ['B', { exposed_internet: true }], ['B']]), q = questions(G), mfa = q.find(x => x.key === 'mfa' && x.a === 'yes'), open = q.find(x => x.key === 'exposed');
+  assert.equal(gateText({ ...mfa, not: true }), 'Mfa: no or unknown'); assert.equal(ruleText([{ ...open, not: true }]), 'open to the internet: no or unknown'); assert.equal(gateText({ ...open, not: false }), 'Open to the internet: yes'); assert.equal(gateText({ q: 'Mfa', a: 'no', not: true }), 'Mfa: yes');
 });
 test('nothing picked, or no rule: nothing said', () => { const G = graph([['A'], ['A'], ['A']]); assert.deepEqual(findRules(questions(G), marks(G, []), all(G)), []); assert.deepEqual(findRules(questions(G), marks(G, [0, 1]), all(G)), []); });
 test('begins with a group that means something, and does not ask what makes the group', () => {
