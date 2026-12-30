@@ -4,7 +4,7 @@
 import { bareFist, short, strips } from './_fx.js';
 import { isFinding, severity } from './_facts.js';
 import { nearOf } from './_ways.js';
-import { createSheet, createStage, cut, factsOf, holdsOthers, meet, putAway } from './_stage.js';
+import { createSheet, createStage, cut, factsOf, holdsOthers, meet, putAway } from './_scenery.js';
 import { climbFrom, towerOf } from './tower.js';
 
 export const MOST = 12, STATES = ['open', 'proven', 'out'], WORDS = { open: 'Open', proven: 'Proven', out: 'Ruled out' }, STORE = 'gx:vr:board';

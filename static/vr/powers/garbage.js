@@ -5,7 +5,7 @@ import { isAdmin, isData, isFinding, isKey, lastUsed, madeAt, owners, today } fr
 import { bareFist, short, strips } from './_fx.js';
 import { handAt, holds, pressed } from './_hands.js';
 import { createFacing, createTag } from './_tag.js';
-import { createSheet, createStage, cut, factsOf, holdsOthers, meet, putAway, waysOf } from './_stage.js';
+import { createSheet, createStage, cut, factsOf, holdsOthers, meet, putAway, waysOf } from './_scenery.js';
 
 export const MOST = 200, STEPS = 3; // files in the heap, and how many links away something still counts
 const FAR = 1.45, NEAR = 1.3, W = 0.105, H = 0.074, SEGMENTS = 28, DAY = 864e5, DISK = /(Volume|BlockStorage|Disk|NetworkInterface)$/i, TEMP = /(?:^|[^a-z])(te?mp|test|old|backup|bak|copy|poc|demo|deprecated|unused|scratch|sandbox|delete)(?:[^a-z]|$)/i, OFF = /^(stopped|disabled|inactive|detached|deprecated|suspended|archived|deleted|deleting|pendingdeletion|terminated|expired)$/i; // metres to the heap and to what is pulled out; from file to file in it

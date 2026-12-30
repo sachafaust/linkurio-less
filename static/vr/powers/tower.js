@@ -7,7 +7,7 @@ import { strips } from './_fx.js';
 import { holds, handAt } from './_hands.js';
 import { bareFist, short } from './_fx.js';
 import { createFacing, createTag } from './_tag.js';
-import { createStage, factsOf, holdsOthers, putAway, waysOf } from './_stage.js';
+import { createStage, factsOf, holdsOthers, putAway, waysOf } from './_scenery.js';
 
 export const FLOORS = ['Get in', 'Gain power', 'Move around', 'Do damage'];
 const COLORS = ['#d6b27c', '#ff9d42', '#f0705a', '#ff4d6d'], INKS = ['#8a6420', '#b85c00', '#c23a22', '#c4173d'], FAR = 2.6, LEAN = 0.42, DEEP = 0.86, LEG = 0.55, LIFT = 0.11; // metres to the tower; radians one looks down on each floor; metres from front to back; seconds for a step; metres a hand goes up for a step
