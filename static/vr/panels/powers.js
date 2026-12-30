@@ -40,7 +40,7 @@ export const bar = {
     let x = l.x + 4.6 + textW(b); for (const k of keysOf(b)) { const w = keyW(k.label); barKey(l, k, x, w); x += w; }
   },
 };
-const textW = b => { const p = powerOf(app?.S.power), w = Math.max(measure(b.text || p?.label || '', Math.round(T.body * 36), 600), measure(b.sub || '', Math.round(T.small * 36), 400)) / 36; return Math.min(26, Math.max(12, Math.ceil((w + 0.6) / 2) * 2)); }; // in steps, so that the keys do not move with every number
+let room = 0, whose = null; const textW = b => { const p = powerOf(app?.S.power), w = Math.max(measure(b.text || p?.label || '', Math.round(T.body * 36), 600), measure(b.sub || '', Math.round(T.small * 36), 400)) / 36; if (whose !== app?.powers.on) { whose = app?.powers.on; room = 0; } return room = Math.max(room, Math.min(26, Math.max(12, Math.ceil((w + 0.6) / 2) * 2))); }; // in steps, and never narrower while the same power runs: Exit must not move away under a hand because the words changed
 const keysOf = b => [...(b.keys || []).map(k => ({ ...k, tip: k.tip || k.label, do: cmd('power.key', { id: k.id }) })), { id: 'close', label: 'Exit', icon: 'Close', tip: 'End this power. Everything goes back', do: cmd('power') }];
 /** The way out for who wears no display on the wrist, see exit.js. All of it is the key. */
 export const exit = {
