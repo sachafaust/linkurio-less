@@ -3,7 +3,7 @@
 // It is a small decision tree that only follows its "yes" side, so the rule can be said in one sentence.
 import '../powers.js';
 import { exposure, isAdmin, isData, isFinding, isHolder, isIdentity, isKey, owners } from './_facts.js';
-import { short, strips } from './_fx.js';
+import { bareFist, short, strips } from './_fx.js';
 import { rgb } from './_draw.js';
 import { createFacing, createTag } from './_tag.js';
 import { createStage, plain, plural, random, smooth } from './_stage.js';
@@ -51,7 +51,7 @@ export function findRules(list, picked, live, most = 8) {
   if (asks.length > MOST) asks.length = MOST; let beam = [{ b: L, use: [], cost: 0, score: 0 }]; const done = [], known = new Set();
   for (let depth = 0; depth < GATES; depth++) {
     const next = []; for (const s of beam) for (const a of asks) {
-      if (s.use.includes(a)) continue; let hit = 0, all = 0, was = 0; for (let w = 0; w < W; w++) { const x = s.b[w] & a.b[w]; all += count(x); hit += count(x & P[w]); was += count(s.b[w]); } if (hit < need || all >= was) continue;
+      if (s.use.some(x => x === a || x.f.key === 'type' && a.f.key === 'type')) continue; let hit = 0, all = 0, was = 0; for (let w = 0; w < W; w++) { const x = s.b[w] & a.b[w]; all += count(x); hit += count(x & P[w]); was += count(s.b[w]); } if (hit < need || all >= was) continue;
       const cost = s.cost + a.cost + 0.045, score = 2 * hit / (hit + (all - hit) + want) - cost; if (score > s.score + 0.005) next.push({ s, a, hit, all, cost, score });
     }
     next.sort((x, y) => y.score - x.score); beam = []; for (const c of next) { const use = [...c.s.use, c.a], id = use.map(a => a.at).sort((x, y) => x - y).join(); if (known.has(id)) continue; known.add(id); const s = { b: c.s.b.map((x, w) => x & c.a.b[w]), use, cost: c.cost, score: c.score, hit: c.hit, all: c.all }; beam.push(s); done.push(s); if (beam.length >= BEAM) break; } if (!beam.length) break;
@@ -136,7 +136,7 @@ export default {
     }
     return {
       rate: 60,
-      intent(i) { if (i.type !== (i.kind === 'hand' ? 'tap' : 'press') || !['node', 'badge'].includes(i.hit?.on)) return false; const k = G.index.get(i.hit.id); if (k === undefined) return false; toggle(k, i.src); return true; },
+      intent(i) { if (i.type !== (i.kind === 'hand' ? 'tap' : 'press') || !['node', 'badge'].includes(i.hit?.on)) return false; const k = G.index.get(i.hit.id); if (k === undefined) return false; const s = kit.source(i.src); if (!(s?.kind === 'hand' && bareFist(kit, s))) toggle(k, i.src); return true; },
       frame(dt) { clock += dt; if (due && clock >= due) solve(); move(dt); draw(); },
       positions: () => out,
       paint(shown) {

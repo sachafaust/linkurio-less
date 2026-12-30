@@ -5,7 +5,7 @@ const FONT = 'GXRoboto, Roboto, system-ui, sans-serif';
 export const font = (size, weight = 500) => `${weight} ${size}px ${FONT}`;
 export const plural = (n, w, many = w + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? w : many}`;
 /** 'AWSLoadBalancerV2' as one reads it: 'Load Balancer V2'. */
-export const plain = c => String(c ?? '').replace(/^(AWS|GCP|Azure|_ont_)(?=[A-Z])/, '').replace(/_/g, ' ').replace(/([a-z\d])([A-Z])(?=[a-z])/g, '$1 $2').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]{2,})([A-Z][a-z])/g, '$1 $2').trim();
+export const plain = c => String(c ?? '').replace(/^(AWS|GCP|Azure|_ont_)(?=[A-Z])/, '').replace(/_/g, ' ').replace(/([a-z\d])([A-Z])(?=[a-z])/g, '$1 $2').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]{2,})([A-Z][a-z])/g, '$1 $2').replace(/\bGit (Hub|Lab)\b/g, 'Git$1').trim();
 export const smooth = t => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 /** The same numbers each time, from 0 to 1. */
 export function random(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

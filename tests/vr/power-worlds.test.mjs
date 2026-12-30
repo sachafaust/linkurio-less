@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import '../../static/vr/powers.js'; // first: the powers and their list import each other
 import power, { busiest, crowd, entries, firstPair, inHundred, stand, targets, through, walk, worth } from '../../static/vr/powers/worlds.js';
 import { netOf } from '../../static/vr/powers/motif.js';
+import { random } from '../../static/vr/powers/_stage.js';
 
 const graph = (nodes, pairs) => { const G = { nodes: nodes.map((n, i) => ({ id: 'n' + i, kind: 'node', labels: [], props: {}, ...(typeof n === 'string' ? { category: n } : n) })), curves: pairs.map(([a, b]) => ({ a, b })), hidden: new Uint8Array(nodes.length), curveHidden: new Uint8Array(pairs.length) }; return G; };
 const key = (net, a, b) => Math.min(a, b) * net.n + Math.max(a, b);
@@ -26,4 +27,8 @@ test('without anything of value it still has a question, and none without links'
 test('the stage holds the busiest nodes, each in its own place', () => {
   const pairs = []; for (let i = 1; i < 40; i++) pairs.push([0, i], [i, 40]); for (let i = 1; i < 39; i++) pairs.push([i, i + 1]); const net = netOf(graph(Array(41).fill('X'), pairs)), r = walk(net, 0, 40), ids = crowd(net, r, 0, 40), at = stand(ids, r.when, r.seen); assert.ok(ids.length <= 18); assert.equal(ids[0], 0); assert.equal(ids.at(-1), 40); assert.equal(new Set(ids).size, ids.length);
   const p = ids.map(i => at.get(i)); assert.ok(p.every(x => x && Math.abs(x[0]) <= 1.01 && Math.abs(x[1]) <= 1.1)); for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]) > 0.2, `${p[i]} ${p[j]}`);
+});
+test('a large canvas is ready in a moment', () => {
+  const rnd = random(2), types = ['AWSRole', 'AWSS3Bucket', 'AWSEC2Subnet', 'AWSEC2Instance', 'AccountAccessKey'], G = graph(Array.from({ length: 2000 }, (_, i) => ({ category: types[i % 5], props: i % 25 === 3 ? { publicipaddress: '1.2.3.4' } : {} })), Array.from({ length: 4000 }, () => [Math.floor(rnd() ** 2 * 2000), Math.floor(rnd() * 2000)]).filter(([a, b]) => a !== b));
+  const t = performance.now(), f = firstPair(G, netOf(G)); assert.ok(f); assert.ok(performance.now() - t < 1200, `${performance.now() - t} ms`);
 });

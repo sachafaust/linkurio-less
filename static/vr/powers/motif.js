@@ -56,7 +56,7 @@ export function commonShape(net, near = () => 0) {
 }
 /** What the count means: { text, sure }. counts: of the shuffled copies. */
 export function verdict(n, counts) {
-  const mean = counts.reduce((a, b) => a + b, 0) / Math.max(1, counts.length), top = Math.max(...counts), low = Math.min(...counts), about = mean >= 1 ? `about ${Math.round(mean).toLocaleString('en-US')}` : mean > 0 ? 'less than 1' : 'none';
+  const mean = counts.reduce((a, b) => a + b, 0) / Math.max(1, counts.length), top = Math.max(...counts), low = Math.min(...counts), about = mean >= 1 ? `about ${Math.round(mean).toLocaleString('en-US')}` : mean > 0 ? 'less than 1' : 'never';
   return { mean, about, text: n > top && n > mean * 1.3 ? (mean === 0 ? 'Chance never makes it' : mean < 1 ? 'Far more than chance makes' : n / mean >= 1.8 ? `${Math.max(2, Math.round(n / Math.round(mean)))} times what chance makes` : 'More than chance makes') : n < low && n < mean * 0.77 ? 'Rarer than by chance' : 'No more than chance makes', high: n > top && n > mean * 1.3 };
 }
 /** The bars of the small picture: { from, step, bars: how many copies, at: where the real count stands, 0 to 1, last }. */
@@ -155,7 +155,7 @@ export default {
         if (!['node', 'badge'].includes(i.hit?.on)) return false; const k = G.index.get(i.hit.id); if (k === undefined) return false; drawing = { src: i.src, last: k, drag: null }; trace(k, i.src, true); return true;
       },
       frame(dt) {
-        clock += dt; if (drawing) { const s = kit.source(drawing.src); if (!s || !pressed(s)) drawing = null; else if (['node', 'badge'].includes(s.hit?.on)) { const k = G.index.get(s.hit.id); if (k !== undefined && k !== drawing.last) { drawing.last = k; if (!ids.includes(k)) trace(k, s.id, false); } } }
+        clock += dt; if (drawing) { const s = kit.source(drawing.src); if (!s || !pressed(s)) drawing = null; else if (drawing.drag !== null && ['node', 'badge'].includes(s.hit?.on)) { /* a pinch that only shakes a little is no stroke */ const k = G.index.get(s.hit.id); if (k !== undefined && k !== drawing.last) { drawing.last = k; if (!ids.includes(k)) trace(k, s.id, false); } } }
         const e = still() ? 1 : 1 - Math.exp(-dt * 6); let far = 0; for (let i = 0; i < out.length; i++) { const d = home[i] - out[i]; out[i] += d * e; far = Math.max(far, Math.abs(d)); } if (far > 1e-4) glowOld = true; face.update(); hold(dt); step(dt); count(); if (card.mesh.visible) cards(dt); shine();
       },
       positions: () => out, paint(shown) { if (masks && G === S.G) Object.assign(shown, masks); }, uses: id => grab?.src === id || drawing?.src === id,
