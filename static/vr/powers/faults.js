@@ -55,8 +55,8 @@ export function apart(discs, w, h, gap = 0.1, room = 0.09) {
   for (let round = 0; round < 9; round++) {
     at = discs.map((d, i) => [d.x * sx + Math.cos(i * 2.4) * 1e-3, d.y * sy + Math.sin(i * 2.4) * 1e-3]); const r = discs.map(d => d.r * k); let worst = 0;
     for (let step = 0; step < 260; step++) {
-      worst = 0; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { let x = at[i][0] - at[j][0], y = (at[i][1] - at[j][1]); const need = r[i] + r[j] + gap, ny = need + room, d = Math.hypot(x / need, y / ny) || 1e-6; if (d >= 1) continue; worst = Math.max(worst, 1 - d); const push = (1 / d - 1) * 0.5 * 0.6, a = r[j] / (r[i] + r[j]), b = 1 - a; x *= push * 2; y *= push * 2; at[i][0] += x * a; at[i][1] += y * a; at[j][0] -= x * b; at[j][1] -= y * b; }
-      for (let i = 0; i < n; i++) { at[i][0] = clamp(at[i][0] * 0.998, -Math.max(0, w / 2 - r[i]), Math.max(0, w / 2 - r[i])); at[i][1] = clamp(at[i][1] * 0.998, -Math.max(0, h / 2 - r[i] - room), Math.max(0, h / 2 - r[i])); } if (worst < 0.02) break;
+      worst = 0; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { let x = at[i][0] - at[j][0], y = (at[i][1] - at[j][1]); const need = r[i] + r[j] + gap * k, ny = need + room * k, d = Math.hypot(x / need, y / ny) || 1e-6; if (d >= 1) continue; worst = Math.max(worst, 1 - d); const push = (1 / d - 1) * 0.5 * 0.6, a = r[j] / (r[i] + r[j]), b = 1 - a; x *= push * 2; y *= push * 2; at[i][0] += x * a; at[i][1] += y * a; at[j][0] -= x * b; at[j][1] -= y * b; }
+      for (let i = 0; i < n; i++) { at[i][0] = clamp(at[i][0] * 0.998, -Math.max(0, w / 2 - r[i]), Math.max(0, w / 2 - r[i])); at[i][1] = clamp(at[i][1] * 0.998, -Math.max(0, h / 2 - r[i] - room * k), Math.max(0, h / 2 - r[i])); } if (worst < 0.02) break;
     }
     if (worst < 0.06) break; k *= 0.88;
   } return { at, k };
