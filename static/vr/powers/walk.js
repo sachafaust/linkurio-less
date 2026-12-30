@@ -79,7 +79,7 @@ export default {
     const stepsOf = i => { if (!sessions.has(i)) sessions.set(i, made ? sampleWalk(G, near, S.rest, i) : real.has(i) ? [{ t: real.get(i)[0].t, to: i, verb: 'starts here', odd: null, start: true }, ...real.get(i)] : []); return sessions.get(i); };
     const people = made ? actors(G, near, S.sel).filter(i => stepsOf(i).length > 2) : [...new Set([...S.sel.nodes].map(id => G.index.get(id)).filter(i => real.has(i)))].concat([...real.keys()].sort((x, y) => real.get(y).length - real.get(x).length)).filter((x, k, l) => l.indexOf(x) === k);
     if (!people.length && made) people.push(...[...G.nodes.keys()].filter(i => !gone(G, i) && near[i].length).sort((x, y) => near[y].length - near[x].length).slice(0, 8)); if (!people.length) { words.dispose(); ghost.dispose(); drop(dots.mesh); drop(bar.mesh); return kit.refuse('There is nobody on your canvas who could walk'); }
-    let who = -1, steps = [], legs = [], p = 0, goal = null, place = S.rest, play = true, stop = -1, masks = null, held = null, drag = null, clock = 0, next = [], bare = new Map(), barOld = true, shown = '';
+    let who = -1, steps = [], legs = [], p = 0, goal = null, place = S.rest, play = true, stop = -1, masks = null, held = null, drag = null, clock = 0, next = [], bare = new Map(), barOld = true, shown = '', turned = 0, wound = -9; // turned: how far the closed hand has turned, wound: when it did so last
 
     /** A way between two stops, over the links that are drawn. */
     function legOf(i, j) {
@@ -122,7 +122,7 @@ export default {
 
     words.sample(made, -0.4, 0.1); begin(people[0]);
     return {
-      hide: [bar.mesh], uses: id => held === id || drag?.src === id,
+      hide: [bar.mesh], uses: id => held === id && clock - wound < 0.35 || drag?.src === id, // a closed hand that holds still may be the wrist that is turned for the way out
       intent(i) {
         if (i.type === 'press' && !drag) { const s = kit.source(i.src), f = i.hit?.on === 'panel' ? null : onBar(s); if (f !== null) { drag = { src: i.src }; pause(); wind(back(f), i.src); return true; } }
         if (drag && i.src === drag.src && ['tap', 'drag', 'hold', 'press'].includes(i.type)) { if (i.type === 'tap' || i.phase === 'end' || i.phase === 'cancel') { drag = null; barOld = true; } return true; }
@@ -135,8 +135,8 @@ export default {
       frame(dt) {
         clock += dt; words.frame(dt); let hand = null;
         for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const on = s.tracked && holds(kit, s); let t = bare.get(s.id) || 0; t = on ? t + dt : 0; bare.set(s.id, t); if (t > (s.kind === 'hand' ? 0.12 : 0) && (held === s.id || !held && !hand)) hand = s; }
-        if ((hand?.id || null) !== held) { if (hand) { pause(); twist.reset(hand.id); kit.cue('grab', { src: hand.id }); } else kit.cue('drop', { src: held }); held = hand?.id || null; barOld = true; kit.touch(); }
-        if (hand) { const by = twist.step(hand); if (by) wind(p + by * 1.25, hand.id); } if (drag) { const s = kit.source(drag.src); if (!s || !pressed(s)) { drag = null; barOld = true; } else { const f = onBar(s, false); if (f !== null) { const x = back(f); if (Math.abs(x - p) > 0.003) wind(x, drag.src); } } }
+        if ((hand?.id || null) !== held) { if (hand) { if (hand.kind !== 'hand') pause(); turned = 0; twist.reset(hand.id); kit.cue('grab', { src: hand.id }); } else kit.cue('drop', { src: held }); held = hand?.id || null; barOld = true; kit.touch(); }
+        if (hand) { const by = twist.step(hand); turned += by; if (Math.abs(by) > 0.003) wound = clock; if (by && (!play && goal === null || Math.abs(turned) > 0.15)) { pause(); wind(p + by * 1.25, hand.id); } } /* a hand that only hangs there half closed does not stop the walk */ if (drag) { const s = kit.source(drag.src); if (!s || !pressed(s)) { drag = null; barOld = true; } else { const f = onBar(s, false); if (f !== null) { const x = back(f); if (Math.abs(x - p) > 0.003) wind(x, drag.src); } } }
         if (play || goal !== null) { const end = goal ?? steps.length - 1; if (still()) wind(end); else wind(Math.min(end, p + dt / LEG)); if (p >= end - 1e-6) { goal = null; if (play && p >= steps.length - 1) { play = false; kit.cue('arrive', {}); } kit.touch(); } }
         const k = Math.min(steps.length - 1, Math.floor(p + 1e-6)), f = clamp((p - k - STAND) / (1 - STAND), 0, 1), e = f * f * (3 - 2 * f), leg = f > 0 ? legs[k + 1] : null; if (leg) leg.at(e, feet); else feet.fromArray(place, steps[k].to * 3); const d = face.at(feet), H = d * 0.145, r = leg ? 0 : kit.view.radius(steps[k].to);
         const hop = leg && !still() ? Math.abs(Math.sin(e * Math.PI * Math.max(2, Math.round(leg.long / 0.12)))) * H * 0.05 : still() ? 0 : Math.sin(clock * 1.8) * H * 0.018; v.copy(feet).addScaledVector(face.u, r * 0.75 + hop); ghost.body.position.copy(v); m.makeBasis(face.r, face.u, face.f); ghost.body.quaternion.setFromRotationMatrix(m); ghost.body.scale.setScalar(H); ghost.aura.position.copy(v).addScaledVector(face.u, H * 0.5); ghost.aura.quaternion.copy(ghost.body.quaternion); ghost.aura.scale.setScalar(H * 1.35); ghost.u.uT.value = still() ? 0 : clock; ghost.p = p;
