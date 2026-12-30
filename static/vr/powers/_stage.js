@@ -17,12 +17,15 @@ export function waysOf(G) {
 
 /** Where things are seen from the head as it is now. x, y: tangents to the right and up from level, d: metres ahead. */
 export function createStage(kit) {
-  const { THREE } = kit, head = kit.head.pos.clone(), f = new THREE.Vector3(), v = new THREE.Vector3(), g = kit.space.goal(); kit.rig.localToWorld(f.copy(g.pos)).sub(head).setY(0); // towards the graph, where it is going to stand
-  if (f.lengthSq() < 0.04) f.set(0, 0, -1).applyQuaternion(kit.head.q).setY(0); f.normalize(); const r = new THREE.Vector3(-f.z, 0, f.x), R = kit.space.room(), level = t => Math.tan(Math.atan(t) - R.g);
+  const { THREE } = kit, head = kit.head.pos.clone(), f = new THREE.Vector3(), v = new THREE.Vector3(); kit.rig.updateWorldMatrix(true, false); f.set(0, 0, -1).transformDirection(kit.rig.matrixWorld).setY(0).normalize(); // straight on from the panels, wherever the graph was carried to
+  const r = new THREE.Vector3(-f.z, 0, f.x), R = kit.space.room(), level = t => Math.tan(Math.atan(t) - R.g);
   return { head, f, r, up: new THREE.Vector3(0, 1, 0), /** What is free of panels, as tangents from level. */ room: { l: R.l, r: R.r, b: level(R.b), t: level(R.t) },
     world: (x, y, d, out = new THREE.Vector3()) => out.copy(head).addScaledVector(f, d).addScaledVector(r, x * d).setY(head.y + y * d),
     /** The same in the space of the graph. */ graph(x, y, d, out = new THREE.Vector3()) { this.world(x, y, d, v); return kit.inGraph(v, out); } };
 }
+
+/** The selection opens a panel that takes half of the view. It goes away while a skill runs, and comes back with what this gives. */
+export function putAway(kit) { const sel = kit.S.sel; if (!sel.nodes.size && !sel.edges.size) return () => {}; kit.app.setSel(null, 'restore'); return () => kit.app.setSel(sel, 'restore'); }
 
 export const cut = (g, s, w) => { s = String(s ?? ''); if (g.measureText(s).width <= w) return s; let a = [...s]; while (a.length > 1 && g.measureText(a.join('') + '…').width > w) a.pop(); return a.join('').trimEnd() + '…'; };
 /** A flat picture made of text: draw(g, w, h, font) paints it, again only when it is told to. It stands in `parent`, one unit wide per `px` pixels times scale. */

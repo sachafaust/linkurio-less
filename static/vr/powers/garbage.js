@@ -5,7 +5,7 @@ import { isAdmin, isData, isFinding, isKey, lastUsed, madeAt, owners, today } fr
 import { bareFist, short, strips } from './_fx.js';
 import { handAt, holds, pressed } from './_hands.js';
 import { createFacing, createTag } from './_tag.js';
-import { createSheet, createStage, cut, factsOf, holdsOthers, meet, waysOf } from './_stage.js';
+import { createSheet, createStage, cut, factsOf, holdsOthers, meet, putAway, waysOf } from './_stage.js';
 
 export const MOST = 200, STEPS = 3; // files in the heap, and how many links away something still counts
 const FAR = 1.45, NEAR = 1.3, W = 0.105, H = 0.074, SEGMENTS = 28, DAY = 864e5, DISK = /(Volume|BlockStorage|Disk|NetworkInterface)$/i, TEMP = /(?:^|[^a-z])(te?mp|test|old|backup|bak|copy|poc|demo|deprecated|unused|scratch|sandbox|delete)(?:[^a-z]|$)/i, OFF = /^(stopped|disabled|inactive|detached|deprecated|suspended|archived|deleted|deleting|pendingdeletion|terminated|expired)$/i; // metres to the heap and to what is pulled out; from file to file in it
@@ -91,7 +91,7 @@ export default {
         why.forEach((t, j) => { g.fillStyle = soft; g.beginPath(); g.arc(46, 189 + j * 50, 6, 0, 7); g.fill(); g.fillStyle = ink; g.font = font(35); g.fillText(cut(g, t, cw - 104), 68, 190 + j * 50); }); g.fillStyle = hot[out] ? GREEN : soft; g.font = font(35, 600); g.fillText(cut(g, more ? `Still reaches ${more} that matter${more === 1 ? 's' : ''}` : x.self ? `It is ${x.self} itself` : 'Reaches no key and no data', cw - 72), 36, ch - 48); });
       card.high = h / 620; tags = goals.map(t => createTag(kit, `${short(name(t.i), 22)}  ·  ${plural(t.far, 'step')}`, { edge: GREEN, deg: 2 }));
     }
-    build(); kit.view.labelBudget(0); // names would lie over each other in a heap. What is pointed at still says its name
+    build(); const bring = putAway(kit); kit.view.labelBudget(0); // names would lie over each other in a heap. What is pointed at still says its name
 
     // ---------- hands
     /** Where a hand, or its ray, is in the heap: metres to the right and up, or null. */
@@ -125,7 +125,7 @@ export default {
         if (i.type !== 'tap' || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (i.kind === 'hand' && s && bareFist(kit, s)) return true; let k = nodeOf(i); if (k < 0 && s) { const p = inside(s); if (over(p)) k = under(p); } if (k >= 0) { pull(k, i.src); return true; } if (out >= 0) { putBack(); return true; } if (i.hit?.on === 'node') { kit.refuse(`${short(name(G.index.get(i.hit.id)), 30)} does not look like trash`, i); return true; } return false;
       },
       frame(dt) {
-        clock += dt; graph.updateWorldMatrix(true, false); if (clock < 1.5 && !was.equals(graph.matrixWorld)) build(); sweep(dt); if (busy > 0) { busy -= dt; move(dt); } face.update(); const grow = still() ? 1 : clamp((clock - 0.15) / 0.7, 0, 1), u = files.material.uniforms; u.uGrow.value = grow; if (grow <= 0) return;
+        clock += dt; graph.updateWorldMatrix(true, false); if (clock < 2.5 && !was.equals(graph.matrixWorld)) build(); sweep(dt); if (busy > 0) { busy -= dt; move(dt); } face.update(); const grow = still() ? 1 : clamp((clock - 0.15) / 0.7, 0, 1), u = files.material.uniforms; u.uGrow.value = grow; if (grow <= 0) return;
         for (let k = 0; k < n; k++) { // the files go with their nodes
           const m = M[k], i = heap.list[k].i, o = i * 3, on = k === out ? 1 : 0, up = found.includes(k); m.lift += (on - m.lift) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (m.lift < 0.001 && !on) m.lift = 0; const beat = still() ? 0.35 : 0.26 + 0.2 * Math.sin(clock * 2.6 + m.seed * 6), glowTo = !hot[k] ? 0 : up ? 1 : beat; m.glow += (glowTo - m.glow) * Math.min(1, dt * 6);
           if (on) stage.graph(stage.mid, stage.out, NEAR, v); else { v.copy(O).addScaledVector(X, inHeap(k)).addScaledVector(Y, highIn(k) + (up ? 0.03 : 0)).addScaledVector(Z, home[k].z - (up ? 0.12 : 0)); } P[o] = v.x; P[o + 1] = v.y; P[o + 2] = v.z;
@@ -149,7 +149,7 @@ export default {
       },
       state: () => ({ heap: heap.list.map(x => x.i), all: heap.all, green: heap.green.map(k => heap.list[k].i), best: heap.best < 0 ? -1 : heap.list[heap.best].i, found: found.map(k => heap.list[k].i), out: out < 0 ? -1 : heap.list[out].i, why: out < 0 ? null : heap.list[out].why, to: goals.map(t => t.i), worm: since >= 0, clock, shift: M.reduce((a, m) => a + Math.abs(m.x), 0) }),
       /** A place in the heap, for the tests. */ at: (x, y) => graph.localToWorld(V().copy(O).addScaledVector(X, x).addScaledVector(Y, y)).toArray(),
-      stop() { kit.view.labelBudget(kit.captions()); tags.forEach(t => t.dispose()); card?.dispose(); for (const m of [files, lines.mesh, worm.mesh]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
+      stop() { bring(); kit.view.labelBudget(kit.captions()); tags.forEach(t => t.dispose()); card?.dispose(); for (const m of [files, lines.mesh, worm.mesh]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
     };
     function take() { if (!found.length) { reveal(heap.best); pull(heap.best); return; } const order = heap.green.filter(k => found.includes(k)), at = order.indexOf(out), k = order[(at + 1) % order.length]; if (k !== out) { if (out >= 0) putBack(true); pull(k); } }
     function keep() { const ids = heap.green.map(k => G.nodes[heap.list[k].i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected ${plural(ids.length, 'node')}: they look like trash and still reach something`, ms: 6000 }); }

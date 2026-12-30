@@ -7,7 +7,7 @@ import { strips } from './_fx.js';
 import { holds, handAt } from './_hands.js';
 import { bareFist, short } from './_fx.js';
 import { createFacing, createTag } from './_tag.js';
-import { createStage, factsOf, holdsOthers, waysOf } from './_stage.js';
+import { createStage, factsOf, holdsOthers, putAway, waysOf } from './_stage.js';
 
 export const FLOORS = ['Get in', 'Gain power', 'Move around', 'Do damage'];
 const COLORS = ['#d6b27c', '#ff9d42', '#f0705a', '#ff4d6d'], INKS = ['#8a6420', '#b85c00', '#c23a22', '#c4173d'], FAR = 2.6, LEAN = 0.42, DEEP = 0.86, LEG = 0.55, LIFT = 0.11; // metres to the tower; radians one looks down on each floor; metres from front to back; seconds for a step; metres a hand goes up for a step
@@ -78,7 +78,7 @@ export default {
       if (!climb) return; for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const on = s.tracked && holds(kit, s) && s.hit?.on !== 'panel', p = on && handAt(kit, s, v); if (held?.src === s.id) { if (!p) { goal = Math.round(at); held = null; kit.touch(); continue; } held.y0 = Math.min(held.y0, p.y); const by = Math.min(LIFT, 0.42 / (climb.length - 1)), x = (p.y - held.y0) / by; if (!held.up && x < 0.35) continue; if (!held.up) { held.up = true; at = 0; kit.cue('grab', { src: s.id }); } goal = at = Math.min(climb.length - 1, Math.max(0, x)); } else if (p && !held) held = { src: s.id, y0: p.y, up: false }; }
     }
     function reach(k, src) { seen = k; const i = climb[k]; if (k) kit.cue(k === climb.length - 1 ? 'arrive' : 'hop', { src }, { at: kit.worldOf(i, v).toArray(), pitch: k / 8, power: 1 }); kit.repaint(); kit.touch(); }
-    load(); build(); signs(); kit.view.labelBudget(0); { const i = [...S.sel.nodes].map(id => G.index.get(id) ?? G.index.get(G.groupOf?.get(id))).find(x => x !== undefined && !G.hidden[x] && climbFrom(T, x)); if (i !== undefined) { own = true; show(climbFrom(T, i)); } else pick(0); at = still() ? goal : -1.2; } // first the floors, then the climb
+    load(); build(); signs(); kit.view.labelBudget(0); { const i = [...S.sel.nodes].map(id => G.index.get(id) ?? G.index.get(G.groupOf?.get(id))).find(x => x !== undefined && !G.hidden[x] && climbFrom(T, x)); if (i !== undefined) { own = true; show(climbFrom(T, i)); } else pick(0); at = still() ? goal : -1.2; } const bring = putAway(kit); // first the floors, then the climb
 
     return {
       get rate() { return still() ? 400 : clock < 1.6 ? 4.5 : 8; }, positions: () => P, hide: [], uses: id => held?.src === id && held.up,
@@ -90,7 +90,7 @@ export default {
         own = true; show(way); at = still() ? goal : 0; kit.cue('select', i); return true;
       },
       frame(dt) {
-        clock += dt; if (S.G !== G) return; graph.updateWorldMatrix(true, false); if (clock < 1.5 && !was.equals(graph.matrixWorld)) build(); // the graph may still glide to its place
+        clock += dt; if (S.G !== G) return; graph.updateWorldMatrix(true, false); if (clock < 2.5 && !was.equals(graph.matrixWorld)) build(); // the graph may still glide to its place
         lift(); if (climb && !held?.up && at < goal) at = Math.min(goal, at + dt / LEG); const k = climb ? Math.max(0, Math.floor(at + 1e-4)) : -1; if (climb && at >= 0 && k !== seen) reach(k, held?.src);
         face.update(); const grow = still() ? 1 : Math.min(1, clock / 0.6), size = kit.pose.scale; glass.material.opacity = grow; edges.begin(); for (let f = 0; f < 4; f++) { const q = f * 12, lit = climb && at >= 0 && T.of[climb[k]] === f ? 1 : 0.55, p = j => (spots[j] ||= [0, 0, 0], spots[j][0] = quads[q + j * 3], spots[j][1] = quads[q + j * 3 + 1], spots[j][2] = quads[q + j * 3 + 2], spots[j]); for (let j = 0; j < 4; j++) edges.add(p(j), p((j + 1) % 4), raw[f], 0.0035 / size, lit * grow * (j ? 0.6 : 1)); } edges.end();
         for (let f = 0; f < 4; f++) { const t = tags[f]; spot(f, 1, 0.3, w); const far = face.at(w); w.addScaledVector(face.r, far * (t.half[0] + 0.018)); t.place(face, w); t.mesh.material.opacity = grow; } spot(3, 0, 1, w); const far = face.at(w); w.addScaledVector(face.u, far * 0.05); note.place(face, w); note.mesh.material.opacity = grow * 0.9;
@@ -109,7 +109,7 @@ export default {
         return { text: `${plural(last, 'step')} up to ${short(name(climb[last]), 22)}`, sub: own ? `From ${short(name(climb[0]), 20)}, on your canvas` : `Climb ${turn + 1} of ${many} on your canvas`, keys };
       },
       state: () => ({ climb: climb && [...climb], at, goal, turn, own, climbs: T.climbs.length, counts: T.counts, floors: [...T.of], held: held && { ...held }, clock }),
-      stop() { kit.view.labelBudget(kit.captions()); [...tags, ...names, note].forEach(t => t.dispose()); for (const m of [glowing.mesh, edges.mesh, glass]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
+      stop() { bring(); kit.view.labelBudget(kit.captions()); [...tags, ...names, note].forEach(t => t.dispose()); for (const m of [glowing.mesh, edges.mesh, glass]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
     };
     function keep() { const ids = climb.map(i => G.nodes[i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected the ${plural(ids.length, 'node')} of the climb`, ms: 5000 }); }
   },
