@@ -5,7 +5,7 @@ import { isAdmin, isData, isFinding, isKey, lastUsed, madeAt, owners, today } fr
 import { bareFist, short, strips } from './_fx.js';
 import { handAt, holds, pressed } from './_hands.js';
 import { createFacing, createTag } from './_tag.js';
-import { createSheet, createStage, cut, factsOf, holdsOthers, meet, putAway, waysOf } from './_stage.js';
+import { createSettle, createSheet, createStage, cut, cutMiddle, factsOf, holdsOthers, meet, putAway, waysOf } from './_stage.js';
 
 export const MOST = 200, STEPS = 3; // files in the heap, and how many links away something still counts
 const FAR = 1.45, NEAR = 1.3, W = 0.105, H = 0.074, SEGMENTS = 28, DAY = 864e5, DISK = /(Volume|BlockStorage|Disk|NetworkInterface)$/i, TEMP = /(?:^|[^a-z])(te?mp|test|old|backup|bak|copy|poc|demo|deprecated|unused|scratch|sandbox|delete)(?:[^a-z]|$)/i, OFF = /^(stopped|disabled|inactive|detached|deprecated|suspended|archived|deleted|deleting|pendingdeletion|terminated|expired)$/i; // metres to the heap and to what is pulled out; from file to file in it
@@ -18,8 +18,8 @@ export function span(ms) { const d = Math.max(1, Math.round(ms / DAY)); return d
 export function reasons(n, { now, owned = true, links = 1, alone = false, about = true, used: busy = false } = {}) {
   const p = n?.props || {}, out = [], add = (k, t) => out.push([k, t]), used = lastUsed(n), made = madeAt(n), word = TEMP.exec([p.name, p._ont_name, p.id, p.title].map(text).join(' '))?.[1], state = [p.state, p._ont_state, p.status, p.key_state, p.lifecycle_state].map(text).find(s => OFF.test(s));
   if (isFinding(n)) return about ? { score: 0, why: [] } : { score: 3, why: ['It is a finding about nothing here'] };
-  if (used !== null && now - used > 90 * DAY) add(3, `Not used for ${span(now - used)}`); else if (used === null && made !== null && now - made > 730 * DAY) add(1.5, `Made ${span(now - made)} ago, no use on record`);
-  if (word) add(2, `Its name says "${word.toLowerCase()}"`); if (state) add(2, `Its state is "${state.toLowerCase()}"`); else if (!busy && DISK.test(n?.category || '') && /^(available|unattached)$/i.test(text(p.state))) add(2, 'Attached to nothing'); // a database that is available is in use else if (p.enabled === false || p.is_active === false || p.active === false) add(2, 'It is switched off');
+  if (used !== null && now - used > 90 * DAY) add(3, `Not used for ${span(now - used)}`); else if (used === null && made !== null && now - made > 730 * DAY) add(1.5, `${span(now - made)} old, no use on record`);
+  if (word) add(2, `Its name says "${word.toLowerCase()}"`); if (state) add(2, `Its state is "${state.toLowerCase()}"`); else if (!busy && DISK.test(n?.category || '') && /^(available|unattached)$/i.test(text(p.state))) add(2, 'Attached to nothing'); /* a database that is available is in use */ else if (p.enabled === false || p.is_active === false || p.active === false) add(2, 'It is switched off');
   if (alone) add(2, 'Linked to nothing'); else if (!links) add(1, 'Linked to nothing but its account'); if (!owned) add(1, 'Nobody here owns it');
   out.sort((a, b) => b[0] - a[0]); return { score: out.reduce((a, x) => a + x[0], 0), why: out.map(x => x[1]) };
 }
@@ -32,6 +32,7 @@ export function heapOf(G, most = MOST) {
   list.forEach((x, k) => { const q = [[x.i, 0]]; at[x.i] = k; for (let h = 0; h < q.length && q.length < 600; h++) { const [i, far] = q[h]; if (far === STEPS) break; for (const { to } of near[i]) { if (at[to] === k) continue; at[to] = k; q.push([to, far + 1]); if (good[to]) x.to.push({ i: to, far: far + 1 }); } } x.to.sort((a, b) => inside.has(a.i) - inside.has(b.i) || a.far - b.far || a.i - b.i); });
   const worth = x => x.score + Math.min(4, x.to.reduce((a, t) => a + 1.5 / t.far, 0)) + (x.self ? 2 : 0), green = [...list.keys()].filter(k => list[k].to.length || list[k].self).sort((a, b) => worth(list[b]) - worth(list[a]) || a - b); return { list, green, all, best: green[0] ?? -1 };
 }
+const known = new WeakMap(), heapIn = G => { let h = known.get(G); if (!h || h.hidden !== G.hidden || h.grey !== G.grey) known.set(G, h = Object.assign(heapOf(G), { hidden: G.hidden, grey: G.grey })); return h; }; // the menu asks again and again whether there is something
 /** Where n files lie: [{ x, y, z, turn }] in metres from the middle of the bottom: rows that get shorter to the top, as many layers behind each other as it takes. */
 export function pile(n, wide = 1.25) {
   const most = Math.max(4, Math.floor(wide / W)), rows = n > 60 ? 5 : 4, holds = c => { let k = 0; for (let j = 0; j < rows; j++) k += Math.max(0, c - j); return k; }, layers = Math.max(1, Math.ceil(n / holds(most))), each = Math.ceil(n / layers), out = []; let c = 1; while (holds(c) < each) c++;
@@ -49,10 +50,10 @@ const hex = c => { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, 
 export default {
   name: 'garbage', label: 'Garbage file', icon: 'SkillGarbage', line: 'What looks like trash and still has keys?', rooms: ['graph'],
   how: { controller: 'Hold the grip and sweep through the heap to dig. Point at a green file and pull the trigger to take it out.', hand: 'Wave your hand through the heap to dig. Pinch a green file to take it out.', mouse: 'Drag across the heap to dig. Click a green file to take it out.' },
-  needs: kit => (!kit.S.G.nodes.length ? 'There are no nodes on your canvas yet' : heapOf(kit.S.G).list.length ? null : 'Nothing on your canvas looks like trash'),
+  needs: kit => (!kit.S.G.nodes.length ? 'There are no nodes on your canvas yet' : heapIn(kit.S.G).list.length ? null : 'Nothing on your canvas looks like trash'),
   start(kit) {
-    const pale = [0.80, 1, 0.70], { THREE, S, graph } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), still = () => !!kit.prefs.reduceMotion, light = kit.theme === 'light', GREEN = light ? '#2f8f1d' : '#8cff66', green = hex(GREEN), G = S.G, name = i => kit.nameOf(G.nodes[i].id) || G.nodes[i].category || 'this node';
-    let heap = heapOf(G), n = heap.list.length, big = clamp(Math.sqrt(75 / n), 1, 1.45), stage = null, P = null, clock = 0, out = -1, found = [], since = -9, dug = 0, busy = 1.5, tags = [], card = null; const turn = new THREE.Matrix4(), O = V(), X = V(), Y = V(), Z = V(), was = new THREE.Matrix4(), home = pile(n, 1.25 / big).map(h => ({ ...h, x: h.x * big, y: h.y * big })), item = new Map(), points = new Map(), taken = new Map(), hot = new Uint8Array(n), wormy = heap.best >= 0;
+    const { THREE, S, graph } = kit, pale = kit.theme === 'light' ? [0.10, 0.46, 0.05] : [0.80, 1, 0.70], V = () => new THREE.Vector3(), v = V(), w = V(), still = () => !!kit.prefs.reduceMotion, light = kit.theme === 'light', GREEN = light ? '#2f8f1d' : '#8cff66', green = hex(GREEN), G = S.G, name = i => kit.nameOf(G.nodes[i].id) || G.nodes[i].category || 'this node';
+    let heap = heapIn(G), n = heap.list.length, big = clamp(Math.sqrt(75 / n), 1, 1.45), stage = null, P = null, clock = 0, out = -1, found = [], since = -9, dug = 0, busy = 1.5, tags = [], card = null; const turn = new THREE.Matrix4(), O = V(), X = V(), Y = V(), Z = V(), settle = createSettle(kit), home = pile(n, 1.25 / big).map(h => ({ ...h, x: h.x * big, y: h.y * big })), item = new Map(), points = new Map(), taken = new Map(), hot = new Uint8Array(n), wormy = heap.best >= 0;
     // x, y: how far a file was pushed off its place; vx, vy: how fast it still moves; sink: how far it falls once it was turned over; lift: 0 in the heap, 1 pulled out
     const M = Array.from({ length: n }, (_, k) => ({ x: 0, y: 0, vx: 0, vy: 0, turn: home[k].turn, spin: 0, lift: 0, glow: 0, sink: 0, seed: (Math.sin(k * 91.7) + 1) / 2 })); heap.list.forEach((x, k) => item.set(x.i, k)); { const g = heap.best; if (g >= 0 && n > 6) { let m = 0, d = 9; home.forEach((h, k) => { const q = Math.abs(h.x) + Math.abs(h.y - 0.12); if (q < d) { d = q; m = k; } }); [home[g], home[m]] = [home[m], home[g]]; } } // the best one lies in the middle
     for (const k of heap.green) hot[k] = 1;
@@ -63,11 +64,11 @@ export default {
     /** The heap has its own axes, in the space of the graph: one metre to the right, up, and away from the wearer. */
     function build() {
       stage = createStage(kit); const R = stage.room, y0 = Math.max(R.b + 0.13, -0.15) + 0.045 * big, mid = clamp(0, R.l + 0.5, Math.max(R.l + 0.5, R.r - 0.5)); stage.graph(mid, y0, FAR, O); kit.inGraph(stage.world(mid, y0, FAR, v).add(stage.r), X).sub(O); kit.inGraph(stage.world(mid, y0, FAR, v).add(stage.up), Y).sub(O); kit.inGraph(stage.world(mid, y0, FAR, v).add(stage.f), Z).sub(O); stage.mid = mid; stage.y0 = y0; stage.out = clamp(0.36, y0 + 0.3, R.t - 0.2);
-      P = S.rest.slice(); const c = V(), k = 0.8; let m = 0; for (let i = 0; i < G.nodes.length; i++) if (!G.hidden[i] && !item.has(i)) { c.add(v.fromArray(S.rest, i * 3)); m++; } if (m) c.divideScalar(m); stage.graph(mid, Math.min(0.46, R.t - 0.22), 3.3, w); for (let i = 0; i < G.nodes.length; i++) if (!G.hidden[i]) for (let q = 0; q < 3; q++) P[i * 3 + q] = (S.rest[i * 3 + q] - c.getComponent(q)) * k + w.getComponent(q); was.copy(graph.matrixWorld); back = P.slice(); aim();
+      P = S.rest.slice(); const c = V(), k = 0.8; let m = 0; for (let i = 0; i < G.nodes.length; i++) if (!G.hidden[i] && !item.has(i)) { c.add(v.fromArray(S.rest, i * 3)); m++; } if (m) c.divideScalar(m); stage.graph(mid, Math.min(0.46, R.t - 0.22), 3.3, w); for (let i = 0; i < G.nodes.length; i++) if (!G.hidden[i]) for (let q = 0; q < 3; q++) P[i * 3 + q] = (S.rest[i * 3 + q] - c.getComponent(q)) * k + w.getComponent(q); settle.set(); back = P.slice(); aim();
     }
-    let back = null, goals = []; // back: where the rest of the graph stands
+    let back = null, goals = []; const beside = new Map(); // back: where the rest of the graph stands
     /** What the pulled one still reaches stands beside it, one below the other. */
-    function aim() { P.set(back); goals = []; if (out < 0) return; const to = heap.list[out].to.filter(t => t.i !== heap.list[out].i).slice(0, 4); to.forEach((t, j) => { const y = stage.out + 0.24 - j * 0.13 - (4 - to.length) * 0.03; stage.graph(stage.mid + 0.36 + (j % 2) * 0.06, y, NEAR, w).toArray(P, t.i * 3); goals.push(t); }); }
+    function aim() { P.set(back); goals = []; beside.clear(); if (out < 0) return; const to = heap.list[out].to.filter(t => t.i !== heap.list[out].i).slice(0, 4); to.forEach((t, j) => { const y = stage.out + 0.24 - j * 0.13 - (4 - to.length) * 0.03; stage.graph(stage.mid + 0.36 + (j % 2) * 0.06, y, NEAR, w).toArray(P, t.i * 3); goals.push(t); if (item.has(t.i)) beside.set(item.get(t.i), w.toArray()); }); }
     const inHeap = k => home[k].x + M[k].x, highIn = k => home[k].y + M[k].y;
     /** A push at a place in the heap: what lies there rolls aside. */
     function push(x, y, dx, dy, size = 0.17) { size *= big;
@@ -87,7 +88,7 @@ export default {
     /** The card that says why it is trash, and the names of what it still reaches. */
     function paper() {
       tags.forEach(t => t.dispose()); card?.dispose(); const x = heap.list[out], why = x.why.slice(0, 4), h = 186 + why.length * 50 + 66; card = createSheet(kit, graph, 620, h, 8); const ink = light ? '#303030' : '#f0f0f0', soft = light ? '#6b6b6b' : '#a9adb6', more = x.to.length;
-      card.draw((g, cw, ch, font) => { g.beginPath(); g.roundRect(4, 4, cw - 8, ch - 8, 26); g.fillStyle = light ? '#ffffff' : '#12161b'; g.fill(); g.lineWidth = 5; g.strokeStyle = hot[out] ? GREEN : soft; g.stroke(); g.fillStyle = ink; g.font = font(42, 700); g.fillText(cut(g, name(x.i), cw - 72), 36, 52); g.fillStyle = soft; g.font = font(31); g.fillText(cut(g, G.nodes[x.i].category || '', cw - 72), 36, 98); g.fillText('It looks like trash because', 36, 142);
+      card.draw((g, cw, ch, font) => { g.beginPath(); g.roundRect(4, 4, cw - 8, ch - 8, 26); g.fillStyle = light ? '#ffffff' : '#12161b'; g.fill(); g.lineWidth = 5; g.strokeStyle = hot[out] ? GREEN : soft; g.stroke(); g.fillStyle = ink; g.font = font(42, 700); g.fillText(cutMiddle(g, name(x.i), cw - 72), 36, 52); g.fillStyle = soft; g.font = font(31); g.fillText(cut(g, G.nodes[x.i].category || '', cw - 72), 36, 98); g.fillText('It looks like trash because', 36, 142);
         why.forEach((t, j) => { g.fillStyle = soft; g.beginPath(); g.arc(46, 189 + j * 50, 6, 0, 7); g.fill(); g.fillStyle = ink; g.font = font(35); g.fillText(cut(g, t, cw - 104), 68, 190 + j * 50); }); g.fillStyle = hot[out] ? GREEN : soft; g.font = font(35, 600); g.fillText(cut(g, more ? `Still reaches ${more} that matter${more === 1 ? 's' : ''}` : x.self ? `It is ${x.self} itself` : 'Reaches no key and no data', cw - 72), 36, ch - 48); });
       card.high = h / 620; tags = goals.map(t => createTag(kit, `${short(name(t.i), 22)}  ·  ${plural(t.far, 'step')}`, { edge: GREEN, deg: 2 }));
     }
@@ -109,6 +110,7 @@ export default {
     }
     function move(dt) { // files fall back a little, and stay where they rolled
       const h = Math.min(dt, 0.03); for (let k = 0; k < n; k++) { const m = M[k]; m.x += m.vx * h; m.y += m.vy * h; m.turn += m.spin * h; const drag = Math.exp(-h * 5); m.vx *= drag; m.spin *= drag; m.vy = m.vy * drag - (m.y > -m.sink ? 5 * h : 0); const floor = -home[k].y * 0.85; if (m.y < -m.sink) { m.y += (-m.sink - m.y) * Math.min(1, h * 6); m.vy *= 0.6; } if (m.y < floor) m.y = floor; m.x = clamp(m.x, -0.3 * big, 0.3 * big); }
+      const some = Math.min(found.length, 40), gap = 0.095 * big; for (let a = 0; a < some; a++) for (let b = a + 1; b < some; b++) { const p = found[a], q = found[b], dx = inHeap(q) - inHeap(p), d = Math.hypot(dx, highIn(q) - highIn(p)); if (d < gap) { const f = (gap - d) * Math.min(1, h * 8) * (dx < 0 ? -0.5 : 0.5); M[p].x -= f; M[q].x += f; } } // what was found makes room for each other, so that each can be pressed
     }
     const nodeOf = i => (['node', 'badge'].includes(i.hit?.on) ? item.get(G.index.get(i.hit.id)) ?? -1 : -1), a3 = [0, 0, 0], b3 = [0, 0, 0], c3 = V();
     /** A point of the worm: it goes round in an eight, small and deep in the heap, and large once it is out. */
@@ -125,11 +127,11 @@ export default {
         if (i.type !== 'tap' || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (i.kind === 'hand' && s && bareFist(kit, s)) return true; let k = nodeOf(i); if (k < 0 && s) { const p = inside(s); if (over(p)) k = under(p); } if (k >= 0) { pull(k, i.src); return true; } if (out >= 0) { putBack(); return true; } if (i.hit?.on === 'node') { kit.refuse(`${short(name(G.index.get(i.hit.id)), 30)} does not look like trash`, i); return true; } return false;
       },
       frame(dt) {
-        clock += dt; graph.updateWorldMatrix(true, false); if (clock < 2.5 && !was.equals(graph.matrixWorld)) build(); sweep(dt); if (busy > 0) { busy -= dt; move(dt); } face.update(); const grow = still() ? 1 : clamp((clock - 0.15) / 0.7, 0, 1), u = files.material.uniforms; u.uGrow.value = grow; if (grow <= 0) return;
+        clock += dt; graph.updateWorldMatrix(true, false); if (clock < 2.5 && settle.moved()) build(); sweep(dt); if (busy > 0) { busy -= dt; move(dt); } face.update(); const grow = still() ? 1 : clamp((clock - 0.15) / 0.7, 0, 1), u = files.material.uniforms; u.uGrow.value = grow; if (grow <= 0) return;
         for (let k = 0; k < n; k++) { // the files go with their nodes
           const m = M[k], i = heap.list[k].i, o = i * 3, on = k === out ? 1 : 0, up = found.includes(k); m.lift += (on - m.lift) * (still() ? 1 : 1 - Math.exp(-dt * 7)); if (m.lift < 0.001 && !on) m.lift = 0; const beat = still() ? 0.35 : 0.26 + 0.2 * Math.sin(clock * 2.6 + m.seed * 6), glowTo = !hot[k] ? 0 : up ? 1 : beat; m.glow += (glowTo - m.glow) * Math.min(1, dt * 6);
-          if (on) stage.graph(stage.mid, stage.out, NEAR, v); else { v.copy(O).addScaledVector(X, inHeap(k)).addScaledVector(Y, highIn(k) + (up ? 0.03 : 0)).addScaledVector(Z, home[k].z - (up ? 0.12 : 0)); } P[o] = v.x; P[o + 1] = v.y; P[o + 2] = v.z;
-          aAt.setXYZW(k, S.pos[o], S.pos[o + 1], S.pos[o + 2], m.turn * (1 - m.lift) + 0.1 * m.lift * Math.sin(clock * 1.3) * !still()); aLook.setXYZ(k, m.glow, big * (1 - m.lift) + 2.4 * m.lift + (up ? 0.12 : 0), 0.78 + m.seed * 0.4);
+          const aside = beside.get(k); if (on) stage.graph(stage.mid, stage.out, NEAR, v); else if (aside) v.fromArray(aside); else { v.copy(O).addScaledVector(X, inHeap(k)).addScaledVector(Y, highIn(k) + (up ? 0.03 : 0)).addScaledVector(Z, home[k].z - (up ? k === heap.best ? 0.2 : 0.12 : 0)); } P[o] = v.x; P[o + 1] = v.y; P[o + 2] = v.z;
+          aAt.setXYZW(k, S.pos[o], S.pos[o + 1], S.pos[o + 2], m.turn * (1 - m.lift) + 0.1 * m.lift * Math.sin(clock * 1.3) * !still()); aLook.setXYZ(k, m.glow, big * (1 - m.lift) + 2.4 * m.lift + (up ? 0.12 : 0) - (aside ? 0.45 * big : 0), light ? 0.9 + m.seed * 0.12 : 0.78 + m.seed * 0.4);
         } aAt.needsUpdate = aLook.needsUpdate = true;
         worm.begin(); if (wormy && grow === 1) { const t = still() ? 0 : clock * (since >= 0 ? 2.1 : 0.9), size = kit.pose.scale; for (let k = 0; k < SEGMENTS; k++) { const e = crawl(t, k, c3); c3.toArray(a3); crawl(t, k + 1, c3); c3.toArray(b3); const thick = (0.0085 - 0.005 * k / SEGMENTS) * (1 + 0.5 * M[heap.best].lift) / size; worm.add(b3, a3, green, thick * 0.55, 0.4 + 0.5 * e); worm.add(a3, a3, k ? pale : [1, 0.30, 0.26], k ? thick * 1.25 : 0.016 * (1 + 0.5 * M[heap.best].lift) / size, 1); } } worm.end();
         lines.begin(); if (out >= 0) {
