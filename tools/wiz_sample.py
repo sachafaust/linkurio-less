@@ -193,12 +193,13 @@ def build():
         link(web_role, reader), link(job_role, admin if live else reader)
         fleet = (("web-1", 1), ("web-2", 1), ("bastion", 1), ("jobs", 0)) if live else (("web-1", 1), ("jobs", 0))
         for i, (n, out) in enumerate(fleet):
-            vm = add("VIRTUAL_MACHINE", f"{short}-{n}", nativeType="virtualMachine", instanceType="t3.large" if n != "jobs" else "m5.xlarge", operatingSystem="Linux", status="Active", region="us-east-1", **{"accessibleFrom.internet": bool(out)})
+            made = "2023-02-14T09:00:00Z" if n in ("bastion", "jobs") else "2026-05-12T09:00:00Z"   # some of it is old and forgotten
+            vm = add("VIRTUAL_MACHINE", f"{short}-{n}", nativeType="virtualMachine", instanceType="t3.large" if n != "jobs" else "m5.xlarge", operatingSystem="Linux", status="Active", region="us-east-1", createdAt=made, **{"accessibleFrom.internet": bool(out)})
             nic = add("NETWORK_INTERFACE", f"{short}-{n}-nic")
             link(vm, nic), link(public if out else inner, nic), link(groups["ssh" if n == "bastion" else "web" if out else "data"], nic)
             if out:
                 link(nic, add("NETWORK_ADDRESS", f"203.0.113.{(10 if live else 60) + i}", isPublic=True))
-            disk = add("VOLUME", f"{short}-{n}-disk", sizeGB=100, encrypted=not out)
+            disk = add("VOLUME", f"{short}-{n}-disk", sizeGB=100, createdAt=made, encrypted=not out)
             link(vm, disk, images["kwik-base-2021" if n in ("bastion", "jobs") else "kwik-base-2024"], job_role if n == "jobs" else web_role)
             if not out:
                 link(disk, key)
