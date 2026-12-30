@@ -1,8 +1,9 @@
 // Blast doors: a heavy wall drops between two groups, and every link that would break sparks against it. A press on a spark cuts a small
 // door for it. The groups are accounts, networks or types. The first wall is the one that separates best. Nothing is changed.
 import { isHolder, owners } from './_facts.js';
-import { bareFist, drop, effect, short, strips } from './_fx.js';
+import { drop, effect, short, strips } from './_fx.js';
 import { rgb } from './_draw.js';
+import { holds } from './_hands.js';
 import { createFacing, createTag } from './_tag.js';
 import { carries, counts, createSpread, gone, offRay, plainLink, plural, presses, selectAll } from './_engineer.js';
 
@@ -106,7 +107,7 @@ export default {
       }); lines.end(); mg.instanceCount = cut.cross.length; at.needsUpdate = kind.needsUpdate = true;
     }
     function watch(ms) {
-      for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const ok = s.tracked && kit.palm(s, v); if (!slam(s.id, ok ? { y: v.y, vy: kit.speed(s.id).y, fist: s.kind === 'hand' ? bareFist(kit, s) || kit.shape(s) === 'fist' : kit.shape(s) === 'fist' } : null, ms)) continue;
+      for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const ok = s.tracked && kit.palm(s, v); if (!slam(s.id, ok ? { y: v.y, vy: kit.speed(s.id).y, fist: holds(kit, s) } : null, ms)) continue;
         const a = Math.atan2(v.x - kit.head.pos.x, kit.head.pos.z - v.z); let best = -1, least = 0.35; for (let i = 0; i < G.nodes.length; i++) { if (gone(G, i)) continue; kit.worldOf(i, u).sub(kit.head.pos); const d = Math.abs(Math.atan2(u.x, -u.z) - a); if (d < least) { least = d; best = i; } } if (best < 0 || cut.side[best] && !(now.other !== 'Everything else') || !round(best, s.id)) another(s.id); }
     }
     drop_(walls[0], undefined, false);

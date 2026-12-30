@@ -58,6 +58,8 @@ def dominoes(b, url, hand):
     def pushes():
         s = D.js(pg, ROW)
         at, way = s["at"][s["now"]], s["run"]
+        far = D.js(pg, "p => Math.hypot(p[0] - __vr.app.head.pos.x, p[2] - __vr.app.head.pos.z)", at)
+        expect(0.4 < far < 0.68, f"the first tile stands {far:.2f} m away, out of reach of a finger")
         off = [0, -0.02, 0.0] if not hand else [0, 0, 0]
         a = [at[k] - way[k] * 0.32 + off[k] for k in range(3)]
         D.js(pg, "([p, w]) => { input('right').position.set(...p); aim('right', p[0] + w[0], p[1] + w[1], p[2] + w[2]); }", [a, way])
@@ -97,7 +99,8 @@ def dominoes(b, url, hand):
         start(pg)
         if D.js(pg, "i => __vr.pickable([0.22, 1.3, -0.3]).includes(i)", i):
             tap_node(pg, i)
-            pg.wait_for_function(f"{ROW}.rows.some(r => r.on)", timeout=8000)
+            pg.wait_for_function(f"{ROW}.rows.some(r => r.on && r.still)", timeout=8000)  # the words of the bar change until then, and Exit moves with them
+            pg.wait_for_timeout(400)
         D.press(pg, "power", "close")
         pg.wait_for_function("!__vr.S.power")
         D.settle(pg)

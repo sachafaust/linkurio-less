@@ -50,7 +50,7 @@ export function stepRow(r, dt, pull = 42) {
 export function fell(r) { r.on = r.n; r.still = true; const rest = Math.PI / 2 - Math.asin(Math.min(0.9, r.thick / r.gap)); r.a.fill(rest); r.a[r.n - 1] = Math.PI / 2; }
 
 // ---------- the power ---------------------------------------------------------------------------
-const HIGH = 0.135, WIDE = 0.075, THICK = 0.016, FAR = 0.86, LONG = 0.98, MOST = 40, SHOW = 4, TURN = 0.42; // metres: one tile, how far away and how long a row is; tiles in a row, rows at once, and how much a row runs away from the wearer
+const HIGH = 0.135, WIDE = 0.075, THICK = 0.016, FAR = 0.66, LONG = 0.98, MOST = 40, SHOW = 4, TURN = 0.42; // metres: one tile, how far away and how long a row is: a finger has to get there without a step; tiles in a row, rows at once, and how much a row runs away from the wearer
 const VS = 'attribute vec4 aLook; varying vec2 vUv; varying vec3 vN; varying vec4 vLook; void main() { vUv = uv; vLook = aLook; vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }'; // aLook: colour, and how bright its edges are
 const FS = 'varying vec2 vUv; varying vec3 vN; varying vec4 vLook; void main() { vec2 e = min(vUv, 1. - vUv) / max(fwidth(vUv), vec2(1e-5)); float line = 1. - smoothstep(1., 2.4, min(e.x, e.y)), l = 0.36 + 0.42 * max(0., vN.z) + 0.34 * max(0., vN.y) + 0.10 * max(0., -vN.x); gl_FragColor = vec4(mix(vLook.rgb * l, min(vec3(1.), vLook.rgb), line * vLook.a), 1.); }';
 
@@ -68,12 +68,12 @@ export default {
     const room = Math.max(...rows.map(r => r.n)) * SHOW, geo = new THREE.BoxGeometry(1, 1, 1).translate(-0.5, 0.5, 0), tiles = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, toneMapped: false }), room), look = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4); geo.setAttribute('aLook', look); // it turns about the lower edge at the side it falls to
     look.setUsage(THREE.DynamicDrawUsage); tiles.frustumCulled = false; tiles.renderOrder = 2.5; tiles.raycast = () => {}; tiles.count = 0; base.add(tiles);
     const light = strips(THREE, base, 260, kit.head.pos, 4), face = createFacing(kit), m = new THREE.Matrix4(), q = new THREE.Quaternion(), lean = new THREE.Quaternion(), axis = V().set(0, 0, 1), size = V(), a3 = [0, 0, 0], b3 = [0, 0, 0], cosT = Math.cos(TURN), sinT = Math.sin(TURN), side = new THREE.Quaternion().setFromAxisAngle(V().set(0, 1, 0), TURN);
-    const low = kit.flat() ? -0.33 : -0.2; // on a plain screen the bar stands lower
-    let now = 0, clock = 0, tags = [], inside = new Map(), sparks = [], painted = -1, hot = -1, dirty = true, masks = null;
+    const low = kit.flat() ? -0.33 : -0.135, far_ = kit.flat() ? 0.86 : FAR; // on a plain screen the bar stands lower, and nobody reaches
+    let now = 0, clock = 0, tags = [], inside = new Map(), sparks = [], painted = -1, hot = -1, dirty = true, masks = null, calm = 0;
 
     const slotOf = r => (r.at - now + rows.length) % rows.length, shown = () => rows.filter(r => slotOf(r) < SHOW), done = () => rows.filter(r => r.fall.on === r.n), sum = list => list.reduce((s, r) => s + r.tiles.length, 0);
     /** Where a row belongs: the one in front lowest and nearest, the others behind it on steps. */
-    function spot(r, out) { const k = Math.min(SHOW, slotOf(r)); return out.set(-(r.n - 1) * r.gap / 2 * cosT + k * 0.02, low + k * 0.08, -FAR - k * 0.2); }
+    function spot(r, out) { const k = Math.min(SHOW, slotOf(r)); return out.set(-(r.n - 1) * r.gap / 2 * cosT + k * 0.02, low + k * 0.08, -far_ - k * 0.2); }
     const where = (r, i, up, out) => out.set(r.x + i * r.gap * cosT, r.y + up, r.z - (i * r.gap - (r.n - 1) * r.gap / 2) * sinT); // place of a tile, in the space of the base
 
     function paint() { // the row in front is lit in the graph, what has fallen is green
@@ -87,11 +87,11 @@ export default {
       for (const r of shown()) { const k = slotOf(r), d = r.fall.on === r.n, n = r.tiles.length, c = d ? C.done.hex : C.wait.hex; if (!k) { add(short(r.fix, 42), c, r, 0, 0.225, 2.4, -1); add(d ? `${plural(n, one)} would close` : `${plural(n, one)} ${n === 1 ? 'falls' : 'fall'} with it`, c, r, 0, 0.18, 2.4, -1); } else add(`${n} · ${short(r.fix, 44)}`, d ? C.done.hex : '#7b838d', r, r.n - 1, 0.1, 1.9, 1); }
     }
     function tip(r, src) {
-      if (r.fall.on) { stand(r); return; } if (slotOf(r)) { now = r.at; label(); } kit.cue('press', { src }); push(r.fall); r.src = src; if (still()) { fell(r.fall); r.lit = r.n; end(r); } dirty = true; kit.say(''); kit.touch();
+      if (r.fall.on) { stand(r); return; } if (slotOf(r)) { now = r.at; calm = clock + 0.8; label(); } kit.cue('press', { src }); push(r.fall); r.src = src; if (still()) { fell(r.fall); r.lit = r.n; end(r); } dirty = true; kit.say(''); kit.touch();
     }
     function stand(r = rows[now]) { r.fall = createRow(r.n, r.gap / HIGH, r.thick / HIGH); r.lit = 0; r.up = clock; dirty = true; label(); kit.cue('undo'); kit.touch(); }
     function end(r) { kit.cue('arrive', { src: r.src }, { at: where(r, r.n - 1, 0, v).applyMatrix4(base.matrixWorld).toArray() }); label(); dirty = true; kit.touch(); }
-    function next() { now = (now + 1) % rows.length; dirty = true; label(); kit.cue('notch', {}); kit.touch(); }
+    function next() { now = (now + 1) % rows.length; calm = clock + 0.8; dirty = true; label(); kit.cue('notch', {}); kit.touch(); }
     function keep() { const r = rows[now], ids = new Set(r.tiles.map(i => G.nodes[i].id)); if (r.root >= 0) ids.add(G.nodes[r.root].id); selectAll(kit, ids, `Selected the ${plural(r.tiles.length, one)} of this row${r.root >= 0 ? ' and what to fix' : ''}`); }
     /** The row that a ray meets: the first one it passes close to. */
     function aimed(ray) { let best = -1, least = 0.075; for (const r of shown()) for (let i = 0; i < r.n; i++) { where(r, i, HIGH / 2, v).applyMatrix4(base.matrixWorld); const d = offRay(ray, v.x, v.y, v.z); if (d < least) { least = d; best = r.at; } } return best; }
@@ -99,7 +99,7 @@ export default {
     function touch(s) {
       if (!(s.kind === 'hand' ? kit.hands.joint(s.id, 'index-finger-tip', v) : s.tracked && kit.palm(s, v))) { inside.delete(s.id); return; } base.worldToLocal(v); let at = -1;
       for (const r of shown()) { const i = Math.round((v.x - r.x) / (r.gap * cosT)); if (i < -1 || i > r.n) continue; where(r, i, 0, w); const reach = s.kind === 'hand' ? 0.045 : 0.075; if (Math.abs(v.z - w.z) < WIDE / 2 + reach && v.y > w.y - reach && v.y < w.y + HIGH + reach && Math.abs(v.x - w.x) < r.gap + reach) { at = r.at; break; } }
-      const was = inside.get(s.id); if (at < 0) inside.set(s.id, -1); else if (was !== at) { inside.set(s.id, at); if (was !== undefined && !rows[at].fall.on) tip(rows[at], s.id); } // seen for the first time in there: it was put down, it did not push
+      const was = clock < calm ? undefined : inside.get(s.id); if (at < 0) inside.set(s.id, -1); else if (was !== at) { inside.set(s.id, at); if (was !== undefined && !rows[at].fall.on) tip(rows[at], s.id); } // seen for the first time in there, or the rows came to it: it did not push
     }
     for (const r of rows) { spot(r, v); r.x = v.x; r.y = v.y; r.z = v.z; } paint(); label();
 
