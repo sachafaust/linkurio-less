@@ -26,7 +26,7 @@ const FIRST = ['state', 'status', 'instancetype', 'type', '_ont_type', 'runtime'
 /** The settings worth a line: known ones first, then what is short enough to read. */
 export function settings(p, most = 10) {
   const ok = k => p[k] != null && p[k] !== '' && typeof p[k] !== 'object' || Array.isArray(p[k]) && p[k].length > 0, keys = FIRST.filter(ok), more = Object.keys(p).filter(k => !keys.includes(k) && !SKIP.test(k) && ok(k) && show(p[k]).length < 60).sort(), said = new Set();
-  return [...keys, ...more].filter(k => { const w = say(k); if (said.has(w)) return false; said.add(w); return true; }).slice(0, most).map(k => `${say(k)}: ${show(p[k])}`);
+  return [...keys, ...more].filter(k => { const w = say(k), v = show(p[k]); if (said.has(w) || v.length > 3 && said.has(v)) return false; said.add(w).add(v); return true; }).slice(0, most).map(k => `${say(k)}: ${show(p[k])}`);
 }
 const LEVEL = ['info', 'low', 'medium', 'high', 'critical'];
 
@@ -44,7 +44,7 @@ export function roomsOf(G, i, { near, nameOf, now, findings = [], owner = null }
   const n = G.nodes[i], p = n.kind === 'group' ? {} : n.props || {}, all = linked(G, i, near), name = e => nameOf(e.n.id), line = e => `${name(e)} (${e.n.category})`, rest = all.filter(e => !isFinding(e.n)), pick = f => rest.filter(f), out = {};
   const put = (id, text, more = [], bad = false) => { out[id] = { say: text, more, bad, known: true }; };
 
-  const open = openOf(n, G), why = Object.keys(p).filter(k => exposure({ [k]: p[k] }) === true).map(k => `${say(k)}: ${show(p[k])}`), front = pick(e => openOf(e.n, G) === true);
+  const open = openOf(n, G), why = Object.keys(p).filter(k => exposure({ [k]: p[k] }) === true).filter((k, j, l) => l.findIndex(q => show(p[q]) === show(p[k])) === j).map(k => `${say(k)}: ${show(p[k])}`), front = pick(e => openOf(e.n, G) === true);
   if (open === true) put('lobby', 'Open to the internet', why.length ? why : ['Something in this group is open'], true); else if (front.length) put('lobby', `${open === false ? 'Not open itself, but' : 'Linked to'} ${s_(front.length, 'open neighbor')}`, front.map(line)); else if (open === false) put('lobby', 'Not open to the internet', ['Its settings say so']);
 
   const inn = rest.filter(e => !e.out), to = rest.filter(e => e.out); if (rest.length) put('mail', `${s_(inn.length, 'link')} in, ${to.length} out`, rest.map(e => `${e.out ? 'to' : 'from'} ${name(e)} · ${e.type.toLowerCase().replace(/_/g, ' ')}`));
@@ -54,9 +54,9 @@ export function roomsOf(G, i, { near, nameOf, now, findings = [], owner = null }
 
   const locks = pick(e => isLock(e.n)); if (locks.length) put('vault', `${s_(locks.length, 'key or secret', 'keys and secrets')}`, locks.map(line)); else if (isLock(n)) put('vault', 'This is a key or a secret itself', []);
 
-  const who = pick(e => !e.out && isIdentity(e.n) && !isHolder(e.n)), rules = pick(e => isPolicy(e.n)); if (who.length || rules.length) put('control', [who.length && s_(who.length, 'identity', 'identities'), rules.length && s_(rules.length, 'policy', 'policies')].filter(Boolean).join(', '), [...who, ...rules].map(e => line(e) + (isAdmin(e.n) ? ', admin' : '')), who.some(e => isAdmin(e.n)));
+  const who = pick(e => !e.out && isIdentity(e.n) && !isHolder(e.n)), rules = isHolder(n) ? [] : pick(e => isPolicy(e.n)); if (who.length || rules.length) put('control', [who.length && s_(who.length, 'identity', 'identities'), rules.length && s_(rules.length, 'policy', 'policies')].filter(Boolean).join(', '), [...who, ...rules].map(e => line(e) + (isAdmin(e.n) ? ', admin' : '')), who.some(e => isAdmin(e.n)));
 
-  const doors = pick(e => !isPolicy(e.n) && !isHolder(e.n) && (isLock(n) || e.out && (REACHES.test(e.type) || isIdentity(e.n)))); if (doors.length) put('keys', `Opens ${s_(doors.length, 'other asset')}`, doors.map(line)); else if (isAdmin(n) && isIdentity(n)) put('keys', 'Admin: opens nearly everything', ['Its name or settings say admin'], true);
+  const doors = pick(e => !isPolicy(e.n) && !isHolder(e.n) && (isLock(n) || !isHolder(n) && e.out && (REACHES.test(e.type) || isIdentity(e.n) && !/RESOURCE|CONTAINS/.test(e.type)))); if (doors.length) put('keys', `Opens ${s_(doors.length, 'other asset')}`, doors.map(line)); else if (isAdmin(n) && isIdentity(n)) put('keys', 'Admin: opens nearly everything', ['Its name or settings say admin'], true);
 
   const set = settings(p); if (n.kind === 'group') put('server', `A group of ${s_(n.members.length, 'asset')}`, n.members.map(id => nameOf(id))); else if (set.length) put('server', set[0], set.slice(1));
 
@@ -120,7 +120,7 @@ export function createRooms(kit) {
     const pos = [], uv = [], how = [], col = [], ix = [], quad = (P, U, H, c) => { const b = pos.length / 3; P.forEach((p, i) => { pos.push(...p); uv.push(...(U ? U[i] : [0, 0])); how.push(U ? 1 : 0, H[i % H.length], H.room, 0); col.push(...c); }); ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };
     spots.length = 0; line.clear(); const L = (p, q, c, a, w) => line.add(...p, ...q, c, a, w), lit = (a, b, room) => Object.assign([a, a, b, b], { room }), deep = 0.42;
     rooms.forEach((r, k) => {
-      const a = (k % 3 - 1) * COL, y = TOP[Math.floor(k / 3)], w = R * Math.tan(COL / 2) - 0.03, h = ROW / 2 - 0.03, W = w * 0.87, H = h * 0.9, c = rgb(r.color), F = [at(a, -w, y - h, 0), at(a, w, y - h, 0), at(a, w, y + h, 0), at(a, -w, y + h, 0)], B = [at(a, -W, y - H, deep), at(a, W, y - H, deep), at(a, W, y + H, deep), at(a, -W, y + H, deep)], u = (k % 3) / 3, v = 1 - (Math.floor(k / 3) + 1) * CH / AH, on = r.known ? 1 : 0.4;
+      const a = (k % 3 - 1) * COL, y = TOP[Math.floor(k / 3)], w = R * Math.tan(COL / 2) - 0.03, h = ROW / 2 - 0.03, W = w * 0.87, H = h * 0.9, c = rgb(r.color), F = [at(a, -w, y - h, 0), at(a, w, y - h, 0), at(a, w, y + h, 0), at(a, -w, y + h, 0)], yb = y * (R + deep) / R, B = [at(a, -W, yb - H, deep), at(a, W, yb - H, deep), at(a, W, yb + H, deep), at(a, -W, yb + H, deep)], u = (k % 3) / 3, v = 1 - (Math.floor(k / 3) + 1) * CH / AH, on = r.known ? 1 : 0.4;
       quad(B, [[u, v], [u + 1 / 3, v], [u + 1 / 3, v + CH / AH], [u, v + CH / AH]], lit(0.22 * on, 0.22 * on, k), c); for (let q = 0; q < 4; q++) { const n = (q + 1) % 4; quad([F[q], F[n], B[n], B[q]], null, lit((q === 2 ? 0.75 : q === 0 ? 1.25 : 1) * on, 0.45 * on, k), c); L(F[q], F[n], c, 0.95 * on, 0.004); L(B[q], B[n], c, 0.75 * on, 0.0025); L(F[q], B[q], c, 0.55 * on, 0.0025); }
       spots.push({ a, x: w, y0: y - h, y1: y + h });
     });

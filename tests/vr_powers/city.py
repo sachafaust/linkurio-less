@@ -303,6 +303,40 @@ def check_city_mouse(b, url):
     pg.context.close()
 
 
+def check_city_changes(b, url):
+    pg = D.page(b, url)
+
+    def changes():
+        before, count = D.js(pg, "hash()"), D.js(pg, COUNT)
+        D.run(pg, "pref", key="reduceMotion", value=True)
+        start(pg)
+        pg.wait_for_timeout(200)
+        s = st(pg)
+        expect(s["grow"] >= 1 and not s["flying"], "it moves although it should not")
+        i = free(pg)
+        point(pg, i)
+        pull(pg)
+        expect(st(pg)["inside"] == i, "a press does not go inside at once")
+        gone = st(pg)["doors"][0]
+        n = s["buildings"]
+        D.run(pg, "select.only", nodes=[gone])
+        D.run(pg, "remove")
+        pg.wait_for_function(f"n => {ST}.buildings < n", arg=n)
+        expect(st(pg)["inside"] == i and gone not in st(pg)["doors"], "the door is still there")
+        D.run(pg, "undo")
+        pg.wait_for_function(f"n => {ST}.buildings === n", arg=n)
+        expect(gone in st(pg)["doors"], "the door did not come back")
+        D.run(pg, "fit")
+        D.press(pg, "power", "close", "left")
+        pg.wait_for_function("!__vr.S.power")
+        D.settle(pg)
+        expect(D.js(pg, COUNT) == count and D.js(pg, "hash()") == before, "something is left")
+        D.quiet(pg)
+        return "without motion it is there at once; a node that goes takes its building and its door along, and Undo brings them back"
+    check("city: reduced motion, and a canvas that changes", changes, pg)
+    pg.context.close()
+
+
 def check_city_large(b, url):
     pg = D.page(b, url)
 
