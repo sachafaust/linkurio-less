@@ -2,7 +2,7 @@
 // is known about is a third thing: a grey shadow. The largest area without a listener has an outline: there someone could hide.
 import { rgb } from './_draw.js';
 import { isFinding, isHolder, isWatcher, logged, owners } from './_facts.js';
-import { drop, effect, short, strips } from './_fx.js';
+import { bareFist, drop, effect, short, strips } from './_fx.js';
 import { DOT, GLOW, RING, lights } from './_mist.js';
 import { createFacing, createTag } from './_tag.js';
 
@@ -112,7 +112,7 @@ export default {
         tags.forEach((t, j) => { const a = still() ? k : k * clamp((clock - since - 0.7 - j * 0.15) * 4, 0, 1); t.mesh.visible = a > 0.01 && !t.off; t.mesh.material.opacity = a; if (t.at) t.place(face, t.at); });
       },
       intent(i) {
-        if (i.type === 'drag') return ['node', 'stroke', 'badge'].includes(i.verb); if (i.type !== 'tap') return false; const j = ['node', 'badge'].includes(i.hit?.on) ? G.index.get(i.hit.id) ?? -1 : -1; if (j < 0) { if (asked >= 0) { asked = -1; paint(); since = Math.min(since, clock - 1); placed = false; kit.touch(); } else if (i.hit?.on === 'empty') flip(i); return true; }
+        if (i.type === 'drag') return ['node', 'stroke', 'badge'].includes(i.verb); if (i.type !== 'tap') return false; const s = kit.source(i.src); if (s && bareFist(kit, s)) return true; const j = ['node', 'badge'].includes(i.hit?.on) ? G.index.get(i.hit.id) ?? -1 : -1; if (j < 0) { if (asked >= 0) { asked = -1; paint(); since = Math.min(since, clock - 1); placed = false; kit.touch(); } else if (i.hit?.on === 'empty' && i.kind === 'mouse') flip(i); /* a ray that just missed a node must not turn the lights on */ return true; }
         asked = asked === j ? -1 : j; paint(); placed = false; kit.cue('select', i); kit.touch(); return true;
       },
       paint(shown) { if (G === S.G && masks) Object.assign(shown, masks); },
