@@ -34,6 +34,14 @@ test('a no does not claim what the data leaves open', () => {
   const G = graph([['A', { mfa: true }], ['A', { mfa: false }], ['A'], ['B', { exposed_internet: true }], ['B']]), q = questions(G), mfa = q.find(x => x.key === 'mfa' && x.a === 'yes'), open = q.find(x => x.key === 'exposed');
   assert.equal(gateText({ ...mfa, not: true }), 'Mfa: no or unknown'); assert.equal(ruleText([{ ...open, not: true }]), 'open to the internet: no or unknown'); assert.equal(gateText({ ...open, not: false }), 'Open to the internet: yes'); assert.equal(gateText({ q: 'Mfa', a: 'no', not: true }), 'Mfa: yes');
 });
+test('a rule that lets most of the others through is none', () => {
+  const G = graph([['A', { on: true }], ['B', { on: true }], ...Array.from({ length: 6 }, (_, i) => ['C' + i, { on: true }]), ['D'], ['E']]); assert.deepEqual(findRules(questions(G), marks(G, [0, 1]), all(G)).filter(r => r.extra > 4), []);
+});
+test('every gate stops somebody', () => {
+  const G = graph([['User'], ['User'], ['Host', { exposed_internet: true }], ['Host', { exposed_internet: true }], ['Host'], ['Store'], ['Store'], ['Key']]), b = firstGroup(G, all(G), re => questions(G).filter(f => !re.test(f.key))); assert.ok(b);
+  for (const r of [...b.rules, ...findRules(questions(G), marks(G, [2, 3, 4]), all(G))]) r.gates.forEach((_, k) => { if (r.gates.length > 1) assert.ok(G.nodes.filter((n, i) => r.gates.every((g, j) => j === k || passes(g, i))).length > r.left.at(-1), ruleText(r.gates)); });
+  assert.equal(ruleText([{ q: 'User, role or group', a: 'yes', not: true }]), 'no user, role or group');
+});
 test('nothing picked, or no rule: nothing said', () => { const G = graph([['A'], ['A'], ['A']]); assert.deepEqual(findRules(questions(G), marks(G, []), all(G)), []); assert.deepEqual(findRules(questions(G), marks(G, [0, 1]), all(G)), []); });
 test('begins with a group that means something, and does not ask what makes the group', () => {
   const G = graph([...Array.from({ length: 3 }, () => ['Host', { exposed_internet: true, tier: 'gold' }]), ...Array.from({ length: 4 }, () => ['Host', { exposed_internet: false, tier: 'tin' }]), ...Array.from({ length: 6 }, () => ['Store', { tier: 'gold' }])]), asks = questions(G), b = firstGroup(G, all(G), re => asks.filter(f => !re?.test(f.key)));

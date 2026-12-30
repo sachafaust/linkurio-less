@@ -7,6 +7,8 @@ ST = "(({ axis, axes, bins, range, out, down, falling, far }) => ({ axis, axes, 
 KIDS = "(() => { let r = __vr.ui.group; while (r.parent) r = r.parent; let g = null; r.traverse(o => { if (o.name === 'nodes') g = o.parent; }); return [r.children.length, g.children.length]; })()"  # what stands in the scene and in the graph
 THROW = """([side, way]) => new Promise(done => { const p = input(side).position, y = p.y, t0 = performance.now(); const t = setInterval(() => { const k = (performance.now() - t0) / 1000; p.y = y + way * 2.4 * Math.min(k, 0.18); if (k > 0.2) { clearInterval(t); done(); } }, 5); })"""
 
+LOWER = """([side, by]) => new Promise(done => { const p = input(side).position, y = p.y, t0 = performance.now(); const t = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 500); p.y = y + by * k * k * (3 - 2 * k); if (k >= 1) { clearInterval(t); setTimeout(done, 100); } }, 5); })"""
+
 
 def start(pg):
     rest_hands(pg)
@@ -86,6 +88,10 @@ def rain(b, url, hand):
         else:
             D.js(pg, "dev.controllers.right.updateButtonValue('squeeze', 1)")
         pg.wait_for_timeout(400)
+        expect(not D.js(pg, "[0, 1].some(i => __vr.powers.uses(i))"), "a closed hand that rests cannot turn its wrist to the way out")
+        D.js(pg, LOWER, ["right", -0.45])  # an arm that is only lowered and raised
+        D.js(pg, LOWER, ["right", 0.45])
+        expect(D.js(pg, "(s => s.axis === 'links' && s.down)(__vr.powers.on.state())"), "an arm that is only lowered throws them")
         D.js(pg, THROW, ["right", -1])
         pg.wait_for_function("__vr.powers.on.state().axis !== 'links'", timeout=4000)
         lands(pg)

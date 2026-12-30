@@ -13,6 +13,7 @@ test('finds the groups that everybody sees', () => {
   const G = cliques(4, 6), of = louvain(nearOf(G), G.nodes.map((_, i) => i), 1); assert.equal(new Set(of).size, 4); for (let c = 0; c < 4; c++) assert.equal(new Set(of.slice(c * 6, c * 6 + 6)).size, 1);
   const { all: k, pairs } = bridges(G, of); assert.equal(k.length, 3); assert.ok(pairs.every(p => p.n === 1));
 });
+test('a bundle counts as the links it stands for', () => { const G = graph(4, [[0, 1], [1, 2], [2, 3]]); G.curves[1].count = 5; const b = bridges(G, [0, 0, 1, 1]); assert.equal(b.links, 5); assert.equal(b.pairs[0].n, 5); });
 test('every crack splits what is there, and leaves nobody out', () => {
   const G = cliques(12, 5), L = all(G); assert.equal(L[0].pieces.length, 1); assert.ok(L.length >= 3, String(L.length)); for (let k = 1; k < L.length; k++) { assert.ok(L[k].pieces.length > L[k - 1].pieces.length); assert.equal(L[k].pieces.flat().length, 60); for (const p of L[k].pieces) assert.equal(new Set(p.map(i => L[k - 1].of[i])).size, 1, 'a piece from two'); }
 });

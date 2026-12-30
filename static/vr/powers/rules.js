@@ -22,7 +22,7 @@ export function questions(G, { nameOf = i => G.nodes[i].id, leave = () => false 
   const own = owners(G), near = Array.from({ length: n }, () => new Set()); G.curves.forEach((c, k) => { if (c.a === c.b || G.curveHidden?.[k] || !live(c.a) || !live(c.b)) return; near[c.a].add(c.b); near[c.b].add(c.a); }); let total = 0, asked = 0; const known = new Map();
   for (let i = 0; i < n; i++) {
     if (!live(i)) continue; total++; const d = G.nodes[i], p = d.props || {}, fact = (key, q, on, cost = 0) => { if (on === true) put('fact:' + key, i, () => ({ q, a: 'yes', key, cost })); };
-    put('type:' + d.category, i, () => ({ q: 'Type', a: plain(d.category), key: 'type', cost: 0 })); if (exposure(p) !== null) asked++; fact('exposed', 'Open to the internet', exposure(p)); fact('admin', 'Admin by name or flag', isAdmin(d)); fact('identity', 'Can act: user, role or group', isIdentity(d), 0.004); fact('data', 'Holds data', isData(d), 0.004); fact('finding', 'Is a finding', isFinding(d), 0.004); fact('key', 'Is a key or secret', isKey(d), 0.004);
+    put('type:' + d.category, i, () => ({ q: 'Type', a: plain(d.category), key: 'type', cost: 0 })); if (exposure(p) !== null) asked++; fact('exposed', 'Open to the internet', exposure(p)); fact('admin', 'Admin by name or flag', isAdmin(d)); fact('identity', 'User, role or group', isIdentity(d), 0.004); fact('data', 'Holds data', isData(d), 0.004); fact('finding', 'Is a finding', isFinding(d), 0.004); fact('key', 'Is a key or secret', isKey(d), 0.004);
     if (own[i] === null) put('fact:owner', i, () => ({ q: 'Owner', a: 'none', key: 'owner', cost: 0 }));
     const told = new Set(); for (const [k, v] of Object.entries(p)) { if (SKIP.test(k)) continue; const s = said(v), word = wordOf(k); if (s === null) continue; if (!told.has(word)) { told.add(word); known.set(word, (known.get(word) || 0) + 1); } put(`prop:${word}:${s}`, i, () => ({ q: word, word, a: short(s, 24), key: k, cost: k.startsWith('_ont_') ? 0.012 : 0.01 })); }
     const cats = new Set(); for (const j of near[i]) { const t = G.nodes[j]; if (!cats.has(t.category)) { cats.add(t.category); put('to:' + t.category, i, () => ({ q: 'Linked to', a: plain(t.category), key: 'link', cost: 0.006 })); } if (near[j].size > 2) put('at:' + j, i, () => ({ q: 'Linked to', a: short(nameOf(j), 24), key: 'link', cost: 0.014, at: j })); }
@@ -33,12 +33,13 @@ export function questions(G, { nameOf = i => G.nodes[i].id, leave = () => false 
 }
 /** For a yes or no: what it says, and whether those that say nothing pass too. */
 const yes = g => (g.a === 'yes') !== !!g.not, orNot = g => (g.not && g.unsure ? ' or unknown' : '');
+const NONE = { 'User, role or group': 'no user, role or group', 'Holds data': 'holds no data', 'Is a finding': 'no finding', 'Is a key or secret': 'no key or secret' };
 /** What stands on the gate. */
 export const gateText = g => (g.a === 'yes' || g.a === 'no' ? `${g.q}: ${yes(g) ? 'yes' : 'no'}${orNot(g)}` : g.a === 'none' ? `${g.q}: ${g.not ? 'known' : 'not known'}` : g.not ? g.q === 'Linked to' ? `Not linked to: ${g.a}` : g.q === 'Links' ? `Links: fewer than ${parseInt(g.a, 10)}` : `${g.q}: not ${g.a}` : `${g.q}: ${g.a}`);
 /** The same in a sentence: 'EC2 Instance, linked to Subnet, not encrypted'. The type comes first. */
 export function ruleText(gates) {
   const no = g => (g.not ? 'not ' : ''), low = s => s.charAt(0).toLowerCase() + s.slice(1);
-  return gates.slice().sort((a, b) => (b.q === 'Type') - (a.q === 'Type')).map(g => (g.q === 'Type' ? no(g) + g.a : g.q === 'Linked to' ? `${no(g)}linked to ${g.a}` : g.q === 'Links' ? (g.not ? `fewer than ${parseInt(g.a, 10)} links` : `${g.a} links`) : g.q === 'Owner' ? (g.not ? 'with an owner' : 'no known owner') : g.a === 'yes' || g.a === 'no' ? orNot(g) ? `${low(g.q)}: ${yes(g) ? 'yes' : 'no'}${orNot(g)}` : (yes(g) ? '' : 'not ') + low(g.q) : `${low(g.q)} ${no(g)}${g.a}`)).join(', ');
+  return gates.slice().sort((a, b) => (b.q === 'Type') - (a.q === 'Type')).map(g => (g.q === 'Type' ? no(g) + g.a : g.q === 'Linked to' ? `${no(g)}linked to ${g.a}` : g.q === 'Links' ? (g.not ? `fewer than ${parseInt(g.a, 10)} links` : `${g.a} links`) : g.q === 'Owner' ? (g.not ? 'with an owner' : 'no known owner') : g.a === 'yes' || g.a === 'no' ? orNot(g) ? `${low(g.q)}: ${yes(g) ? 'yes' : 'no'}${orNot(g)}` : yes(g) ? low(g.q) : NONE[g.q] || `not ${low(g.q)}` : `${low(g.q)} ${no(g)}${g.a}`)).join(', ');
 }
 
 // ---------- the rule: pure -------------------------------------------------------------------
@@ -60,7 +61,8 @@ export function findRules(list, picked, live, most = 8) {
     } }
     next.sort((x, y) => y.score - x.score); beam = []; for (const c of next) { const use = [...c.s.use, c.a], id = use.map(a => a.at).sort((x, y) => x - y).join(); if (known.has(id)) continue; known.add(id); const s = { b: c.s.b.map((x, w) => x & c.a.b[w]), use, cost: c.cost, score: c.score, hit: c.hit, all: c.all }; beam.push(s); done.push(s); if (beam.length >= BEAM) break; } if (!beam.length) break;
   }
-  done.sort((x, y) => y.score - x.score); const out = [], used = new Set(); for (const s of done) { // another rule asks another first thing: a rule with one more word is no news
+  done.sort((x, y) => y.score - x.score); const out = [], used = new Set(), given = new Set(), others = L.reduce((x, y) => x + count(y), 0) - want; for (const s of done) { if (s.all - s.hit > others * 0.5) continue; /* most of the others pass too: that says nothing about the picked ones */ // another rule asks another first thing: a rule with one more word is no news
+    for (let k = s.use.length; k-- > 0 && s.use.length > 1;) { const rest = s.use.filter((_, j) => j !== k); let all = 0; for (let w = 0; w < W; w++) { let x = L[w]; for (const a of rest) x &= a.b[w]; all += count(x); } if (all === s.all) s.use = rest; } /* a gate that stops nobody is no part of it */ const id = s.use.map(a => a.at).sort((x, y) => x - y).join(); if (given.has(id)) continue; given.add(id);
     const fresh = s.use.filter(a => !used.has(a.f)); if (out.length && !fresh.length || out.length && s.score < out[0].score * 0.45) continue; s.use.forEach(a => used.add(a.f)); const size = a => a.b.reduce((x, y) => x + count(y), 0), gates = s.use.slice().sort((a, b) => size(b) - size(a)); // the wide gate first
     const now = L.slice(), left = gates.map(a => { let all = 0; for (let w = 0; w < W; w++) { now[w] &= a.b[w]; all += count(now[w]); } return all; }); out.push({ gates: gates.map(a => ({ q: a.f.q, a: a.f.a, key: a.f.key, not: a.not, unsure: a.f.unsure, yes: a.f.yes })), left, hit: s.hit, extra: s.all - s.hit, lost: want - s.hit, score: s.score }); if (out.length >= most) break;
   } return out;
@@ -93,7 +95,7 @@ export default {
   needs: kit => (kit.S.G.nodes.filter((d, i) => !kit.S.G.hidden[i] && d.kind !== 'hub').length < 3 ? 'It needs at least 3 nodes on your canvas' : null),
   start(kit) {
     const { THREE, S, view } = kit, stage = createStage(kit), face = createFacing(kit), v = new THREE.Vector3(), w = new THREE.Vector3(), still = () => !!kit.prefs.reduceMotion;
-    let G = null, live = null, asks = null, home = null, out = null, picked = null, auto = null, rules = [], which = 0, run = null, clock = 0, due = 0; const tags = [], rings = strips(THREE, kit.graph, 400, face.head, 4);
+    let G = null, live = null, asks = null, home = null, out = null, picked = null, auto = null, none = 0, rules = [], which = 0, run = null, clock = 0, due = 0; const tags = [], rings = strips(THREE, kit.graph, 400, face.head, 4);
     const total = () => live.reduce((a, b) => a + b, 0), want = () => picked.reduce((a, b) => a + b, 0), rule = () => rules[which] || null;
     const leaveOut = re => asks.filter(f => !re?.test(f.key));
     function load() { G = S.G; live = Uint8Array.from(G.nodes, (d, i) => (G.hidden[i] || G.grey?.[i] || d.kind === 'hub' ? 0 : 1)); asks = questions(G, { nameOf: i => kit.nameOf(G.nodes[i].id) || G.nodes[i].id }); if (home) return; home = stage.fill(S.rest, G.nodes.map((_, i) => i).filter(i => !G.hidden[i]), (stage.box.l + stage.box.r) / 2, (stage.box.b + stage.box.t) / 2, 0.6, 0.36); out = Float32Array.from(home); }
@@ -118,17 +120,17 @@ export default {
     /** Yours, the missed ones once they are through, and grey for the rest. While nodes are picked the graph keeps its own colours. */
     function colors() { if (!run) { kit.tint(null); kit.repaint(); return; } const rest = REST[kit.theme] || REST.dark, late = run.over || still(); const miss = new Set(late ? run.others : []); kit.tint(G.nodes.map((_, i) => (!live[i] ? null : picked[i] ? YOURS : miss.has(i) ? MISSED : rest))); kit.repaint(); }
     function solve() { due = 0; which = 0; rules = want() >= 2 ? findRules(auto ? leaveOut(auto.leave) : asks, picked, live) : []; plan(); kit.touch(); }
-    function finish() { const r = run.r; run.over = true; colors(); kit.cue(r.extra ? 'arrive' : 'select'); kit.say({ text: `${auto ? `The ${want()} ${auto.label}` : `Your ${want()}`}: ${ruleText(r.gates)}. ${leftText(r, want(), auto)}.`, ms: 9000 }); kit.touch(); }
+    function finish() { const r = run.r; run.over = true; colors(); kit.cue(r.extra ? 'arrive' : 'select'); kit.say({ text: auto && none ? `No short rule fits the ${none} you selected. The gates show an example: ${want()} ${auto.label}.` : `${auto ? `The ${want()} ${auto.label}` : `Your ${want()}`}: ${ruleText(r.gates)}. ${leftText(r, want(), auto)}.`, ms: 9000 }); kit.touch(); }
     /** The first one that is picked takes the place of the example: nobody asked for those. */
     function toggle(i, src) { if (!live[i]) return kit.refuse('This one is a bundle or is filtered out', { src }); picked = auto ? new Uint8Array(G.nodes.length) : Uint8Array.from(picked); auto = null; picked[i] ^= 1; kit.cue('select', { src }); due = want() >= 2 ? clock + WAIT : 0; if (want() < 2 && run) { rules = []; wipe(); run = null; } colors(); kit.touch(); }
     function begin() {
-      load(); const chosen = Uint8Array.from(G.nodes, (d, i) => (live[i] && S.sel.nodes.has(d.id) ? 1 : 0)); picked = chosen; const k = want(); if (k >= 2 && k < total()) { solve(); if (rules.length) return; }
+      load(); const chosen = Uint8Array.from(G.nodes, (d, i) => (live[i] && S.sel.nodes.has(d.id) ? 1 : 0)); picked = chosen; const k = want(); if (k >= 2 && k < total()) { solve(); if (rules.length) return; none = k; }
       example();
     }
     function example() {
       const first = firstGroup(G, live, re => leaveOut(re)); if (first) { picked = first.picked; rules = first.rules; auto = { label: first.label, leave: first.leave }; plan(); } else picked = new Uint8Array(G.nodes.length); colors();
     }
-    function clear() { auto = null; picked = new Uint8Array(G.nodes.length); rules = []; which = 0; due = 0; wipe(); run = null; colors(); kit.say(''); kit.cue('clear'); kit.touch(); }
+    function clear() { auto = null; none = 0; picked = new Uint8Array(G.nodes.length); rules = []; which = 0; due = 0; wipe(); run = null; colors(); kit.say(''); kit.cue('clear'); kit.touch(); }
     function keep() { const r = run.r, ids = G.nodes.filter((_, i) => run.deep[i] === run.K && live[i]).map(n => n.id), text = `Selected ${plural(ids.length, 'node')}: ${ruleText(r.gates)}`; kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text, ms: 6000 }); }
     face.update(); begin();
 
@@ -158,7 +160,7 @@ export default {
         const r = run?.r, k = want(), verb = { hand: 'Pinch', mouse: 'Click' }[kit.kind()] || 'Press'; const clearKey = { id: 'clear', label: auto ? 'Pick my own' : 'Clear', icon: auto ? 'CrosshairsGps' : 'Close', tip: 'Start again with nothing picked', off: k ? null : 'Nothing is picked', do: clear };
         if (due) return { text: `${plural(k, 'node')} picked`, sub: 'Go on, or wait for the rule', keys: [{ id: 'find', label: 'Find the rule', icon: 'Magnify', do: solve }, clearKey] };
         if (!r) return k >= 2 ? { text: 'No short rule fits them', sub: `${verb} one to drop it, or pick others`, keys: [clearKey] } : { text: k ? 'Now one or two more like it' : `${verb} 2 or more nodes that feel alike`, sub: k ? 'The rule needs at least 2' : 'It finds what only they share', keys: k ? [clearKey] : [] };
-        return { text: short(ruleText(r.gates), 58), sub: run.over ? `${leftText(r, k, auto)}, on your canvas` : `What do ${auto ? 'the' : 'your'} ${k} have in common?`, keys: [{ id: 'keep', label: 'Keep as selection', icon: 'Check', tip: 'Select all that pass the gates', off: run.over ? null : 'They are still flying', do: keep }, { id: 'next', label: 'Next rule', icon: 'ChevronRight', tip: 'Another way to say what they share', off: rules.length > 1 ? null : 'There is no other good rule', do: () => { which = (which + 1) % rules.length; plan(); kit.touch(); } }, clearKey] };
+        return { text: short(ruleText(r.gates), 58), sub: auto && none ? `No short rule fits your ${none}. An example` : run.over ? r.extra && r.lost ? `${r.hit + r.extra} left on your canvas, ${r.hit} of ${auto ? 'the' : 'your'} ${k}` : `${leftText(r, k, auto)}, on your canvas` : `What do ${auto ? 'the' : 'your'} ${k} have in common?`, keys: [{ id: 'keep', label: 'Keep as selection', icon: 'Check', tip: 'Select all that pass the gates', off: run.over ? null : 'They are still flying', do: keep }, { id: 'next', label: 'Next rule', icon: 'ChevronRight', tip: 'Another way to say what they share', off: rules.length > 1 ? null : 'There is no other good rule', do: () => { which = (which + 1) % rules.length; plan(); kit.touch(); } }, clearKey] };
       },
       /** Something was hidden or came back: the rule is looked for again among what is there now. */
       changed(g, same) { if (!same) return false; const was = live, old = G.curveHidden; load(); if (live.every((x, i) => x === was[i]) && (G.curveHidden || []).every((x, k) => x === old?.[k])) return true; if (total() < 3) return false; picked = picked.map((x, i) => x & live[i]); if (auto) { auto = null; rules = []; run = null; wipe(); example(); } else if (want() >= 2) solve(); else { rules = []; run = null; due = 0; wipe(); colors(); } return true; },

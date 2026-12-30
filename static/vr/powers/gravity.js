@@ -8,7 +8,7 @@ import { createNotes, hexRgb, isAccount, plural } from './_notes.js';
 
 export const REACH = [0.4, 0.6, 0.75, 0.85, 0.92, 0.96]; // how likely the walk goes on at each step. One step of the wrist or of a key is one place in this list
 const WIDE = 1.5, LONG = 1.0, DEEP = 0.85, TILT = 36 * Math.PI / 180, SPREAD = 0.3, BEND = 1.5; // of the sheet, in sizes of the graph: half its width and length, the deepest well, how wide a well is; and how steep it is
-const FIRST = 0.7, PRESS = 0.75, MOST = 1.2, TURN = 0.3, TOP = 5, ARM = 1.8, /* an arm is short: what the hand goes down counts more than what the ray does */ BOTH = 0.3, FLAT = 0.2, /* lighter than this: it stays where it lay, only not in the well */ clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const FIRST = 0.7, PRESS = 0.75, MOST = 1.2, TURN = 0.3, FREE = 0.6, /* a wrist turns a little by itself on the way down: the first step takes more */ TOP = 5, ARM = 1.8, /* an arm is short: what the hand goes down counts more than what the ray does */ BOTH = 0.3, FLAT = 0.2, /* lighter than this: it stays where it lay, only not in the well */ clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // ---------- pure ----------------------------------------------------------------------------
 /** The links that count, packed: for node i the places at[i] to at[i + 1] of to and w. What stands for nodes that are not here is left out. accounts: also over what holds nearly everything. */
@@ -116,7 +116,7 @@ export default {
     const nodeOf = h => (h?.on === 'node' || h?.on === 'badge' ? G.index.get(h.id) ?? G.index.get(G.groupOf.get(h.id)) ?? -1 : -1);
 
     function frame(dt) {
-      clock += dt; dt = Math.min(dt, 0.05); const moving = !asleep; for (const h of holds.values()) { const s = kit.source(h.src); if (!s) continue; turned += twist.step(s); if (Math.abs(turned) > TURN) { const by = Math.sign(turned); turned -= by * TURN; reach(-by, h.src); } } // clockwise, as the wearer sees it, is further
+      clock += dt; dt = Math.min(dt, 0.05); const moving = !asleep; for (const h of holds.values()) { const s = kit.source(h.src); if (!s) continue; turned += twist.step(s); const need = h.set ? TURN : FREE; if (Math.abs(turned) > need) { const by = Math.sign(turned); turned -= by * need; h.set = true; reach(-by, h.src); } } // clockwise, as the wearer sees it, is further
       let most = 0; const calm = still(), k = calm ? 1 : 1 - Math.exp(-dt * 6); come = calm ? 1 : Math.min(1, come + dt / 0.9); if (come < 1) most = 1;
       for (const c of wells) { const held = [...holds.values()].some(h => h.c === c); if (calm) { c.p = c.to; c.v = 0; } else for (let t = 0; t < 4; t++) { const e = dt / 4; c.v += ((c.to - c.p) * (held ? 900 : 95) - c.v * (held ? 60 : 8)) * e; c.p += c.v * e; } if (!held) { c.du -= c.du * k; if (c.p < 0.02) c.p = 0; } c.u += (c.u0 - c.u) * k; c.w += (c.w0 - c.w) * k; most = Math.max(most, Math.abs(c.v), Math.abs(c.to - c.p), Math.abs(c.u0 - c.u), Math.abs(c.w0 - c.w), Math.abs(c.du), held ? 1 : 0); }
       if (!asleep) {
@@ -132,7 +132,7 @@ export default {
     { const id = S.sel.nodes.has(S.sel.last?.id) ? S.sel.last.id : [...S.sel.nodes][0], i = id == null ? -1 : G.index.get(id) ?? -1; let best = i >= 0 && !gone(i) ? i : -1, most = -1; if (best < 0) for (const alone of [false, true]) { if (best >= 0) break; for (let k = 0; k < n; k++) if (!gone(k) && (alone || L.sum[k]) && all.sum[k] > most && (alone || !isAccount(G.nodes[k]))) { most = L.sum[k]; best = k; } } sink(best, null, FIRST); picked = false; }
     return {
       frame, get rate() { return 60; }, positions: () => P, hide: [], uses: id => [...holds.values()].some(h => h.src === id),
-      changed(next, same) { if (!same || next.nodes.length !== n) return false; G = next; L = pack(G); all = pack(G, true); for (const c of wells) c.go = 0; work(); return true; },
+      changed(next, same) { if (!same || next.nodes.length !== n) return false; G = next; L = pack(G); all = pack(G, true); wells = wells.filter(c => !gone(c.i)); for (const [id, h] of holds) if (gone(h.c.i)) holds.delete(id); /* what is hidden pulls no more */ for (const c of wells) c.go = 0; work(); return true; },
       intent(i) {
         if (i.type === 'drag') {
           if (i.phase === 'start') { const k = nodeOf(i.hit); if (k < 0 || !['node', 'badge', 'carry'].includes(i.verb)) return false; const was = wells.find(c => c.i === k), c = sink(k, i.src, was ? undefined : 0.12); if (!c) return true; const at = kit.worldOf(k, V()), ray = i.from || i.ray; if (!ray) return true; const dist = at.distanceTo(v.fromArray(ray.o)); twist.reset(i.src); turned = 0; holds.set(i.id, { c, src: i.src, dist, from: rayAt(ray, dist, V()), base: was ? c.p : 0.12, hand: handAt(kit, kit.source(i.src), V()), right: V().copy(right).transformDirection(graph.matrixWorld) }); kit.cue('catch', i); pull(i); kit.touch(); return true; }
@@ -143,7 +143,7 @@ export default {
       },
       paint(shown) {
         if (G !== S.G) return; const main = new Set(wells.map(c => c.i)), lit = new Set([...main, ...(lists?.top || []), ...(lists?.both || [])]); shown.selNodes = null; shown.halo = Uint8Array.from(G.nodes, (_, i) => (lit.has(i) ? 1 : 0)); shown.dim = null; shown.selCurves = null; shown.pathCurves = null;
-        const on = c => lit.has(c.a) && lit.has(c.b); shown.haloCurves = Uint8Array.from(G.curves, c => (on(c) ? 1 : 0)); shown.dimCurves = Uint8Array.from(G.curves, c => (on(c) ? 0 : 1));
+        const on = c => lit.has(c.a) && lit.has(c.b); shown.haloCurves = Uint8Array.from(G.curves, c => (on(c) ? 1 : 0)); shown.dimCurves = Uint8Array.from(G.curves, c => (on(c) ? 0 : 1)); shown.curveHidden = Uint8Array.from(G.curves, (c, k) => (G.curveHidden?.[k] || c.labelAlways && !on(c) ? 1 : 0)); // a bundle has its word also when it is dim, and that would stand over the names
       },
       bar() {
         const k = kit.kind(), how = k === 'mouse' ? 'Drag a node down' : k === 'hand' ? 'Pinch a node, pull down' : 'Hold a node, pull it down', keys = [{ id: 'more', label: 'Reach +', icon: 'Plus', tip: 'What is further away counts more', off: !wells.length ? 'Press a node first' : level === REACH.length - 1 ? 'It reaches everything already' : null, do: () => reach(1) }, { id: 'less', label: 'Reach -', icon: 'Minus', tip: 'Only what is close counts', off: !wells.length ? 'Press a node first' : level ? null : 'Only the closest count already', do: () => reach(-1) }, { id: 'clear', label: 'Clear', icon: 'Refresh', tip: 'The sheet is flat again', off: wells.length ? null : 'It is flat already', do: clear }];

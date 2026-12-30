@@ -63,6 +63,27 @@ def faults(b, url, hand):
     for how in (["pinch", "fist"] if hand else ["squeeze"]):
         check(f"faults: pull apart and push together, {how}", pulls(how), pg)
 
+    def low():
+        """Closed hands whose rays happen to end on the bar take hold too."""
+        rest_hands(pg)
+        a = D.js(pg, ST)["level"]
+        D.js(pg, WIDE, [0.2, 0.2])
+        D.js(pg, "() => { const w = __vr.buttonAt('power', 'more'); for (const s of ['left', 'right']) aim(s, w.x, w.y, w.z); }")
+        pg.wait_for_timeout(200)
+        D.js(pg, GRIP, ["fist", 1])
+        pg.wait_for_function("__vr.powers.on.state().held", timeout=5000)
+        D.js(pg, WIDE, [0.2, 0.42])
+        z = D.js(pg, ST)["level"]
+        D.js(pg, GRIP, ["fist", 0])
+        expect(z > a, (a, z))
+        rest_hands(pg)
+        D.press(pg, "power", "whole", "left")
+        pg.wait_for_function("__vr.powers.on.state().level === 0", timeout=5000)
+        back(pg)
+        return f"{a} to {z}"
+    if hand:
+        check("faults: fists that point at the bar", low, pg)
+
     def keys():
         rest_hands(pg)
         seen = []

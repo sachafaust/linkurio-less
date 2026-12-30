@@ -9,7 +9,7 @@ import { lookOf, rgb } from './_draw.js';
 import { createFacing, createTag } from './_tag.js';
 
 const DAY = 864e5, AMBER = '#ffb347', AMBER_LIGHT = '#c86a00', MOST = 11, ENOUGH = 5; // the most columns, and how many nodes must have a value before it is worth a picture
-const FALL = 1.15, SPREAD = 1.25, TRAILS = 400, FLING = 1.25, REST = 0.9;  // seconds of one fall and between the first and the last start; how many get a trail; metres per second of a closed hand that throws them down or up, and the pause after it
+const FALL = 1.15, SPREAD = 1.25, TRAILS = 400, FLING = 1.9, REST = 0.9;  // seconds of one fall and between the first and the last start; how many get a trail; metres per second of a closed hand that throws them down or up (an arm that is just lowered or raised is slower), and the pause after it
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // ---------- what can be counted: pure ----------
@@ -21,7 +21,7 @@ export function axesOf(G, now = today(G)) {
   const n = G.nodes.length, ok = i => !G.hidden[i] && !G.grey?.[i] && G.nodes[i].kind !== 'hub', near = nearOf(G), out = [], real = i => ok(i) && G.nodes[i].kind !== 'group';
   const add = (a, get, can = real) => { const value = Array.from({ length: n }, (_, i) => (can(i) ? get(G.nodes[i], i) ?? null : null)), has = value.filter(v => v !== null); if (has.length < ENOUGH || new Set(has).size < 2) return; out.push({ ...a, value, has: has.length }); };
   const days = t => (t === null ? null : Math.max(0, (now - t) / DAY));
-  add({ id: 'links', label: 'Links per node', short: 'links', unit: 'link', kind: 'count' }, (_, i) => near[i].length, ok);
+  add({ id: 'links', label: 'Links per node', short: 'links', unit: 'link', kind: 'count' }, (_, i) => near[i].reduce((a, x) => a + (G.curves[x.k].count || 1), 0), ok); // a bundle is as many links as it says
   add({ id: 'age', label: 'Age', short: 'age', unit: 'day', kind: 'age' }, d => days(madeAt(d))); add({ id: 'used', label: 'Time since last use', short: 'last use', unit: 'day', kind: 'age' }, d => days(lastUsed(d)));
   add({ id: 'severity', label: 'Severity', short: 'severity', kind: 'level' }, d => severity(d));
   // Numbers and lists of the nodes themselves: those that say what something may do come first, then those that most nodes have.
@@ -168,14 +168,15 @@ export default {
       },
       paint(shown) { if (masks && G === S.G) Object.assign(shown, masks); },
       bar() {
-        const k = kit.kind(), one = nextAxis(), less = axis.value.length - axis.has - G.hidden.reduce((a, b) => a + (b ? 1 : 0), 0), silent = less > 0 && !['links', 'type', 'reach'].includes(axis.id) ? `Known for ${axis.has} of ${axis.has + less} on your canvas` : '', ids = falling ? [] : picked(), { bins } = plan, top = mostly(bins), usual = axis.kind === 'name' ? `Most common: ${short(bins[0].label, 26)}, ${bins[0].n}` : `Most ${axis.id === 'used' ? 'were used' : axis.kind === 'age' ? 'are' : 'have'} ${unitOf(spanOf(bins, top[0], top[1], axis.kind))}`, invite = k === 'mouse' ? 'Click a column to pick it' : k === 'hand' ? 'Pinch a column to pick it' : 'Pull the trigger on a column';
+        const k = kit.kind(), one = nextAxis(), less = G.nodes.reduce((a, d, i) => a + (G.hidden[i] || d.kind === 'hub' ? 0 : 1), 0) - axis.has, silent = less > 0 && !['links', 'type', 'reach'].includes(axis.id) ? `Known for ${axis.has} of ${axis.has + less} on your canvas` : '', ids = falling ? [] : picked(), { bins } = plan, top = mostly(bins), usual = axis.kind === 'name' ? `Most common: ${short(bins[0].label, 26)}, ${bins[0].n}` : `Most ${axis.id === 'used' ? 'were used' : axis.kind === 'age' ? 'are' : 'have'} ${unitOf(spanOf(bins, top[0], top[1], axis.kind))}`, invite = k === 'mouse' ? 'Click a column to pick it' : k === 'hand' ? 'Pinch a column to pick it' : 'Pull the trigger on a column';
         const keys = [{ id: 'next', label: `\u00a0Drop by ${short(one.short, 16)}\u00a0`, icon: 'SkillRain', tip: `Let it rain again, by ${one.short}`, off: axes.length > 1 ? null : 'Nothing else is known about enough of them', do: () => rain(one.id) }, { id: 'keep', label: '\u00a0Keep selected\u00a0', icon: 'Check', tip: 'Select the lit ones and go back to your graph', off: ids.length ? null : 'Pick a column first', do: keep }, down ? { id: 'home', label: 'Fly home', icon: 'Home', tip: 'Back to their places, the lit ones stay lit', do: () => home() } : { id: 'home', label: 'Rain again', icon: 'Refresh', tip: 'Back into the columns', do: () => rain(axis.id) }];
         if (falling || !P) return { text: axis.label, sub: 'Raining down into columns', keys }; const first = ids.length === 1 ? short(kit.nameOf(G.nodes[ids[0]].id), 26) : '';
         if (!down) return { text: ids.length ? range ? words(ids.length) : outWords() : axis.label, sub: ids.length ? `${first ? `${first}. ` : ''}Lit where they live on your canvas` : 'Nothing was picked. Let it rain again', keys };
         if (range) return { text: words(ids.length), sub: first ? `${first}, on your canvas` : `${Math.round(ids.length / axis.has * 100) || 'Under 1'}% of ${axis.has.toLocaleString('en-US')} on your canvas. Drag for more`, keys };
         return { text: first && axis.kind !== 'level' ? `${first}: ${axis.kind === 'age' ? unitOf(bins[plan.at[ids[0]]].label) : unitOf(whole(axis.value[ids[0]]))}, far out` : out.length ? outWords() : usual, sub: silent || (out.length ? `On your canvas m${usual.slice(1)}` : `On your canvas. ${invite}`), keys };
       },
-      /** A hand that drags over columns, or throws. */ uses: id => !!drag && drag.src === id || kit.sources().some(s => s.id === id && s.kind !== 'mouse' && holds(kit, s)),
+      /** A hand that drags over columns, or throws. */
+      uses: id => !!drag && drag.src === id || kit.sources().some(s => s.id === id && s.kind !== 'mouse' && holds(kit, s) && Math.abs(kit.speed(id).y) > FLING * 0.4), // a closed hand that rests is free to turn its wrist
       /** For the tests. */
       state: () => ({ axis: axis?.id, axes: axes.map(a => a.id), bins: plan?.bins, at: plan && [...plan.at], range, out, down, falling, over, far: P ? Math.max(...G.nodes.map((_, i) => (plan.at[i] < 0 ? 0 : Math.hypot(S.pos[i * 3] - to[i * 3], S.pos[i * 3 + 1] - to[i * 3 + 1], S.pos[i * 3 + 2] - to[i * 3 + 2])))) : 0, middle: k => { v.set(plan.x(k), 0.05, 0).applyMatrix4(box.matrix); return graph.localToWorld(v).toArray(); }, parts: box.children.length }),
       stop() { note(null); if (ground) { ground.material.map.dispose(); ground.material.dispose(); ground.geometry.dispose(); } for (const q of [plate, glass, edges.mesh, trails.mesh]) { q.removeFromParent(); q.geometry.dispose(); q.material.dispose(); } box.removeFromParent(); kit.view.labelBudget(kit.captions()); },
