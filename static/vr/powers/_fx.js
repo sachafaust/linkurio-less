@@ -26,9 +26,9 @@ export function strips(THREE, parent, most, head, order = 4) {
 }
 
 let a = null, b = null;
-/** A closed bare hand, also when the headset calls it a pinch: there the tip of the index finger stands away from the palm. */
+/** A closed bare hand, also when the headset calls it a pinch: there the tip of the index finger stands away from the palm. A hand that points with one finger is none, or it would do things on its way to a key. */
 export function bareFist(kit, s) {
-  return s.kind === 'hand' && kit.shape(s) === 'fist' && (!s.buttons?.[0]?.pressed || fingertip(kit, s) < 0.1);
+  return s.kind === 'hand' && kit.shape(s) === 'fist' && fingertip(kit, s) < (s.buttons?.[0]?.pressed ? 0.1 : 0.135);
 }
 /** Metres from the wrist to the tip of the index finger, 0 when they are not seen. */
 export function fingertip(kit, s) { a ||= new kit.THREE.Vector3(); b ||= new kit.THREE.Vector3(); return kit.hands.joint(s.id, 'index-finger-tip', a) && kit.hands.joint(s.id, 'wrist', b) ? a.distanceTo(b) : 0; }

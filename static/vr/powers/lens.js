@@ -9,7 +9,7 @@ export const LAYERS = [{ id: 'exposure', label: 'Open to the internet' }, { id: 
 const OPEN = '#ef5350', SHUT = '#43b581', PLACES = ['#5aa9f0', '#ffb454', '#c58af9', '#4dd0b1', '#f2789f', '#b7d14b', '#e8845a', '#8fa3ff'], HEAT = [[1, '1 link', '#4f8fe0'], [2, '2 to 4', '#45c1b8'], [5, '5 to 14', '#f3bd4d'], [15, '15 or more', '#ef6a4a']];
 
 // What Cartography writes about reach from the internet (data/schemas/cartography.json), and the few names Wiz has for it.
-const FLAGS = ['exposed_internet', 'is_publicly_exposed', 'publicly_accessible', 'anonymous_access', 'acl_public', '_ont_public', 'is_public', 'ispublic', 'public', 'endpoint_public_access', 'control_plane_public_access', '_ont_control_plane_public_access', 'api_server_public_access', 'public_access_enabled', 'openToAllInternet', 'isPublic', 'internetExposure'];
+const FLAGS = ['exposed_internet', 'is_publicly_exposed', 'publicly_accessible', 'anonymous_access', 'acl_public', '_ont_public', 'is_public', 'ispublic', 'public', 'endpoint_public_access', 'control_plane_public_access', '_ont_control_plane_public_access', 'api_server_public_access', 'public_access_enabled', 'openToAllInternet', 'isPublic', 'internetExposure', 'accessibleFrom.internet', 'accessibleFrom_internet', 'publiclyAccessible', 'publicEndpoint', 'riskFactor_has_internet_exposure', 'riskFactor_has_public_read_access', 'riskFactor_has_public_data_access'];
 const WORDS = [['scheme', /^internet[-_]facing$/i, /^internal$/i], ['_ont_scheme', /^internet[-_]facing$/i, /^internal$/i], ['load_balancing_scheme', /^external/i, /^internal/i], ['public_network_access', /^enabled$/i, /^(disabled|securedbyperimeter)$/i], ['publicnetworkaccess', /^enabled$/i, /^(disabled|securedbyperimeter)$/i], ['direct_internet_access', /^enabled$/i, /^disabled$/i], ['public_access', /^(container|blob|true)$/i, /^(none|false)$/i]];
 const ADDRESSES = ['_ont_public_ip_address', 'publicipaddress', 'public_ip_address', 'public_ip', 'public_ips'];
 /** Whether the properties of a node say it can be reached from the internet: true, false, or null when no field says anything. */
@@ -18,7 +18,7 @@ export function exposure(props) {
   for (const [k, yes, not] of WORDS) { const v = p[k]; if (v == null) continue; if (yes.test(v)) return true; if (not.test(v)) no = true; }
   for (const k of ADDRESSES) { const v = p[k]; if (Array.isArray(v) ? v.length : v) return true; } if (p.no_modeled_internet_path === true) no = true; return no ? false : null;
 }
-const HOLDER = /^(AWSAccount|GCPProject|AzureSubscription|.*(Organization|Subscription|Tenant|Realm|Workspace))$/i, holds = n => n.kind === 'node' && (HOLDER.test(n.category) || (n.labels || []).includes('Tenant'));
+const HOLDER = /^(AWSAccount|GCPProject|AzureSubscription|.*(Organization|(?<!Event|Topic)Subscription|Tenant|Realm|Workspace))$/i, holds = n => n.kind === 'node' && (HOLDER.test(n.category) || (n.labels || []).includes('Tenant'));
 const OWNER = ['accountid', 'account_id', 'aws_account_id', 'project_id', 'projectid', 'subscription_id', 'subscriptionId'];
 /** The account, project or organisation of each node, as [key, name] or null: itself, what its fields say, or the one it is linked to. */
 export function owners(G, nameOf = id => id) {

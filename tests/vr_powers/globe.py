@@ -22,7 +22,7 @@ def palms(pg, x, y=1.45, z=-0.42):
 
 
 def start(pg):
-    D.press(pg, "top", "powers")
+    D.press(pg, "strip", "powers")
     D.wait_open(pg, "powers")
     D.press(pg, "powers", "power/globe")
     pg.wait_for_function("__vr.S.power === 'globe'")

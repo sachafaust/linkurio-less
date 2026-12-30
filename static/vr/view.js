@@ -7,6 +7,7 @@
 import { bend as bendWall } from './schema.js';
 import * as THREE from 'three';
 import { near } from './sim.js';
+import { drawIcon as inkIcon } from './ink.js';
 
 const FONT = 'GXRoboto, Roboto, system-ui, sans-serif';
 const DEG = Math.PI / 180, R95 = 0.85;
@@ -60,7 +61,7 @@ class Atlas {
     return this.add('g' + ch, w, h, g => { g.font = `500 ${FS}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(ch, PAD + 1, PAD + FS * 0.96); });
   }
   icon(name) {
-    const s = ICON + PAD * 2; return this.add('i' + name, s, s, g => { g.translate(PAD, PAD); g.scale(ICON / 24, ICON / 24); g.fill(new Path2D(this.icons[name])); });
+    const s = ICON + PAD * 2; return this.add('i' + name, s, s, g => { g.translate(PAD, PAD); g.scale(ICON / 24, ICON / 24); inkIcon(g, this.icons[name]); });
   }
   letter(ch) {
     const s = ICON + PAD * 2; return this.add('l' + ch, s, s, g => { g.font = `600 84px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(ch, s / 2, s / 2 + 30); });

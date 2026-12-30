@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { fromKeyboard, field as newField, keys, place as placeCaret, press as pressKey } from './text.js';
 import { BAR, CREAM, FONT, List, MONO, PAD, T, THEMES, U, bareHost, fit, flat, forgetWidths, frame, inkOn, measure, sameOps, wrap } from './panels/_kit.js';
+import { drawIcon as inkIcon } from './ink.js';
 import FRAME from './panels/_frame.js';
 
 export { THEMES };
@@ -49,8 +50,8 @@ const ONE_AT_A_TIME = new Set(['tool', 'search', 'center', 'left']);
 // ---------- painting --------------------------------------------------------------------
 const paths = new Map();
 function drawIcon(g, icons, name, cx, cy, size, color, flip) {
-  const d = icons?.[name]; if (!d) return false; let p = paths.get(name); if (!p) paths.set(name, p = new Path2D(d));
-  g.save(); g.translate(cx, cy); g.scale(size / 24 * (flip ? -1 : 1), size / 24); g.translate(-12, -12); g.fillStyle = color; g.fill(p); g.restore(); return true;
+  const d = icons?.[name]; if (!d) return false;
+  g.save(); g.translate(cx, cy); g.scale(size / 24 * (flip ? -1 : 1), size / 24); g.translate(-12, -12); g.fillStyle = color; inkIcon(g, d, paths); g.restore(); return true;
 }
 function drawOps(g, ops, icons, y0, y1) {
   g.textBaseline = 'alphabetic';
@@ -157,7 +158,7 @@ class Panel {
     else if (this.slot === 'toast') { el = ui.chipUp?.() ? -11.7 : -16.4; const m = ui.seen?.('minimap'); if (m && Math.abs(m.raw.az) - m.pw / U / 2 < this.pw / U / 2) el = Math.max(el, m.raw.el + m.ph / U / 2 + 0.3 + hh); }
     else if (fingers) el = this.slot === 'keyboard' ? NEAR.el : NEAR.el + 5 * NEAR.pitch / 2 + 1.6 + hh; else {
       if (base.above) { const q = ui.seen?.(base.above); if (q) el += q.ph / U + 0.4; }
-      const wide = this.pw / U / 2 / Math.cos(el * DEG); if (base.row != null) az = ui.rowAt(this).az; else if (base.flank) az = base.flank * Math.min(ui.rowAt(null).half + FLANK_GAP + wide, (ui.tight() ? EDGE : 54) - wide); if (ui.mirror && base.side) az = -az;
+      const wide = this.pw / U / 2 / Math.cos(el * DEG); if (base.row != null) az = ui.rowAt(this).az; else if (base.flank) az = base.flank * Math.min(ui.rowAt(null).half + FLANK_GAP + wide, (ui.tight() ? EDGE + 0.8 : 54) - wide); if (ui.mirror && base.side) az = -az;
       if (ui.tight() && (this.slot === 'left' || this.slot === 'tool')) { fit = ui.both() ? BOTH : 1; az = Math.sign(az) * (EDGE - this.pw / U / 2 * fit); }
       if (base.above === 'legend' && ui.low) { const bar = ui.seen('top'); if (bar?.raw && el + hh > bar.raw.el - bar.ph / U / 2) az = Math.sign(az) * Math.max(Math.abs(az), bar.pw / U / 2 / Math.cos(bar.raw.el * DEG) + 0.4 + wide); } // beside the end of the bar
       if (base.above === 'zoom') { const bar = ui.seen(ui.low ? 'top' : 'toolbar'), s = ui.beside(Math.sign(az)); if (bar) el = Math.max(el, bar.raw.el + bar.ph / U / 2 + 0.4 + hh); if (s) az = Math.sign(az) * (Math.abs(s.raw.az) - s.pw / U / 2 * s.raw.fit - 0.6 - wide); }
@@ -417,7 +418,7 @@ export function createUi(opts) {
     if (p.def.fold && e.src != null && !z.live && foldOf(p.def.fold).met.get(e.src) === z.id) { foldOf(p.def.fold).met.set(e.src, null); return { did: 'nothing' }; } // it opened under a resting ray, so nobody chose this row; the next press counts
     if (z.off) { opts.cue?.('refused', e); p.shake = 0.22; if (typeof z.off === 'string') showTip(p, z, z.off); return { did: 'refused', refused: z.off }; }
     if (ui.typing && p.slot !== 'keyboard' && !(ui.typing.panel === p) && p.slot !== 'menu') blur(); if (!z.do) return { did: 'nothing' };
-    if (beside(p) && p.slot !== 'zoom' && !WORKS_ON.has(z.id)) { // the wearer goes on to something else, so the dialog makes room. The key that opened it only closes it
+    if ((beside(p) && p.slot !== 'zoom' && !WORKS_ON.has(z.id)) || (p.slot === 'strip' && z.id === dialog()?.name)) { // the wearer goes on to something else, so the dialog makes room. The key that opened it only closes it
       const d = dialog(), same = z.do.cmd === 'dialog' && z.do.args?.name === d.name; leave(d); if (same || dialogs.includes(d)) { opts.cue?.('press', e); return { did: same ? 'closed' : 'asked' }; }
     }
     hideTip(); const at = e.at || place(p, z), ev = { count: 1, repeated: 0, x: 0.5, y: 0.5, ...e, at, control: z.id }, r = typeof z.do === 'function' ? z.do(ev) : z.do; opts.cue?.('press', e); result(r, p, ev); relay(p); return { did: 'pressed', panel: p.name, control: z.id };

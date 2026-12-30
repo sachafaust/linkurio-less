@@ -1,5 +1,5 @@
 // The displays on the two wrists, and the card of a node that was fetched to the hand.
-//   'wrist', on the hand that does not point: the seven powers, the six layouts and Undo. While a power runs it is the way out of it
+//   'wrist', on the hand that does not point: the disciplines as tabs, the seven places of the open one, the six layouts and Undo. While a power runs it is the way out of it
 //   instead, and with a node in the other hand it is the three pockets.
 //   'kit', on the hand that points: what is selected and what one can do with it, the pockets, and four keys of one's own choice.
 // carry.js and pair.js say when they show and where they hang. The gloves (glove.js) draw them; without the gloves these panels paint
@@ -13,8 +13,8 @@ import { lookCells, looks } from './_looks.js';
 import { sourceMenu } from './_frame.js';
 import { subject } from './selection.js';
 
-const { canUse, powerOf, POWERS } = P, cmd = (name, args) => (args ? { cmd: name, args } : { cmd: name }), W = 24, PADDING = 0.9, INNER = W - 2 * PADDING, GAP = 0.5, NEEDS_TWO = 'Keep a second node first';
-const AT = { head: 1.9, looks: 3.1, look: 6, keys: 16.1, key: 4.8, exit: 7.2, tools: 11 }, GROUND = '#14171b', PLAIN = AT.keys + 2 * AT.key + GAP + PADDING; // degrees from the top
+const { canUse, DISCIPLINES, disciplineOf, powerOf, rowOf } = P, cmd = (name, args) => (args ? { cmd: name, args } : { cmd: name }), W = 24, PADDING = 0.9, INNER = W - 2 * PADDING, GAP = 0.5, NEEDS_TWO = 'Keep a second node first';
+const AT = { head: 1.9, looks: 3.1, look: 6, keys: 16.1, key: 4.8, exit: 7.2, tools: 11 }, GROUND = '#14171b', TABS = 4.9, PLAIN = AT.keys + TABS + 2 * AT.key + GAP + PADDING; // degrees from the top
 let app = null;
 const w = m => m.data?.wrist, wide = (s, size, weight) => measure(s, Math.round(size * 36), weight) / 36, sizeOf = p => [p.w, p.h];
 const mine = (m, p) => p.source.id === m.S.source?.id, usable = m => w(m).pockets.map((p, i) => (p && mine(m, p) ? i : -1)).filter(i => i >= 0), inModel = m => m.S.room === 'model';
@@ -31,9 +31,10 @@ export function countOf(m) {
   if (n < held) return { text: `${num(n)} of ${num(held)} types`, short: false }; if (d?.area && d.area !== '*') return { text: `${num(n)} in ${d.known?.areas?.find(a => a.id === d.area)?.label || d.area}`, short: false };
   return { text: !d?.area && d?.known ? `${num(n)} in your data` : `All ${plural(n, 'type')}`, short: false };
 }
-/** The powers: { id, label, tip, on, off, do }. They stand there in both rooms; one that cannot be used says why. */
-const SHORT = { lens: 'Frame' };
-export const powersOf = m => POWERS.map(q => { const room = m.S.room || 'graph', p = P.inRoom ? P.inRoom(q, room) : q; return { id: q.name, label: p.label === q.label && SHORT[q.name] || p.label, tip: p.line, on: m.S.power === q.name, off: canUse(q, room) ? null : room === 'model' ? 'That works on your graph' : 'That works in the data schema', do: cmd('power', { name: q.name }) }; });
+/** The discipline that is open, its tabs, and what stands on the wrist for it: { id, label, tip, on, off, do }. They stand there in both rooms; one that cannot be used says why. */
+const SHORT = { lens: 'Frame' }, openOf = m => disciplineOf(m.S.prefs?.discipline), pinsOf = (m, d) => m.S.prefs?.[`${d.id}Pins`], names = m => { const d = openOf(m); return rowOf(d, pinsOf(m, d), m.S.morePowers === d.id); };
+export const tabsOf = m => { const now = openOf(m).id; return DISCIPLINES.map(d => ({ id: d.id, label: d.label, icon: d.icon, color: d.color, on: d.id === now, do: cmd('discipline', { id: d.id }) })); };
+export const powersOf = m => names(m).map((name, at) => { if (!name) return null; if (name === 'more' || name === 'fewer') return { id: name, at, label: name === 'more' ? `${openOf(m).list.length - P.ROW + 1} more` : 'Back', icon: name === 'more' ? 'SkillMore' : 'SkillFewer', color: '#ffffff', tip: name === 'more' ? 'The other skills of this tab' : 'The first six', on: false, off: null, do: cmd('discipline.more') }; const q = P.SKILLS.find(p => p.name === name), room = m.S.room || 'graph', p = P.inRoom ? P.inRoom(q, room) : q; return { id: q.name, at, label: p.label === q.label && SHORT[q.name] || p.label, icon: p.icon, tip: p.line, on: m.S.power === q.name, off: canUse(q, room) ? null : room === 'model' ? 'That works on your graph' : 'That works in the data schema', do: cmd('power', { name: q.name }) }; }).filter(Boolean);
 /** What is selected, in few words: { n, ids, kind, name, sub, look }. look: { color, icon, letter } of its medal, or null. */
 export function pickOf(m) {
   const none = { n: 0, ids: [], kind: 'none', name: 'Nothing selected', sub: inModel(m) ? 'Point at a category and press it' : 'Point at a node and press it', look: null }; if (!m.sel?.nodes.size && !m.sel?.edges?.size) return none; const it = subject(m); if (!it) return none; const ids = [...m.sel.nodes], { style } = m;
@@ -62,16 +63,16 @@ export function actsOf(m, pick = pickOf(m)) {
 export function faceOf(m, s = {}) {
   const d = w(m), p = m.S.power ? powerOf(m.S.power) : null, all = usable(m), choose = all.length > 2 ? s.choose || null : null, undo = shortcut('undo', m), pick = pickOf(m);
   return {
-    open: !!d.on, face: d.holding ? 'pockets' : m.S.power ? 'power' : 'menu', place: placeName(m), connected: m.S.online !== false, busy: m.S.looking ? 'Arranging' : m.S.busy?.label || null, count: countOf(m), looks: looks(m), powers: powersOf(m), undo: { id: 'undo', label: undo.label, icon: undo.icon, off: undo.off || null, do: undo.run }, pick, acts: actsOf(m, pick), choosing: choose ? choose.length : null, target: d.target, replaces: !!d.replaces,
+    open: !!d.on, face: d.holding ? 'pockets' : m.S.power ? 'power' : 'menu', place: placeName(m), connected: m.S.online !== false, busy: m.S.looking ? 'Arranging' : m.S.busy?.label || null, count: countOf(m), looks: looks(m), tabs: tabsOf(m), color: openOf(m).color, powers: powersOf(m), undo: { id: 'undo', label: undo.label, icon: undo.icon, off: undo.off || null, do: undo.run }, pick, acts: actsOf(m, pick), choosing: choose ? choose.length : null, target: d.target, replaces: !!d.replaces,
     keys: (m.S.prefs?.wristKeys || []).slice(0, 4).map((name, i) => { const k = shortcut(name, m); return { id: `key/${i}`, label: k.label, icon: k.icon, off: k.off || null, do: k.run }; }),
     pockets: d.pockets.map((q, i) => (q ? { name: m.style.nodeCaption(q.node), category: q.node.category, look: m.style.node(q.node), here: mine(m, q), away: mine(m, q) ? null : `From ${q.source.label}. Switch the data source to use it`, chosen: !!choose?.includes(i) } : null)),
     path: { id: 'path', label: choose ? choose.length ? 'Press one more' : 'Press two' : 'Path', icon: 'VectorPolyline', on: !!choose, off: all.length < 2 ? NEEDS_TWO : null, do: () => { if (s.choose) s.choose = null; else if (all.length > 2) s.choose = []; else return cmd('pocket.path', { a: all[0], b: all[1] }); } },
-    power: m.S.power ? { name: m.S.power, label: p?.label || 'Power', icon: p?.icon || 'AutoFix', exit: cmd('power'), keys: tools().map(k => ({ id: `power/${k.id}`, label: k.label, icon: k.icon, on: !!k.on, off: k.off || null, do: cmd('power.key', { id: k.id }) })) } : null,
+    power: m.S.power ? { name: m.S.power, label: p?.label || 'Power', icon: p?.icon || 'AutoFix', color: P.homeOf(m.S.power).color, exit: cmd('power'), keys: tools().map(k => ({ id: `power/${k.id}`, label: k.label, icon: k.icon, on: !!k.on, off: k.off || null, do: cmd('power.key', { id: k.id }) })) } : null,
   };
 }
 const tools = () => (app?.powers.bar().keys || []).slice(0, 3);
 /** What stands where on the wrist that wears the menu, now. */
-export const planOf = m => (w(m).holding ? holdPlan() : m.S.power ? exitPlan(tools().map(k => k.id)) : fan(looks(m).map(q => q.id), POWERS.map(p => p.name)));
+export const planOf = m => (w(m).holding ? holdPlan() : m.S.power ? exitPlan(tools().map(k => k.id)) : fan(looks(m).map(q => q.id), names(m), DISCIPLINES.map(d => d.id)));
 
 // ---------- the plain drawing, for who wears no gloves ----------
 const board = l => l.box(0.1, 0.1, l.pw - 0.2, l.ph - 0.2, { r: 1.1, fill: l.host.theme === 'light' ? l.C.card : GROUND, line: l.C.teal, lw: 0.12 });
@@ -100,13 +101,17 @@ function leave(l, { power: p }) {
   const tw = wide('Exit', 2.4, 600), x = mid - (3 + 0.7 + tw) / 2; l.box(PADDING, y, INNER, AT.exit, { r: 0.8, fill: C.coral }); l.glyph('Close', x + 1.5, y + 2.75, 3, ink); l.put('Exit', x + 3.7, y + 2.75, { size: 2.4, weight: 600, color: ink }); l.put('Everything goes back', mid, y + 5.55, { size: T.small, weight: 500, align: 'center', color: ink, w: INNER - 1 }); l.zone('exit', PADDING, y, INNER, AT.exit, { do: p.exit, shape: 0.8 });
   list.forEach((k, i) => key(l, k, PADDING + i * (kw + GAP), AT.tools, kw));
 }
-/** The powers and Undo, in two rows of four under the layouts. */
-function powerKeys(l, f) { const kw = (INNER - GAP * 3) / 4; [...f.powers.map(p => ({ ...p, id: `start/${p.id}`, icon: powerOf(p.id)?.icon || 'AutoFix' })), f.undo].forEach((o, i) => key(l, o, PADDING + (i % 4) * (kw + GAP), AT.keys + Math.floor(i / 4) * (AT.key + GAP), kw)); }
+/** The disciplines as four signs with the name of the open one, and under them its skills and Undo, in two rows of four. Undo is always the last. */
+function powerKeys(l, f) {
+  const kw = (INNER - GAP * 3) / 4, tw = 4.4; let x = PADDING;
+  for (const t of f.tabs) { const w = t.on ? INNER - 3 * (tw + 0.3) : tw, y = AT.keys, ink = t.on ? inkOn(t.color) : t.color, size = T.small * Math.min(1, (w - 0.5) / wide(t.label, T.small, 600)); l.box(x, y, w, 4.4, { r: 0.6, fill: t.on ? t.color : null, line: t.color, lw: 0.1 }); l.glyph(t.icon, x + w / 2, y + (t.on ? 1.55 : 2.2), 2, ink); if (t.on) l.put(t.label, x + w / 2, y + 3.4, { size, weight: 600, align: 'center', color: ink, w: w - 0.2 }); l.zone(`tab/${t.id}`, x, y, w, 4.4, { do: t.do, tip: t.label, shape: 0.6 }); x += w + 0.3; }
+  const list = Array(P.ROW).fill(null); for (const p of f.powers) list[p.at] = { ...p, id: `start/${p.id}` }; [...list, f.undo].forEach((o, i) => o && key(l, o, PADDING + (i % 4) * (kw + GAP), AT.keys + TABS + Math.floor(i / 4) * (AT.key + GAP), kw));
+}
 
 // ---------- the panels ----------
 /** Under the gloves nothing is painted: the zones stand where the models are. */
 function worn(l, m, f, plan) {
-  const all = new Map([...f.looks.map(q => [`layout/${q.id}`, q]), ...f.powers.map(q => [`start/${q.id}`, q]), ['undo', f.undo], ...(f.power?.keys || []).map(q => [q.id, q]), ['exit', { do: f.power?.exit }]]);
+  const all = new Map([...f.looks.map(q => [`layout/${q.id}`, q]), ...f.powers.map(q => [`start/${q.id}`, q]), ['undo', f.undo], ...f.tabs.map(q => [`tab/${q.id}`, q]), ...(f.power?.keys || []).map(q => [q.id, q]), ['exit', { do: f.power?.exit }]]);
   for (const z of plan.zones) { const q = all.get(z.id) || {}; l.zone(z.id, z.x, z.y, z.w, z.h, { do: q.do, off: q.off, shape: 0.6 }); }
 }
 export const display = {
