@@ -40,6 +40,7 @@ export function ruleText(gates) {
 
 // ---------- the rule: pure -------------------------------------------------------------------
 const bits = (n, on) => { const b = new Uint32Array(Math.ceil(n / 32)); for (let i = 0; i < n; i++) if (on(i)) b[i >> 5] |= 1 << (i & 31); return b; };
+const kept = new WeakMap(), bothOf = (f, live, L) => { let k = kept.get(f); if (!k || k.live !== live) { const b = bits(live.length, i => live[i] && !!f.yes[i]); kept.set(f, k = { live, b, no: b.map((x, w) => ~x & L[w]) }); } return k; }; // many groups are tried at the start, with the same questions
 const count = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return Math.imul((x + (x >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24; };
 /**
  * The best short rules for the picked nodes: [{ gates: [{ q, a, not, yes }], left: how many pass each gate, hit, extra, lost, score }].
@@ -47,13 +48,13 @@ const count = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>>
  */
 export function findRules(list, picked, live, most = 8) {
   const n = picked.length, P = bits(n, i => picked[i] && live[i]), L = bits(n, i => live[i]), W = P.length; let want = 0; for (const x of P) want += count(x); if (!want) return []; const need = want <= 4 ? want : Math.ceil(want * 0.75);
-  const asks = []; for (const f of list) for (const not of [false, true]) { const b = bits(n, i => live[i] && !!f.yes[i] !== not); let hit = 0; for (let w = 0; w < W; w++) hit += count(b[w] & P[w]); if (hit >= need) asks.push({ f, not, b, at: asks.length, cost: f.cost + (not ? 0.07 : 0) }); }
+  const asks = []; for (const f of list) for (const not of [false, true]) { const b = not ? bothOf(f, live, L).no : bothOf(f, live, L).b; let hit = 0; for (let w = 0; w < W; w++) hit += count(b[w] & P[w]); if (hit >= need) asks.push({ f, not, b, at: asks.length, cost: f.cost + (not ? 0.07 : 0) }); }
   if (asks.length > MOST) asks.length = MOST; let beam = [{ b: L, use: [], cost: 0, score: 0 }]; const done = [], known = new Set();
   for (let depth = 0; depth < GATES; depth++) {
-    const next = []; for (const s of beam) for (const a of asks) {
-      if (s.use.some(x => x === a || x.f.key === 'type' && a.f.key === 'type')) continue; let hit = 0, all = 0, was = 0; for (let w = 0; w < W; w++) { const x = s.b[w] & a.b[w]; all += count(x); hit += count(x & P[w]); was += count(s.b[w]); } if (hit < need || all >= was) continue;
+    const next = []; for (const s of beam) { let was = 0; for (let w = 0; w < W; w++) was += count(s.b[w]); for (const a of asks) {
+      if (s.use.some(x => x === a || x.f.key === 'type' && a.f.key === 'type')) continue; let hit = 0, all = 0; for (let w = 0; w < W; w++) { const x = s.b[w] & a.b[w]; if (!x) continue; all += count(x); const y = x & P[w]; if (y) hit += count(y); } if (hit < need || all >= was) continue;
       const cost = s.cost + a.cost + 0.045, score = 2 * hit / (hit + (all - hit) + want) - cost; if (score > s.score + 0.005) next.push({ s, a, hit, all, cost, score });
-    }
+    } }
     next.sort((x, y) => y.score - x.score); beam = []; for (const c of next) { const use = [...c.s.use, c.a], id = use.map(a => a.at).sort((x, y) => x - y).join(); if (known.has(id)) continue; known.add(id); const s = { b: c.s.b.map((x, w) => x & c.a.b[w]), use, cost: c.cost, score: c.score, hit: c.hit, all: c.all }; beam.push(s); done.push(s); if (beam.length >= BEAM) break; } if (!beam.length) break;
   }
   done.sort((x, y) => y.score - x.score); const out = [], used = new Set(); for (const s of done) { // another rule asks another first thing: a rule with one more word is no news
