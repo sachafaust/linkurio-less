@@ -15,7 +15,7 @@ export const isCompute = is(/(Instance|Function|Lambda|Container|ComputePod|Kube
 /** A finding: something that is wrong with something else. */
 export const isFinding = is(/^(Risk|CVE|SecurityIssue|.*Finding|.*Vulnerability|.*Alert|ISSUE|VULNERABILITY)$/i);
 /** The account, project or organisation that holds others. */
-export const isHolder = is(/^(AWSAccount|GCPProject|AzureSubscription|Tenant|.*(Organization|Subscription|Tenant|Realm|Workspace))$/i);
+export const isHolder = is(/^(AWSAccount|GCPProject|AzureSubscription|Tenant|.*(Organization|(?<!Event|Topic)Subscription|Tenant|Realm|Workspace))$/i);
 
 const LEVELS = [['critical', 4], ['high', 3], ['medium', 2], ['moderate', 2], ['low', 1], ['informational', 0], ['info', 0]];
 /** 0 to 4, or null. */
@@ -27,7 +27,7 @@ export function severity(n) {
 export function causeOf(n) { const p = propsOf(n); for (const k of ['cve_id', '_ont_cve_id', 'cveid', 'rule_id', 'rule', 'type', '_ont_title', 'title', 'name']) if (p[k] && !Array.isArray(p[k])) return text(p[k]); return n?.category || ''; }
 
 /** A moment of any kind that a source writes, in ms, or null: ISO text, seconds or milliseconds. */
-export function moment(v) { if (v == null || v === '' || v === 0) return null; if (typeof v === 'number' || /^\d{9,13}$/.test(text(v))) { const x = Number(v); return x > 1e11 ? x : x > 1e8 ? x * 1000 : null; } const t = Date.parse(text(v).replace(/(\.\d{3})\d+/, '$1')); return Number.isFinite(t) ? t : null; }
+export function moment(v) { if (v == null || v === '' || v === 0) return null; if (typeof v === 'number' || /^\d{9,13}$/.test(text(v))) { const x = Number(v); return x > 1e11 ? x : x > 1e8 ? x * 1000 : null; } const s = text(v).replace(/(\.\d{3})\d+/, '$1'), t = Date.parse(/T\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(s) ? `${s}Z` : s) /* without a zone it is UTC: that is how the sources write it */; return Number.isFinite(t) ? t : null; }
 const first = (p, keys) => { for (const k of keys) { const t = moment(p[k]); if (t !== null) return t; } return null; };
 export const USED = ['_ont_last_used_at', 'lastuseddate_dt', 'lastuseddate', 'last_used_at', 'last_used', 'lastused', 'passwordlastused', '_ont_lastactivity', 'last_login', 'last_login_at', 'last_login_time', 'last_accessed_date', 'last_seen', 'last_recorded_pull_time'];
 export const MADE = ['_ont_created_at', 'createdate_dt', 'createdate', 'create_date', 'created_at', 'createdat', 'created', 'creationdate', 'creation_date', 'creationtime', 'creation_time', 'create_time', 'created_date', 'created_timestamp', 'creation_timestamp', 'launchtime', 'date_create'];
@@ -38,7 +38,7 @@ export function today(G) { let t = null; for (const n of G.nodes) for (const x o
 
 /** Whether something writes down what happens to it: true, false, or null when no field says so. */
 export function logged(n) {
-  const p = propsOf(n); let no = false; for (const k of ['logging_enabled', 'network_flow_logging_on', 'audit_logging', 'enable_access_logging', 'log_file_validation_enabled', 'cluster_logging', 'flow_logs_enabled', 'logging_target_bucket', 'cloudwatch_logs_log_group_arn']) { const v = p[k]; if (v === undefined || v === null) continue; if (v === false || /^(false|none|disabled|)$/i.test(text(v))) no = true; else return true; }
+  const p = propsOf(n); let no = false; for (const k of ['logging_enabled', 'network_flow_logging_on', 'audit_logging', 'enable_access_logging', 'log_file_validation_enabled', 'cluster_logging', 'flow_logs_enabled', 'logging_target_bucket', 'is_logging_enabled', 'enable_access_logs', 'monitoring_enabled', 'cloudwatch_logs_log_group_arn']) { const v = p[k]; if (v === undefined || v === null) continue; if (v === false || /^(false|none|disabled|)$/i.test(text(v))) no = true; else return true; }
   if (/^enabled$/i.test(text(p.monitoringstate))) return true; if (/^disabled$/i.test(text(p.monitoringstate)) || /^none$/i.test(text(p.logging_service))) no = true; return no ? false : null;
 }
 /** A node that watches others: a detector, a trail, an agent, a log group. */

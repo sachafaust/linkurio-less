@@ -18,7 +18,7 @@ export function exposure(props) {
   for (const [k, yes, not] of WORDS) { const v = p[k]; if (v == null) continue; if (yes.test(v)) return true; if (not.test(v)) no = true; }
   for (const k of ADDRESSES) { const v = p[k]; if (Array.isArray(v) ? v.length : v) return true; } if (p.no_modeled_internet_path === true) no = true; return no ? false : null;
 }
-const HOLDER = /^(AWSAccount|GCPProject|AzureSubscription|.*(Organization|Subscription|Tenant|Realm|Workspace))$/i, holds = n => n.kind === 'node' && (HOLDER.test(n.category) || (n.labels || []).includes('Tenant'));
+const HOLDER = /^(AWSAccount|GCPProject|AzureSubscription|.*(Organization|(?<!Event|Topic)Subscription|Tenant|Realm|Workspace))$/i, holds = n => n.kind === 'node' && (HOLDER.test(n.category) || (n.labels || []).includes('Tenant'));
 const OWNER = ['accountid', 'account_id', 'aws_account_id', 'project_id', 'projectid', 'subscription_id', 'subscriptionId'];
 /** The account, project or organisation of each node, as [key, name] or null: itself, what its fields say, or the one it is linked to. */
 export function owners(G, nameOf = id => id) {
