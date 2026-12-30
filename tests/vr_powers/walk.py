@@ -117,6 +117,9 @@ def check_walk_hands(b, url):
         before = D.js(pg, "hash()")
         start(pg)
         pg.wait_for_function(f"{ST}.stop >= 2", timeout=20000)
+        D.js(pg, "dev.hands.right.poseId = 'point'")
+        pg.wait_for_timeout(400)
+        expect(not D.js(pg, ST)["held"], "a hand that points winds the time")
         D.js(pg, "dev.hands.right.poseId = 'fist'")
         pg.wait_for_function(f"{ST}.held")
         a = D.js(pg, ST)["p"]

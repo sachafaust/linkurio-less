@@ -113,6 +113,13 @@ def check_garbage_hands(b, url):
         aim_heap(pg, s["found"][0])
         D.pull(pg)
         pg.wait_for_function(f"{ST}.out >= 0")
+        D.T.tap_empty(pg)
+        pg.wait_for_function(f"{ST}.out === -1")
+        one = D.js(pg, f"(() => {{ const s = {ST}; return __vr.pickable({D.T.RIGHT}).find(i => s.green.includes(i) && !s.found.includes(i)) ?? -1; }})()")
+        if one >= 0:  # the hand moves while it pinches
+            aim_heap(pg, one)
+            D.js(pg, "async () => { trigger('right', 1); await new Promise(r => setTimeout(r, 120)); for (let i = 0; i < 10; i++) { dev.hands.right.position.x += 0.004; await new Promise(r => setTimeout(r, 15)); } trigger('right', 0); }")
+            pg.wait_for_function(f"{ST}.out >= 0", timeout=5000)
         D.press(pg, "power", "close", "left")
         D.settle(pg)
         home(pg)
