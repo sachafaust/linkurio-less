@@ -326,6 +326,17 @@ def check_city_changes(b, url):
         D.run(pg, "undo")
         pg.wait_for_function(f"n => {ST}.buildings === n", arg=n)
         expect(gone in st(pg)["doors"], "the door did not come back")
+        D.press(pg, "power", "street")
+        pg.wait_for_timeout(200)
+        away = st(pg)["focus"]
+        D.run(pg, "hide", ids=[away])  # the building that counts goes: another one takes its place, and the way to the street still works
+        pg.wait_for_function(f"n => {ST}.buildings < n", arg=n)
+        expect(st(pg)["focus"] not in (away, None), st(pg)["focus"])
+        D.press(pg, "power", "street")
+        pg.wait_for_timeout(300)
+        expect(abs(st(pg)["scale"] - 3) < 0.05, st(pg)["scale"])
+        D.run(pg, "undo")
+        pg.wait_for_function(f"n => {ST}.buildings === n", arg=n)
         D.run(pg, "fit")
         D.press(pg, "power", "close", "left")
         pg.wait_for_function("!__vr.S.power")

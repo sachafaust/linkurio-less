@@ -85,7 +85,7 @@ def tripwires(b, url, hand):
             pg.wait_for_function(f"{NOW}.heard > {was}")
         pg.wait_for_timeout(1200)
         D.shot(pg, f"tripwires-4-{who}")
-        expect("Every route rings" in D.ops(pg, "power"), D.ops(pg, "power"))
+        expect("routes that are shown ring" in D.ops(pg, "power") and "has more" in D.ops(pg, "power"), D.ops(pg, "power"))
         D.press(pg, "power", "again")
         D.press(pg, "power", "close")
         pg.wait_for_function("!__vr.S.power")
