@@ -78,7 +78,7 @@ export default {
       if (!climb) return; for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const on = s.tracked && holds(kit, s) && s.hit?.on !== 'panel', p = on && handAt(kit, s, v); if (held?.src === s.id) { if (!p) { goal = Math.round(at); held = null; kit.touch(); continue; } held.y0 = Math.min(held.y0, p.y); const by = Math.min(LIFT, 0.42 / (climb.length - 1)), x = (p.y - held.y0) / by; if (!held.up && x < 0.35) continue; if (!held.up) { held.up = true; at = 0; kit.cue('grab', { src: s.id }); } goal = at = Math.min(climb.length - 1, Math.max(0, x)); } else if (p && !held) held = { src: s.id, y0: p.y, up: false }; }
     }
     function reach(k, src) { seen = k; const i = climb[k]; if (k) kit.cue(k === climb.length - 1 ? 'arrive' : 'hop', { src }, { at: kit.worldOf(i, v).toArray(), pitch: k / 8, power: 1 }); kit.repaint(); kit.touch(); }
-    load(); build(); signs(); { const i = [...S.sel.nodes].map(id => G.index.get(id) ?? G.index.get(G.groupOf?.get(id))).find(x => x !== undefined && !G.hidden[x] && climbFrom(T, x)); if (i !== undefined) { own = true; show(climbFrom(T, i)); } else pick(0); at = still() ? goal : -1.2; } // first the floors, then the climb
+    load(); build(); signs(); kit.view.labelBudget(0); { const i = [...S.sel.nodes].map(id => G.index.get(id) ?? G.index.get(G.groupOf?.get(id))).find(x => x !== undefined && !G.hidden[x] && climbFrom(T, x)); if (i !== undefined) { own = true; show(climbFrom(T, i)); } else pick(0); at = still() ? goal : -1.2; } // first the floors, then the climb
 
     return {
       get rate() { return still() ? 400 : clock < 1.6 ? 4.5 : 8; }, positions: () => P, hide: [], uses: id => held?.src === id && held.up,
@@ -109,7 +109,7 @@ export default {
         return { text: `${plural(last, 'step')} up to ${short(name(climb[last]), 22)}`, sub: own ? `From ${short(name(climb[0]), 20)}, on your canvas` : `Climb ${turn + 1} of ${many} on your canvas`, keys };
       },
       state: () => ({ climb: climb && [...climb], at, goal, turn, own, climbs: T.climbs.length, counts: T.counts, floors: [...T.of], held: held && { ...held }, clock }),
-      stop() { [...tags, ...names, note].forEach(t => t.dispose()); for (const m of [glowing.mesh, edges.mesh, glass]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
+      stop() { kit.view.labelBudget(kit.captions()); [...tags, ...names, note].forEach(t => t.dispose()); for (const m of [glowing.mesh, edges.mesh, glass]) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
     };
     function keep() { const ids = climb.map(i => G.nodes[i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected the ${plural(ids.length, 'node')} of the climb`, ms: 5000 }); }
   },
