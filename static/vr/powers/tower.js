@@ -16,7 +16,7 @@ const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}
 // ---------- pure ----------------------------------------------------------------------------
 const named = re => n => [n?.category, ...(n?.labels || [])].some(w => re.test(w || ''));
 const isRight = named(/(Policy|PolicyStatement|Permission\w*|RoleBinding|Binding|KMSKey|GrantedRole|OAuthApp|S3Acl|InstanceProfile)$/i), isLogin = named(/(AccessKey|APIKey|KeyPair|Token|Certificate|ACCESS_KEY)$/i), isName = named(/(DNSZone|DNSRecord|NameServer|Domain)$/i), isOutside = named(/^(Internet|PublicIp|AWSElasticIPAddress|ElasticIPAddress|ExternalUser)$/i);
-const isDisk = named(/^(BlockStorage|EBSVolume|AWSEBSVolume|\w*FilesystemSnapshot|AzureDisk|GCPDisk)$/i);
+const isDisk = named(/^(BlockStorage|EBSVolume|AWSEBSVolume|\w*FilesystemSnapshot|AzureDisk|GCPDisk|VOLUME)$/i);
 /** 0 to 3, or -1 for a finding: it is about a place and is none. */
 export function floorOf(n) {
   if (isFinding(n)) return -1; if ((exposure(n?.props) === true || isOutside(n)) && !isName(n)) return 0; // the name of a site is public, and no door
@@ -41,7 +41,7 @@ export const zigzag = n => Array.from({ length: n }, (_, k) => (n < 2 ? 0 : (k %
 
 export default {
   name: 'tower', label: 'Attack tower', icon: 'SkillTower', line: 'How far up could an attacker climb?', rooms: ['graph'],
-  how: { controller: 'Squeeze a grip and raise your hand: the climb goes up with it. Point at any node and pull the trigger to climb from there.', hand: 'Close your hand and raise it: the climb goes up with it. Pinch any node to climb from there.', mouse: 'Press Up to go step by step, or click any node to climb from there.' },
+  how: { controller: 'Squeeze a grip and raise your hand: the climb goes up with it. Point at any node and pull the trigger to climb from there.', hand: 'Raise a closed hand to climb. Pinch any node to climb from there.', mouse: 'Press Up to go step by step, or click any node to climb from there.' },
   needs: kit => (kit.S.G.nodes.some((_, i) => !kit.S.G.hidden[i]) ? null : 'There are no nodes on your canvas yet'),
   start(kit) {
     const { THREE, S, graph } = kit, V = () => new THREE.Vector3(), v = V(), w = V(), still = () => !!kit.prefs.reduceMotion, light = kit.theme === 'light', tint = light ? INKS : COLORS, rgb = tint.map(c => new THREE.Color(c)), raw = tint.map(c => { const n = parseInt(c.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; });

@@ -5,6 +5,7 @@ import { drop, effect, glow, short, strips } from './_fx.js';
 import { causeOf, isCompute, isData, isFinding, isHolder, isIdentity, isKey, USED } from './_facts.js';
 import { actors, createWords, gone, plural, SAMPLE, seeded, timeIn } from './_figures.js';
 import { createTwist, holds, pressed } from './_hands.js';
+import { createSettle, putAway } from './_scenery.js';
 
 export const LEG = 1.7, STAND = 0.38; // seconds from one stop to the next, and the part of it that the figure stands still
 const PRINTS = 400, CORAL = '#ff7d70', AMBER = '#ffb04d', TEAL = '#2dd4bf', MIN = 60000, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16) / 255);
@@ -28,7 +29,7 @@ export function walksOf(G) {
   for (const [who, l] of all) { l.sort((a, b) => a.t - b.t); if (new Set(l.map(e => e.t)).size < 2) all.delete(who); } return all;
 }
 const worth = n => (isFinding(n) ? -2 : isData(n) ? 4 : isKey(n) ? 3.4 : isCompute(n) ? 3 : isIdentity(n) ? 2.6 : isHolder(n) ? -1 : 0.5);
-const verbOf = (n, k) => (!k ? 'signs in' : isHolder(n) ? 'opens the account' : isIdentity(n) ? (/Role/.test(n.category) ? 'takes a role' : 'acts as somebody else') : isKey(n) ? 'reads a secret' : isData(n) ? 'reads data' : isCompute(n) ? 'runs code' : 'looks around');
+const verbOf = (n, k) => (!k ? (isIdentity(n) ? 'signs in' : 'starts here') : isHolder(n) ? 'opens the account' : isIdentity(n) ? (/Role/.test(n.category) ? 'takes a role' : 'acts as somebody else') : isKey(n) ? 'reads a secret' : isData(n) ? 'reads data' : isCompute(n) ? 'runs code' : 'looks around');
 /** A way over real links that a made-up night can take: indexes of nodes, the start first. It looks for data, keys and machines, and for steps that can be told apart. */
 export function wayFrom(G, near, P, start, long = 6) {
   const far = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]); let beam = [{ way: [start], score: 0 }], best = beam[0];
@@ -74,12 +75,12 @@ export default {
   needs(kit) { const G = kit.S.G; return G.curves.some((c, k) => c.a !== c.b && !G.curveHidden[k]) ? null : 'There are no links on your canvas that anybody could walk along'; },
   start(kit) {
     const { THREE, S, pose } = kit, V = () => new THREE.Vector3(), words = createWords(kit), face = words.face, v = V(), a = V(), b = V(), feet = V(), m = new THREE.Matrix4(), twist = createTwist(kit), still = () => kit.prefs.reduceMotion, dark = kit.theme !== 'light';
-    let G = S.G, near = nearOf(G, { has: k => !!G.curveGrey?.[k] || gone(G, G.curves[k].a) || gone(G, G.curves[k].b) }); const real = walksOf(G), made = !real.size, sessions = new Map();
+    let G = S.G; const linked = () => nearOf(G, { has: k => !!G.curveGrey?.[k] || gone(G, G.curves[k].a) || gone(G, G.curves[k].b) }); let near = linked(), real = walksOf(G); const made = !real.size, sessions = new Map();
     const far = () => Math.max(0.5, pose.pos.length()) / pose.scale, ghost = createGhost(kit, { gap: () => far() * 0.02 }), dots = strips(THREE, kit.graph, 90, kit.head.pos, 4), bar = strips(THREE, kit.rig, 40, kit.head.pos, 6); for (const s of [dots, bar]) s.mesh.material.depthTest = false;
     const stepsOf = i => { if (!sessions.has(i)) sessions.set(i, made ? sampleWalk(G, near, S.rest, i) : real.has(i) ? [{ t: real.get(i)[0].t, to: i, verb: 'starts here', odd: null, start: true }, ...real.get(i)] : []); return sessions.get(i); };
     const people = made ? actors(G, near, S.sel).filter(i => stepsOf(i).length > 2) : [...new Set([...S.sel.nodes].map(id => G.index.get(id)).filter(i => real.has(i)))].concat([...real.keys()].sort((x, y) => real.get(y).length - real.get(x).length)).filter((x, k, l) => l.indexOf(x) === k);
     if (!people.length && made) people.push(...[...G.nodes.keys()].filter(i => !gone(G, i) && near[i].length).sort((x, y) => near[y].length - near[x].length).slice(0, 8)); if (!people.length) { words.dispose(); ghost.dispose(); drop(dots.mesh); drop(bar.mesh); return kit.refuse('There is nobody on your canvas who could walk'); }
-    let who = -1, steps = [], legs = [], p = 0, goal = null, place = S.rest, play = true, stop = -1, masks = null, held = null, drag = null, clock = 0, next = [], bare = new Map(), barOld = true, shown = '', turned = 0, wound = -9; // turned: how far the closed hand has turned, wound: when it did so last
+    let who = -1, steps = [], legs = [], p = 0, goal = null, place = S.rest, play = true, stop = -1, masks = null, held = null, drag = null, clock = 0, next = [], bare = new Map(), barOld = true, shown = '', turned = 0, wound = -9, again = Infinity; // again: when the stops take their places once more, turned: how far the closed hand has turned, wound: when it did so last
 
     /** A way between two stops, over the links that are drawn. */
     function legOf(i, j) {
@@ -120,7 +121,7 @@ export default {
     /** Where the ray of a hand or the mouse meets the line, 0 to 1, or null. */
     function onBar(s, tight = true) { if (!s?.ray) return null; kit.rig.worldToLocal(a.fromArray(s.ray.o)); b.fromArray(s.ray.d).transformDirection(m.copy(kit.rig.matrixWorld).invert()); const l = barAt(0, 0, V()), r = barAt(1, 0, V()), n = barAt(0.5, 0, V()).negate().normalize(), k = b.dot(n); if (Math.abs(k) < 1e-3) return null; const t = v.copy(l).sub(a).dot(n) / k; if (t < 0) return null; a.addScaledVector(b, t).sub(l); r.sub(l); const f = a.dot(r) / r.lengthSq(), off = a.addScaledVector(r, -f).length(); return tight && (off > 0.055 || f < -0.06 || f > 1.06) ? null : clamp(f, 0, 1); }
 
-    words.sample(made, -0.4, 0.1); begin(people[0]);
+    words.sample(made, -0.4, 0.1); const settle = createSettle(kit); settle.set(); begin(people[0]); const bring = putAway(kit); // the panel of the selection takes a third of the view. Without it there is more room
     return {
       hide: [bar.mesh], uses: id => held === id && clock - wound < 0.35 || drag?.src === id, // a closed hand that holds still may be the wrist that is turned for the way out
       intent(i) {
@@ -133,7 +134,7 @@ export default {
         kit.refuse(made ? 'Nobody can walk from there' : 'Your canvas has no times for this one', { src: i.src }); return true;
       },
       frame(dt) {
-        clock += dt; words.frame(dt); let hand = null;
+        clock += dt; words.frame(dt); if (clock < 2.5 && settle.moved()) { settle.set(); again = clock + 0.25; } if (clock > again) { again = Infinity; stage(); lay(); arrive(stop); barOld = true; } let hand = null;
         for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const on = s.tracked && holds(kit, s); let t = bare.get(s.id) || 0; t = on ? t + dt : 0; bare.set(s.id, t); if (t > (s.kind === 'hand' ? 0.12 : 0) && (held === s.id || !held && !hand)) hand = s; }
         if ((hand?.id || null) !== held) { if (hand) { if (hand.kind !== 'hand') pause(); turned = 0; twist.reset(hand.id); kit.cue('grab', { src: hand.id }); } else kit.cue('drop', { src: held }); held = hand?.id || null; barOld = true; kit.touch(); }
         if (hand) { const by = twist.step(hand); turned += by; if (Math.abs(by) > 0.003) wound = clock; if (by && (!play && goal === null || Math.abs(turned) > 0.15)) { pause(); wind(p + by * 1.25, hand.id); } } /* a hand that only hangs there half closed does not stop the walk */ if (drag) { const s = kit.source(drag.src); if (!s || !pressed(s)) { drag = null; barOld = true; } else { const f = onBar(s, false); if (f !== null) { const x = back(f); if (Math.abs(x - p) > 0.003) wind(x, drag.src); } } }
@@ -145,7 +146,9 @@ export default {
       },
       positions: () => place, rate: still() ? 400 : 6,
       paint(shown_) { if (masks) Object.assign(shown_, masks); },
-      changed(g, same) { if (!same) return false; G = g; near = nearOf(G); stage(); lay(); arrive(stop); return true; },
+      changed(g, same) { if (!same) return false; G = g; near = linked(); if (!steps.some(e => gone(G, e.to))) { stage(); lay(); arrive(stop); return true; }
+        real = walksOf(G); if (made === !!real.size) return false; sessions.clear(); const left = people.filter(i => !gone(G, i) && (made ? near[i].length : real.has(i)) && stepsOf(i).length > 1); if (!left.length) return false; people.splice(0, people.length, ...left); begin(left.includes(who) ? who : left[0]); return true; // a stop is hidden now: nobody walks over what is not there
+      },
       bar() {
         const e = steps[stop], odd = steps.filter(x => x.odd).length, many = steps.filter(x => !x.start).length, end = stop === steps.length - 1 && !play, who_ = short(name(who), 24); const text = end ? `${plural(many, 'step')} in ${lastsText(steps.at(-1).t - steps[0].t)}, ${odd} unusual` : `${made ? 'For example ' : ''}${clockText(e.t, long())} ${e.verb}${e.odd ? `, ${e.odd}` : ''}`;
         const how = { hand: 'Fist and turn to wind time', controller: 'Grip and turn to wind time', mouse: 'Drag the line of time' }[kit.kind()]; return { text, sub: made ? `${SAMPLE}. ${end ? 'Your canvas has no times' : how}` : end ? `${who_}, times in UTC, on your canvas` : `${who_}. ${how}`, keys: [
@@ -154,7 +157,7 @@ export default {
           { id: 'other', label: '\u00a0Another identity\u00a0', icon: 'AccountOutline', tip: 'Follow somebody else', off: people.length > 1 ? null : 'There is only one on your canvas', do: other }] };
       },
       state: () => ({ made, who, p, stop, play, held, drag: !!drag, steps: steps.map(e => ({ ...e })), prints: ghost.count, people: people.length, tags: words.list.filter(t => t.tag.mesh.visible).map(t => t.text), ghost: ghost.body.getWorldPosition(new THREE.Vector3()).toArray(), next: next.length, bar: [0, 0.5, 1].map(f => kit.rig.localToWorld(barAt(f, 0, V())).toArray()) }),
-      stop() { words.dispose(); ghost.dispose(); drop(dots.mesh); drop(bar.mesh); masks = null; },
+      stop() { bring(); words.dispose(); ghost.dispose(); drop(dots.mesh); drop(bar.mesh); masks = null; },
     };
   },
 };

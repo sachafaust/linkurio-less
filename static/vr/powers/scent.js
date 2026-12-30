@@ -5,6 +5,7 @@ import { rgb } from './_draw.js';
 import { exposure, isFinding, isHolder, severity } from './_facts.js';
 import { bareFist, short, strips } from './_fx.js';
 import { GLOW, RING, lights, trails } from './_mist.js';
+import { putAway } from './_scenery.js';
 import { createFacing, createTag } from './_tag.js';
 import { nearOf } from './_ways.js';
 
@@ -118,7 +119,7 @@ export default {
       const n = G.nodes.length, lit = new Uint8Array(n), one = new Uint8Array(n), halo = new Uint8Array(n); one[src] = 1; for (const i of path) lit[i] = halo[i] = 1; lit[src] = 1; let k = 0; for (const j of front) { lit[j] = 1; if (k++ < NAMES) halo[j] = 1; }
       masks = { selNodes: one, halo, dim: Uint8Array.from(lit, x => 1 - x), selCurves: null, haloCurves: null, pathCurves: null, dimCurves: new Uint8Array(G.curves.length).fill(1) }; kit.repaint();
     }
-    load(); { const id = S.sel.nodes.has(S.sel.last?.id) ? S.sel.last.id : [...S.sel.nodes][0], i = id == null ? -1 : G.index.get(id) ?? -1, b = bestStart(G, at); if (i >= 0 && !gone(i) && G.nodes[i].kind !== 'hub') from(i); else if (b) { why = b.why; from(b.i); } else from(G.nodes.findIndex((_, k) => !gone(k))); }
+    load(); { const id = S.sel.nodes.has(S.sel.last?.id) ? S.sel.last.id : [...S.sel.nodes][0], i = id == null ? -1 : G.index.get(id) ?? -1, b = bestStart(G, at); if (i >= 0 && !gone(i) && G.nodes[i].kind !== 'hub') from(i); else if (b) { why = b.why; from(b.i); } else from(G.nodes.findIndex((_, k) => !gone(k))); } const bring = putAway(kit); // the panel of the selection takes a third of the view
     function drop() { lifted = null; P.set(home, src * 3); kit.touch(); }
     return {
       get rate() { return lifted ? 20 : 7; }, positions: () => P,
@@ -144,7 +145,7 @@ export default {
       changed(g, same) { const id = G.nodes[src]?.id, old = path.map(i => G.nodes[i]?.id); load(); const i = G.index.get(id); if (i === undefined || gone(i)) return false; path = old.map(x => G.index.get(x)).filter(x => x !== undefined); from(i); return true; },
       /** For the tests. */
       state: () => ({ src, id: G.nodes[src].id, why, path: [...path], groups: now.groups.map(g => ({ label: g.label, kind: g.kind, value: g.value, to: g.to, power: g.power, more: g.more })), ends: [...now.ends.keys()], front: [...front], trails: count, lifted: !!lifted, next: next(), age: clock - t0 }),
-      stop() { tags.forEach(t => t.tag.dispose()); mist.dispose(); light.dispose(); crumbs.mesh.removeFromParent(); crumbs.mesh.geometry.dispose(); crumbs.mesh.material.dispose(); },
+      stop() { bring(); tags.forEach(t => t.tag.dispose()); mist.dispose(); light.dispose(); crumbs.mesh.removeFromParent(); crumbs.mesh.geometry.dispose(); crumbs.mesh.material.dispose(); },
     };
   },
 };

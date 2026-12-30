@@ -9,10 +9,10 @@ const MESSAGES = /(SNS|SQS|Event|Topic|PubSub|Webhook|Alarm)\w*Subscription$/i;
 export const holdsOthers = n => isHolder(n) && !MESSAGES.test(n?.category || '');
 /** One member speaks for a closed group. */
 export const factsOf = (G, n) => (n?.kind === 'group' ? G.doc?.nodes.get(n.members?.[0]) || n : n);
-/** The links that lead somewhere. That an account holds a thing is no way from it to all the others in there: else everything would be two links from everything. And that two machines have the same weakness does not link them. */
+/** The links that lead somewhere. That an account holds a thing is no way from it to all the others in there: else everything would be two links from everything. And that two machines have the same weakness does not link them. Wiz calls every link "related". */
 export function waysOf(G) {
   const hub = i => G.nodes[i].kind === 'hub', holds = G.nodes.map(n => holdsOthers(factsOf(G, n))), gone = i => G.grey?.[i] || hub(i) || isFinding(G.nodes[i]);
-  return nearOf(G, { has: k => { const c = G.curves[k]; return gone(c.a) || gone(c.b) || !!G.curveGrey?.[k] || (holds[c.a] || holds[c.b]) && /^(RESOURCE|CONTAINS|HAS_RESOURCE)$/i.test(c.type || ''); } });
+  return nearOf(G, { has: k => { const c = G.curves[k]; return gone(c.a) || gone(c.b) || !!G.curveGrey?.[k] || (holds[c.a] || holds[c.b]) && /^(RESOURCE|CONTAINS|HAS_RESOURCE|RELATED)$/i.test(c.type || ''); } });
 }
 
 /** Where things are seen from the head as it is now. x, y: tangents to the right and up from level, d: metres ahead. */

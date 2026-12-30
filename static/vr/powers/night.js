@@ -4,6 +4,7 @@ import { rgb } from './_draw.js';
 import { isFinding, isHolder, isWatcher, logged, owners } from './_facts.js';
 import { bareFist, drop, effect, short, strips } from './_fx.js';
 import { DOT, GLOW, RING, lights } from './_mist.js';
+import { putAway } from './_scenery.js';
 import { createFacing, createTag } from './_tag.js';
 
 export const LAYERS = [{ id: 'both', label: 'Both', say: 'logs or detection' }, { id: 'logs', label: 'Logs', say: 'logs' }, { id: 'detection', label: 'Detection', say: 'detection' }];
@@ -103,7 +104,7 @@ export default {
     function flip(i) { on = !on; since = clock; paint(); kit.cue(on ? 'whoosh' : 'notch', i || {}); kit.say({ text: on ? 'Lights out. What glows is watched' : 'Lights on. Once more, and it is night again', ms: 3500 }); kit.touch(); }
     function next() { layer = (layer + 1) % LAYERS.length; asked = -1; if (!on) on = true; show(); kit.cue('notch'); }
     function select() { const { of } = now(), t = tally(of), ids = G.nodes.filter((_, i) => of[i] === DARK || of[i] === UNKNOWN).map(n => n.id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected ${plural(ids.length, 'node')}: ${num(t.dark)} not watched, ${num(t.unknown)} not known`, ms: 6000 }); }
-    load(); kit.cue('whoosh');
+    load(); kit.cue('whoosh'); const bring = putAway(kit); // the panel of the selection takes a third of the view
     return {
       frame(dt) {
         clock += dt; busy.clear(); for (const s of kit.sources()) { if (s.kind === 'mouse') continue; let d = null; if (s.tracked && kit.palm(s, v)) { d = v.distanceTo(kit.head.pos); if (v.y < kit.head.pos.y - BROW.below) d += 1; } if (d !== null && d < BROW.near) busy.add(s.id); if (brow(s.id, d, dt)) flip({ src: s.id }); }
@@ -126,7 +127,7 @@ export default {
       changed(g, same) { asked = -1; if (g.nodes.length + 64 > glows.max) return false; load(); return true; },
       /** For the tests. */
       state: () => ({ on, k, layer: LAYERS[layer].id, of: [...now().of], why: now().why, areas: list, tally: tally(now().of), asked, tags: tags.map(t => t.text) }),
-      stop() { tags.forEach(t => t.dispose()); glows.dispose(); rings.dispose(); drop(dashes.mesh); drop(dome); drop(pit); },
+      stop() { bring(); tags.forEach(t => t.dispose()); glows.dispose(); rings.dispose(); drop(dashes.mesh); drop(dome); drop(pit); },
     };
   },
 };
