@@ -20,6 +20,9 @@ test('what is hidden carries no climb, and without an open door it starts on the
   const g = G(); g.hidden[1] = 1; assert.deepEqual(towerOf(g).climbs, []); const h = graph([node('AWSRole', { name: 'a' }), node('AWSS3Bucket')], [[0, 1]]), T = towerOf(h); assert.equal(T.low, 1); assert.deepEqual(climbFrom(T, 0), [0, 1]);
   const one = towerOf(graph([node('AWSLambda')], [])); assert.equal(one.low, one.top); assert.deepEqual(one.climbs, []);
 });
+test('Wiz: a disk is no prize, and a machine does not climb into the subscription that holds it', () => {
+  assert.equal(floorOf(node('VOLUME', { name: 'disk' })), 2); const g = graph([node('VIRTUAL_MACHINE', { exposed_internet: true }), node('SUBSCRIPTION', { name: 'a' }), node('SECRET_INSTANCE', { name: 'b' })], [[0, 1, 'related'], [1, 2, 'related']]); assert.deepEqual(towerOf(g).climbs, []);
+});
 test('places stay on their floor and behind the climb', () => {
   for (const n of [1, 5, 40, 900]) { const p = placesOn(n, 2.8, 0.86); assert.equal(p.length, n); assert.ok(p.every(([x, z]) => Math.abs(x) <= 1 && z >= 0.39 && z <= 0.93)); } assert.ok(zigzag(6).every(x => Math.abs(x) < 0.8)); assert.ok(zigzag(4)[0] < 0 && zigzag(4)[1] > 0);
 });
