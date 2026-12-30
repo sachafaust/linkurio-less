@@ -87,3 +87,24 @@ def check_across_page(b, url):
         return "it ends, and the graph stands in front"
     check("across: into VR while a power runs on the page", into, pg)
     pg.context.close()
+
+
+def check_across_selected(b, url):
+    """With a selection its panel takes a third of the view. It goes away while a skill of the hunter runs, and comes back."""
+    pg = D.page(b, url)
+
+    def away():
+        D.js(pg, "__vr.setSel({ nodes: new Set([__vr.id(5)]), edges: new Set(), last: { on: 'node', id: __vr.id(5) } })")
+        D.settle(pg)
+        for name in ("scent", "night", "walk"):
+            D.run(pg, "power", name=name)
+            pg.wait_for_function("n => __vr.S.power === n", arg=name)
+            pg.wait_for_timeout(500)
+            expect(not D.js(pg, "__vr.sel().nodes.length"), f"{name}: the selection still has its panel")
+            D.run(pg, "power")
+            D.settle(pg)
+            expect(D.js(pg, "__vr.sel().nodes.length") == 1, f"{name}: the selection is gone")
+        D.quiet(pg)
+        return "scent, night and walk"
+    check("across: the panel of the selection makes room", away, pg)
+    pg.context.close()

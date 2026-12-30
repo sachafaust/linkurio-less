@@ -132,6 +132,15 @@ def check_walk_hands(b, url):
         D.js(pg, "dev.hands.right.quaternion.set(0, 0, 0, 1)")
         tap_node(pg, D.js(pg, ST)["steps"][0]["to"])
         pg.wait_for_function(f"{ST}.stop === 0")
+        gone = D.js(pg, ST)["steps"][1]["to"]
+        D.run(pg, "hide", ids=[D.T.nid(pg, gone)])  # nobody walks over a node that is hidden
+        pg.wait_for_function("__vr.S.G.hidden.some(Boolean)")
+        pg.wait_for_timeout(300)
+        expect(not D.js(pg, "__vr.S.power") or all(e["to"] != gone for e in D.js(pg, ST)["steps"]), "it walks over a hidden node")
+        D.run(pg, "undo")
+        pg.wait_for_timeout(300)
+        if not D.js(pg, "__vr.S.power"):
+            start(pg)
         D.press(pg, "power", "close", "left")
         over(pg, before)
         return f"from {a:.1f} back to {z:.1f} by a turned fist"
