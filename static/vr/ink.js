@@ -23,6 +23,8 @@ export const LINES = {
   SkillCity: '~M3 20h18M5 20V9h5v11M12 20V4h6v16M7.5 12v.1M7.5 16v.1M15 8v.1M15 12v.1M15 16v.1',
   SkillShrink: '~M3 12h5M5.5 9l3 3l-3 3M21 12h-5M18.5 9l-3 3l3 3M9.8 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0',
   SkillBlueprint: '~M4 5h16v14H4zM4 10h16M10 10v9M15 5v5',
+  SkillMore: '~M5 5l7 7l-7 7M12 5l7 7l-7 7',
+  SkillFewer: '~M19 5l-7 7l7 7M12 5l-7 7l7 7',
   SkillAll: '~M5 5h.1M12 5h.1M19 5h.1M5 12h.1M12 12h.1M19 12h.1M5 19h.1M12 19h.1M19 19h.1',
   PinTack: '~M9 4h6l-1 7 3 3H7l3-3zM12 14v6',
 };

@@ -23,9 +23,9 @@ def use(b, url, hand):
         D.wait_open(pg, "model-layouts")
         D.run(pg, "model.close")
         D.settle(pg)
-        D.press(pg, "top", "powers")
+        D.press(pg, "strip", "powers")
         pg.wait_for_function("__vr.ui.dialog() === 'powers'", timeout=5000)
-        D.press(pg, "top", "powers")
+        D.press(pg, "strip", "powers")
         pg.wait_for_function("__vr.ui.dialog() === null", timeout=5000)
         D.quiet(pg)
         return "Fit and the camera keep the window, Layout takes its place, and its own key closes it"

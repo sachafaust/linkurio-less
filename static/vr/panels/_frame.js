@@ -28,7 +28,7 @@ const top = {
     icon({ id: 'redo', icon: 'ArrowRight', tip: 'Redo', do: cmd('redo'), off: S.busy ? BUSY : h?.canRedo ? null : 'Nothing to redo' });
     if (neo4j(m)) icon({ id: 'cypher', icon: 'CodeBracesBox', tip: 'Code a query', do: cmd('cypher.open') });
     icon({ id: 'shot', icon: 'Camera', tip: 'Take a screenshot. It counts to three first', do: cmd('shot.take') });
-    icon({ id: 'powers', icon: 'AutoFix', tip: 'Powers: special ways to handle the graph', on: !!S.power, do: cmd('dialog', { name: 'powers' }) });
+    icon({ id: 'peel', icon: 'Eye', tip: 'Peel away what is in front', on: !!S.mode?.peel, do: cmd('peel', { depth: S.mode?.peel ? null : 0.2 }) });
     icon({ id: 'more', icon: 'DotsHorizontal', tip: 'More', do: { open: 'background' }, on: S.mode?.menu?.kind === 'background' });
     const closed = S.prefs?.selPanel === 'closed' && (m.sel.nodes.size || m.sel.edges.size), fw = 5.6, right = l.pw - 0.8 - fw - (closed ? s : 0), several = (S.sources || []).length > 1, bx = several ? sourceKey(l, m, x + 0.4) + 0.6 : x + 7.5, bw = right - bx - 0.6;
     if (!several) l.put(S.view?.title || 'Untitled', x + 0.5, 2.4, { color: BAR.text, weight: 500, w: bx - x - 1.2 });
@@ -57,7 +57,8 @@ const TOOLS = [['point', 'Point', 'CrosshairsGps'], ['add', 'Add', 'PlusBoxMulti
 function stripCells(m) {
   const { S } = m, plain = m.data?.kind === 'mouse';
   const tool = S.mode?.tool || 'point';
-  return [...TOOLS.map(([name, label, icon]) => ({ id: name, label, icon, tip: label, on: tool === name, do: cmd('tool', { name }) })), { id: 'peel', label: 'Peel', icon: 'Eye', tip: 'Peel away what is in front', on: !!S.mode?.peel, do: cmd('peel', { depth: S.mode?.peel ? null : 0.2 }) },
+  return [...TOOLS.map(([name, label, icon]) => ({ id: name, label, icon, tip: label, on: tool === name, do: cmd('tool', { name }) })),
+    { id: 'powers', label: 'Powers', icon: 'AutoFix', tip: 'All powers and skills', on: !!S.power, do: cmd('dialog', { name: 'powers' }) },
     { id: 'close', label: 'Close', icon: 'Close', tip: 'Close the newest thing: menu, dialog, tool, selection', do: cmd('close') }, { id: 'commands', label: 'Commands', icon: 'FormatListBulleted', tip: 'Every command, by name', do: cmd('commands') }, { id: 'exit', label: plain ? '2D page' : 'Exit VR', icon: 'Home', do: cmd('exit') }];
 }
 const strip = {

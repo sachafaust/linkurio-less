@@ -7,10 +7,10 @@
 export const COLUMN = 6, DISH = 2.5, ARCH = 1.7, POCKETS = 3, ACTS = 5;
 const SIDE = 0.9, TAB = 4.7, row = (n, i, w, gap = 0.5) => { const cw = (w - 2 * SIDE - gap * (n - 1)) / n; return [SIDE + i * (cw + gap), cw]; };
 
-/** The hand that does not point: the disciplines as tabs on top, the seven places of the one that is open on the outer arc, the six layouts and Undo on the inner one. Its size and the layouts are the same for every tab. */
+/** powers: null leaves its place empty. The hand that does not point: the disciplines as tabs on top, the seven places of the one that is open on the outer arc, the six layouts and Undo on the inner one. Its size and the layouts are the same for every tab. */
 export function fan(looks, powers, tabs = []) {
   const w = COLUMN * Math.max(7, powers.length) + 2 * SIDE, d = tabs.length ? TAB - 1.3 : 0, zones = [], bow = x => ((x - w / 2) / (w / 2)) ** 2 * ARCH, put = (id, i, n, y, h) => { const cx = w / 2 + (i - (n - 1) / 2) * COLUMN, cy = y + d + bow(cx); zones.push({ id, x: cx - COLUMN / 2 + 0.05, y: cy - DISH - 0.3, w: COLUMN - 0.1, h, cx, cy }); };
-  tabs.forEach((id, i) => { const [x, cw] = row(tabs.length, i, w, 0.3), cx = x + cw / 2; zones.push({ id: `tab/${id}`, x, y: 0.55 + bow(cx), w: cw, h: TAB }); }); powers.forEach((id, i) => put(`start/${id}`, i, powers.length, 5.3, 8.5)); const low = [...looks.map(id => `layout/${id}`), 'undo']; low.forEach((id, i) => put(id, i, low.length, 16.3, 7.3));
+  tabs.forEach((id, i) => { const [x, cw] = row(tabs.length, i, w, 0.3), cx = x + cw / 2; zones.push({ id: `tab/${id}`, x, y: 0.55 + bow(cx), w: cw, h: TAB }); }); powers.forEach((id, i) => id && put(`start/${id}`, i, powers.length, 5.3, 8.5)); const low = [...looks.map(id => `layout/${id}`), 'undo']; low.forEach((id, i) => put(id, i, low.length, 16.3, 7.3));
   const cap = (text, y, warm) => ({ text, x: SIDE + 0.5, y: y + bow(4), w: 12, warm }); return { w, h: 21.8 + d + ARCH, zones, arch: ARCH, split: 11.4 + d, captions: [...(tabs.length ? [] : [cap('Powers', 0.75, true)]), cap('Layouts', 11.75 + d, false)] };
 }
 /** The hand that points: what is selected and what one can do with it, the three pockets, and four keys of one's own choice. */

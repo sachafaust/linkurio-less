@@ -29,14 +29,26 @@ def tabs(b, url, hand):
             expect(zones(pg) == at, "a layout moved")
             Gl.shot(pg, f"tab-{d}-{who}", 500)
         W.key(pg, "tab/science")
-        pg.wait_for_function("__vr.wear.board.powers.length === 7 && __vr.wear.board.powers[6].id === 'all'")
+        pg.wait_for_function("__vr.wear.board.powers.length === 7 && __vr.wear.board.powers[6].id === 'more'")
         return "four tabs, and nothing else moves"
     check(f"disciplines, {who}: the tabs", each, pg)
 
     def all_():
-        W.key(pg, "start/all")
-        D.wait_open(pg, "powers")
+        W.key(pg, "start/more")
+        pg.wait_for_function("__vr.wear.board.powers.at(-1).id === 'fewer'")
+        expect(js(pg, ROW) == ["motif", "worlds", "shape", "onion", "fewer"], js(pg, ROW))
+        pg.wait_for_timeout(500)
+        Gl.shot(pg, f"tab-more-{who}", 500)
+        W.key(pg, "start/fewer")
+        pg.wait_for_function("__vr.wear.board.powers.at(-1).id === 'more'")
+        W.key(pg, "start/more")
+        pg.wait_for_function("__vr.wear.board.powers.at(-1).id === 'fewer'")
+        W.key(pg, "tab/hunter")
+        W.key(pg, "tab/science")
+        pg.wait_for_function("__vr.wear.board.powers.at(-1).id === 'more'")
         W.down(pg)
+        D.press(pg, "strip", "powers")
+        D.wait_open(pg, "powers")
         D.settle(pg)
         D.shot(pg, f"disciplines-list-{who}")
         D.press(pg, "powers", "pin/onion")
@@ -49,7 +61,7 @@ def tabs(b, url, hand):
         run(pg, "panel.close", name="powers")
         pg.wait_for_function("!__vr.ui.dialog()")
         W.look(pg)
-        expect(js(pg, ROW) == ["faults", "gravity", "river", "rain", "ghosts", "onion", "all"], js(pg, ROW))
+        expect(js(pg, ROW) == ["faults", "gravity", "river", "rain", "ghosts", "onion", "more"], js(pg, ROW))
         W.down(pg)
         return "a pin puts it on the wrist, and the one chosen longest ago makes room"
     check(f"disciplines, {who}: the full list", all_, pg)
@@ -83,9 +95,30 @@ def tabs(b, url, hand):
             W.key(pg, "tab/" + d)
             pg.wait_for_function("d => __vr.store.prefs().discipline === d", arg=d)
             pg.wait_for_timeout(400)
+            if d == "science":
+                W.key(pg, "start/more")
+                pg.wait_for_timeout(400)
+                Gl.shot(pg, f"tab-plain-more-{who}")
             Gl.shot(pg, f"tab-plain-{d}-{who}")
         return "the panel without the gloves has the same tabs"
     check(f"disciplines, {who}: the plain panel", plain, pg)
+    def named():
+        run(pg, "pref", key="cuff", value=True)
+        run(pg, "commands")
+        D.wait_open(pg, "commands")
+        D.write(pg, "commands", "q", "data science")
+        D.settle(pg)
+        rows = [i for i in D.ids(pg, "commands") if i.startswith("cmd/")]
+        expect(len(rows) >= 5, rows)
+        D.shot(pg, f"disciplines-commands-{who}")
+        D.write(pg, "commands", "q", "onion")
+        D.settle(pg)
+        rows = [i for i in D.ids(pg, "commands") if i.startswith("cmd/")]
+        expect(len(rows) == 1, rows)
+        D.press(pg, "commands", rows[0])
+        pg.wait_for_function("__vr.S?.power === 'onion' || __vr.powers?.name === 'onion'", timeout=8000)
+        return "a skill starts from the list of commands"
+    check(f"disciplines, {who}: by name", named, pg)
     pg.context.close()
 
 

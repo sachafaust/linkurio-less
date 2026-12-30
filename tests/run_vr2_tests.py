@@ -743,7 +743,7 @@ def headset(b, url):
 
     def peel():
         clear(pg)
-        press(pg, "strip", "peel")
+        press(pg, "top", "peel")
         settle(pg)
         c0 = pg.evaluate("__vr.S.chip.count")
         run(pg, "peel", depth=pg.evaluate("__vr.view.pos.length()"))

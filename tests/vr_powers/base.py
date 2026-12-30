@@ -9,7 +9,7 @@ def check_base(b, url):
     def each():
         before = D.js(pg, "hash()")
         names = D.js(pg, "import('/vr/powers.js').then(m => m.POWERS.map(p => p.name))")
-        D.press(pg, "top", "powers")
+        D.press(pg, "strip", "powers")
         D.wait_open(pg, "powers")
         D.settle(pg)
         D.shot(pg, "power-list")

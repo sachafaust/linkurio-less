@@ -272,7 +272,7 @@ def test_the_bars_work_beside_a_dialog_that_only_offers_something(page):
     r = pg.evaluate("""async () => { const out = {}, hear = n => { const h = ui.hit(aim(...n)); return h?.zone?.id ?? null; }; const open = async n => { ui.ask(n, {}); await 0; paint(); };
       ui.register({ name: 'powers', slot: 'dialog', beside: true, title: 'Offers', size: [30, 10], layout() {} });
       await open('powers'); out.zoom = hear(['zoom', 'zoom-in']); tap('zoom', 'zoom-in'); paint(); out.stays = ui.dialog(); out.shot = hear(['top', 'shot']);
-      tap('top', 'powers'); await 0; paint(); out.toggles = ui.dialog(); await open('powers'); tap('toolbar', 'layout'); await 0; paint(); out.goes = ui.dialog();
+      tap('strip', 'powers'); await 0; paint(); out.toggles = ui.dialog(); await open('powers'); tap('toolbar', 'layout'); await 0; paint(); out.goes = ui.dialog();
       ui.register({ name: 'asks', slot: 'dialog', title: 'Asks', size: [30, 10], layout() {} }); await open('asks'); out.asks = hear(['zoom', 'zoom-in']); return out; }""")
     expect(r == {"zoom": "zoom-in", "stays": "powers", "shot": "shot", "toggles": None, "goes": None, "asks": None}, r)
 

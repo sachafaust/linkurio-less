@@ -73,8 +73,8 @@ export const SKILLS = DISCIPLINES.flatMap(d => d.list), ROW = 7;
 export const disciplineOf = id => DISCIPLINES.find(d => d.id === id) || DISCIPLINES[0], homeOf = name => DISCIPLINES.find(d => d.list.some(p => p.name === name)) || DISCIPLINES[0];
 /** The six of a long discipline that stand on the wrist: the chosen ones, in the order of the list. pins: names, or nothing for the first six. */
 export function pinned(d, pins) { if (d.list.length <= ROW) return d.list.map(p => p.name); const all = d.list.map(p => p.name), good = all.filter(n => pins?.includes(n)); for (const n of all) if (good.length < ROW - 1 && !good.includes(n)) good.push(n); return all.filter(n => good.includes(n)).slice(0, ROW - 1); }
-/** What stands on the wrist for a discipline: names, and 'all' at the end when there are more. */
-export const rowOf = (d, pins) => (d.list.length <= ROW ? pinned(d) : [...pinned(d, pins), 'all']);
+/** What stands on the wrist for a discipline: names. A long one has two pages, and its last place turns the page: 'more', or 'fewer' on the second one. null: an empty place. */
+export function rowOf(d, pins, second = false) { const first = pinned(d, pins); if (d.list.length <= ROW) return first; if (!second) return [...first, 'more']; const rest = d.list.map(p => p.name).filter(n => !first.includes(n)); return [...Array.from({ length: ROW - 1 }, (_, i) => rest[i] || null), 'fewer']; }
 let where = 'graph'; const said = new Map(); // the room the last power was started in
 /** A power with the words it has in this room. */
 export function inRoom(p, room) { if (!p || room !== 'model' || !p.schema) return p; if (!said.has(p)) said.set(p, { ...p, ...p.schema }); return said.get(p); }
