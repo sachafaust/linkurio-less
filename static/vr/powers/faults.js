@@ -139,7 +139,7 @@ export default {
     }
     // ---------- hands
     function grab() {
-      const two = bothHands(kit); if (!two || two.some(s => !(holds(kit, s) || pressed(s)) || !hold && s.hit?.on === 'panel')) { if (hold && (hold.gone ??= clock) + 0.15 < clock) { hold = null; if (pull < FLOOR) { goal = 0; S.moving = true; } else pull = Math.min(level, most()); kit.touch(); } return; }
+      const two = bothHands(kit); if (!two || two.some(s => !(holds(kit, s) || pressed(s)) || !hold && s.hit?.on === 'panel' && !(s.kind === 'hand' && holds(kit, s)) /* a pinch there presses a key, a fist does not */)) { if (hold && (hold.gone ??= clock) + 0.15 < clock) { hold = null; if (pull < FLOOR) { goal = 0; S.moving = true; } else pull = Math.min(level, most()); kit.touch(); } return; }
       const a = handAt(kit, two[0], v), d = a && handAt(kit, two[1], w) ? v.distanceTo(w) : null; if (d === null) return; if (!hold) { hold = { d, p: pull, ids: two.map(s => s.id) }; goal = null; kit.touch(); } hold.gone = null; if (ready) { pull = pullOf(hold.p, hold.d, d, most()); if (hold.p >= most() && d > hold.d) pull = most() + Math.min(0.45, (d - hold.d) / STEP); follow(hold.ids[0]); }
     }
     /** The pieces go by how far it is pulled. A little slack on both sides, so that a trembling hand does not flicker. */
