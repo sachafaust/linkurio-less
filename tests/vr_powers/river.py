@@ -33,6 +33,8 @@ def river(b, url, hand):
         s = D.js(pg, ST)
         expect(s["value"] == s["links"] == len(s["cut"]) and s["value"] >= 2 and len(s["notes"]) == 3, s)
         expect(f"Block these {s['links']}" in D.ops(pg, "power"), D.ops(pg, "power"))
+        more = D.js(pg, "async () => { const m = await import('/vr/powers/river.js'), s = __vr.powers.on.state(); return m.flowOf(m.netOf(__vr.S.G, true), s.s, s.t).value; }")
+        expect(s["round"] == (more > s["value"]) and s["round"] == ("not counting ways over accounts" in D.ops(pg, "power")), (more, s, D.ops(pg, "power")))
         return f"{s['value']} at the narrowest point, {len(s['nodes'])} nodes on the way"
     check(f"river: something to see at once, by {who}", begins, pg)
 
