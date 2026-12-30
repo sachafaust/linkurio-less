@@ -84,8 +84,8 @@ export default {
 
     /** The free part of the view as the wearer has it now: the chart stands upright in it, and stays there with the graph. */
     function stand() {
-      const R = kit.space.room(), c = Math.cos(R.g), s = Math.sin(R.g); D = 2.1; const l = Math.max(R.l, -0.74), r = Math.min(R.r, 0.74), mid = (l + r) / 2, at = (a, b) => rig.localToWorld(V().set(a * D, b * D, -D)), rise = b => (b * c + s) / (c - b * s); // a tangent of the tilted view as one of the level one
-      const low = rise(R.b) + 0.155, top = Math.min(rise(R.t) - 0.12, low + 0.66); wide = (r - l) * D; high = Math.max(0.4, (top - low) * D);
+      const R = kit.space.room(), c = Math.cos(R.g), s = Math.sin(R.g); D = 2.1; const l = Math.max(R.l, -0.74), r = Math.min(R.r, 0.74), mid = (l + r) / 2, at = (a, b) => rig.localToWorld(V().set(a * D, b * D, -D)), rise = b => (b * c - s) / (c + b * s); // a tangent of the tilted view as one of the level one
+      const low = rise(R.b) + 0.27, top = Math.min(rise(R.t) - 0.12, low + 0.66); wide = (r - l) * D; high = Math.max(0.4, (top - low) * D);
       const o = at(mid, low), x = at(mid + 1 / D, low).sub(o), y = at(mid, low + 1 / D).sub(o), z = V().crossVectors(x, y); m.makeBasis(x, y, z).setPosition(o); graph.updateWorldMatrix(true, false); box.matrix.copy(inv.copy(graph.matrixWorld).invert()).multiply(m); box.matrixWorldNeedsUpdate = true;
     }
     function load(id) {
@@ -168,7 +168,7 @@ export default {
       },
       paint(shown) { if (masks && G === S.G) Object.assign(shown, masks); },
       bar() {
-        const k = kit.kind(), one = nextAxis(), less = axis.value.length - axis.has - G.hidden.reduce((a, b) => a + (b ? 1 : 0), 0), silent = less > 0 && !['links', 'type', 'reach'].includes(axis.id) ? `Known for ${axis.has} of ${axis.has + less} on your canvas` : '', ids = falling ? [] : picked(), { bins } = plan, top = mostly(bins), usual = axis.kind === 'name' ? `Most common: ${short(bins[0].label, 26)}, ${bins[0].n}` : `Most have ${unitOf(spanOf(bins, top[0], top[1], axis.kind))}`, invite = k === 'mouse' ? 'Click a column to pick it' : k === 'hand' ? 'Pinch a column to pick it' : 'Pull the trigger on a column';
+        const k = kit.kind(), one = nextAxis(), less = axis.value.length - axis.has - G.hidden.reduce((a, b) => a + (b ? 1 : 0), 0), silent = less > 0 && !['links', 'type', 'reach'].includes(axis.id) ? `Known for ${axis.has} of ${axis.has + less} on your canvas` : '', ids = falling ? [] : picked(), { bins } = plan, top = mostly(bins), usual = axis.kind === 'name' ? `Most common: ${short(bins[0].label, 26)}, ${bins[0].n}` : `Most ${axis.id === 'used' ? 'were used' : axis.kind === 'age' ? 'are' : 'have'} ${unitOf(spanOf(bins, top[0], top[1], axis.kind))}`, invite = k === 'mouse' ? 'Click a column to pick it' : k === 'hand' ? 'Pinch a column to pick it' : 'Pull the trigger on a column';
         const keys = [{ id: 'next', label: `\u00a0Drop by ${short(one.short, 16)}\u00a0`, icon: 'SkillRain', tip: `Let it rain again, by ${one.short}`, off: axes.length > 1 ? null : 'Nothing else is known about enough of them', do: () => rain(one.id) }, { id: 'keep', label: '\u00a0Keep selected\u00a0', icon: 'Check', tip: 'Select the lit ones and go back to your graph', off: ids.length ? null : 'Pick a column first', do: keep }, down ? { id: 'home', label: 'Fly home', icon: 'Home', tip: 'Back to their places, the lit ones stay lit', do: () => home() } : { id: 'home', label: 'Rain again', icon: 'Refresh', tip: 'Back into the columns', do: () => rain(axis.id) }];
         if (falling || !P) return { text: axis.label, sub: 'Raining down into columns', keys }; const first = ids.length === 1 ? short(kit.nameOf(G.nodes[ids[0]].id), 26) : '';
         if (!down) return { text: ids.length ? range ? words(ids.length) : outWords() : axis.label, sub: ids.length ? `${first ? `${first}. ` : ''}Lit where they live on your canvas` : 'Nothing was picked. Let it rain again', keys };
