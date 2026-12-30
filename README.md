@@ -22,6 +22,7 @@ https://github.com/user-attachments/assets/8fcde493-f693-4d9c-865d-054a7d32f136
 | **Shockwave** | Punch a node and watch what it reaches, hop by hop. |
 | **Black hole** | Make a fist, and every node of one kind flies to you. |
 | **Powers on your wrist** | Look at the back of your hand for these and more, and for the layouts. |
+| **22 skills by discipline** | Three more tabs on the wrist, for data science, threat hunting and security engineering: an attack tower, dominoes, a city of your assets, and more. |
 
 It only reads: nothing you do in VR changes the database. No headset? The same graph opens [in 3D in any browser](#in-3d-and-vr-if-you-want-it), or in an emulated Quest.
 
@@ -152,12 +153,12 @@ What the 3D and VR page does differently from the 2D page:
 - **The quick wheel** has eight shortcuts. Hold the trigger or a pinch still on empty space for about half a second, move towards a slice, and let go. The same direction is always the same slice. Let go in the middle to cancel.
 - **Settings** is one board for hands, comfort, panels, look and sound, and it chooses the eight slices. **Start distance** says how far away the graph and the data schema stand at first, and after another layout or source: near, normal or far. Normal puts the data schema about three meters away, near puts it around you, and far shows all of it at once. Open it from the menu, the command palette, or the wheel. Every change shows at once, and **Everything back** undoes them all.
 - **Two gloves**, one with teal lights and one with amber. Turn a wrist to you, as to read a watch, and its menu unfolds out of the glove; the other hand presses it, with a ray or a fingertip. It holds still in the air, so your arm can rest, and it folds away when you turn the wrist back. An open menu stands in front of everything, also when you stand inside the graph. A press in its first quarter of a second does not count, as it may have opened under your finger.
-  - **The other hand** (the left one, or the right one when your main hand is the left) changes the picture. The outer row has the seven **powers**, the inner row has the six layouts and **Undo**: **Sphere** (**Around you** in the data schema), **Layers**, **Web**, **Star**, **Tree** and **Families**. One press each, and nothing is behind another page. The menu stays open after a layout, so you can try the next. Star and Tree begin at the selected node. While a power runs, the same turn of the wrist shows a large **Exit** and the keys of that power.
+  - **The other hand** (the left one, or the right one when your main hand is the left) changes the picture. At the top are four tabs: **Powers**, **Data science**, **Threat hunter** and **Security engineer**. The outer row has what belongs to the open tab, first the seven **powers**, and the inner row has the six layouts and **Undo**: **Sphere** (**Around you** in the data schema), **Layers**, **Web**, **Star**, **Tree** and **Families**. The layouts stay where they are in every tab. The menu stays open after a layout, so you can try the next. Star and Tree begin at the selected node. While a power runs, the same turn of the wrist shows a large **Exit** and the keys of that power.
   - **The hand that points** works with what you selected. It names the node and offers **Expand**, **Details**, **Bring here**, **Hide** and **Keep**; a category in the data schema has **Open links**, **Details**, **Bring here**, **Pull out** and **Clear**; with nothing selected there are **Source**, **Settings**, **Data schema**, **Redo** and **Help**. Below are your three pockets, **Path**, and four keys you choose in Settings. It asks for a longer look than the other wrist, and it stays shut while that hand presses or drags, for a moment after, and while a power runs.
   - On the back of each hand a small round display shows how many nodes are there, or what is selected. Settings has the gloves, plain panels in their place, or nothing. The six layouts are also under **Layout** in the lower bar, with where Star and Tree begin, the direction of Tree, and the preferences.
 - **Flick to fetch.** Drag a node that is far away and flick the controller up, or give a short pull with a bare hand: it flies to your hand with a card. Let go and it flies home; nothing changes. In the data schema select a category first.
 - **Pockets.** Let a fetched node go over your other wrist to keep it, or choose **Keep in a pocket** in its menu. It then stands on the wrist of the hand that points. Press it to go to it or to put it back on the canvas, or pull it out. **Path** looks for the route between two. **Take out of the pocket**, in the menu of the node, empties it. Pockets last as long as the browser tab.
-- **Powers**, on your other wrist and behind the wand in the bar, are seven other ways to look at the graph on your canvas. One runs at a time, and the graph itself does not change unless you choose to keep a result. They work on the graph and in the data schema, where **Powers** is in the lower bar.
+- **Powers**, on your other wrist and behind the wand in the bar, are other ways to look at the graph on your canvas: seven powers, and 22 [skills](#skills-by-discipline). One runs at a time, and the graph itself does not change unless you choose to keep a result. The seven powers work on the graph and in the data schema, where **Powers** is in the lower bar. The skills work on the graph.
   - **To get out**, press B or Y, at any moment and whatever your hands hold, or press **Exit**. Turn the wrist of your other hand to you: its menu shows a large Exit while a power runs. With the wrist display off in Settings, Exit hangs above the middle of your view instead.
   - **Snow globe**: the whole graph as a ball. Put an open hand under it, palm up, and it sits there; flick that hand or stroke the ball with the other one, and it spins. Hold it between two hands, palms facing each other or both pinching (both grips with controllers), and it is as large as the hands are apart: bring them together for a marble, open your arms and it fills the view. **Inside** on the wrist puts you in the middle of it.
   - **Shockwave**: hit a node, and a wave shows what it touches, one link at a time.
@@ -166,6 +167,43 @@ What the 3D and VR page does differently from the 2D page:
   - **Web shooter**: shoot two nodes, and pull the route between them to you.
   - **Black hole**: close your fist on a node, and all of its kind come to you.
   - **Director's frame**: look at another layer of the graph through a frame between your hands, for example what is open to the internet.
+- <a id="skills-by-discipline"></a>**Skills by discipline** are 22 more ways to look, in three tabs beside **Powers**. Each shows something by itself when it starts, says in the bar what it found, and tells you what to do with your hands.
+  - **To change the tab**, press it, or push the stick of the hand that wears the menu to the left or right. With bare hands you can also touch a fingertip of that hand with the other one: index, middle, ring and little finger wear the colors of the four tabs.
+  - **All 10** opens the full list. Data science has more skills than fit on the wrist, so six stand there. Press a **pin** in the list to choose which. The page remembers the tab and the pins.
+  - **What they know** is what is on your canvas and nothing else. A count means "on your canvas". Whether something is open to the internet, holds data, or looks like trash comes from the type and the properties of a node, and is a hint, not a proof.
+  - **Made-up samples.** Ghost walk, Shrink wrap and Blueprint need activity times, last-used times, or the tags of a deployment tool. When your canvas has them, they use them. When it has none, they show how they work on a sample, and say **Made-up sample** as long as they run.
+
+  | Data science | What it does | With your hands |
+  | --- | --- | --- |
+  | **Rule finder** | finds the rule that a few nodes share, and lets all nodes fly through its gates | press two or more nodes that belong together |
+  | **Fault lines** | cracks the graph into its groups; the links that hold them together glow | squeeze both hands and pull apart, or push together |
+  | **Gravity well** | a node bends the space, and what matters to it sinks deep | hold a node and pull it down |
+  | **River** | water runs from one node to another; the narrowest place glows red | drag from one node to the other |
+  | **Data rain** | nodes rain into columns by links, age or type; the far out ones get a frame | press a column; hold and throw down for the next property |
+  | **Ghost links** | dotted links where one may be missing, and real links that look odd | hold and twist your wrist for more or fewer |
+  | **Motif stamp** | finds every place with the same small shape, and says how often chance would make it | draw a shape over linked nodes |
+  | **Parallel worlds** | a copy of the graph to cut links in; random walks show what it changes | cut a link in the copy, then press empty space |
+  | **Shape shift** | slides from the layout by links to one by likeness; what is like nothing else gets a ring | hold and lift or lower |
+  | **Onion** | layers round the core of nodes that hold each other | squeeze and pull a layer off |
+
+  | Threat hunter | What it does | With your hands |
+  | --- | --- | --- |
+  | **Follow the scent** | trails to every node with the same trace: an address, an image, a key | press the end of a trail to follow it |
+  | **Night vision** | only what is watched glows; the largest dark areas have an outline | press a node to read who watches it |
+  | **Attack tower** | four floors, from getting in to doing damage, and the easiest climb | squeeze and raise your hand |
+  | **Garbage file** | a heap of what looks forgotten; what still reaches keys or data glows green | sweep through it, and pull a file out |
+  | **Evidence board** | cards and strings for a case: proven, open, or ruled out. It is still there the next time | press a card to judge it, a node to pin it |
+  | **Ghost walk** | a figure of light repeats the steps of an identity | hold and turn your wrist to wind the time |
+
+  | Security engineer | What it does | With your hands |
+  | --- | --- | --- |
+  | **Dominoes** | one row for each fix, one tile for each finding or open risk it closes | push the first tile |
+  | **Blast doors** | a wall between two groups, and the links that would break | slam down for another wall; press a red X to cut a door |
+  | **Tripwires** | sparks run along the ways to your data; a wire is a place to log | stretch a wire with both hands |
+  | **Asset city** | every asset is a building. Tall ones have many links, a red light is an open finding, and inside are nine rooms: who may enter, what it holds, its doors to others, and more | press a building to go in |
+  | **Shrink wrap** | a skin round what an identity may touch shrinks to what it used | make a fist, or squeeze the grip |
+  | **Blueprint** | the plan lies over what is there; what nobody planned rises off it | hold and move the plan |
+
 - **Powers in the data schema** work for Cartography and Wiz, in all six layouts. The schema itself never changes: when a power ends, the wall, its place, the layout, your selection and the types you pulled out are as before. While one runs, your selection waits, Undo does not reach the schema, and any command that changes the wall ends the power first.
   - **Snow globe**: the whole schema shrinks to a ball between your hands, with every type and link on it. It sits on an open hand, spins and changes its size as on the graph. **Round you** on the wrist lets it stand around you again.
   - **Shockwave**: hit a type and see what it links to, step by step, in either direction, with the number of types for each step.
@@ -394,7 +432,7 @@ Rebuild the snapshot from a Cartography checkout with `sh tools/cartography_fixt
 | `static/vr-next.html`, `static/vr/main.js` | the 3D and VR page: state, frame loop, and `run()`, the one place where a command is carried out |
 | `static/vr/input.js`, `hands.js`, `flat.js`, `emulate.js` | one table of gestures; controllers and hands; mouse and keyboard; the emulated headset |
 | `static/vr/doc.js`, `ops.js`, `store.js`, `select.js`, `path.js` | the graph document, edits with undo, what is kept in the browser and exported, selections, routes |
-| `static/vr/powers.js`, `exit.js`, `powers/`, `panels/powers.js` | the powers, one file each, and the way out of them |
+| `static/vr/powers.js`, `exit.js`, `powers/`, `panels/powers.js` | the powers and the skills, one file each, their disciplines, and the way out of them. A file whose name begins with `_` is shared by several |
 | `static/vr/view.js`, `sim.js`, `space.js`, `tools.js`, `fan.js`, `style.js` | drawing, layouts and physics, fitting the graph between the panels, lasso and strands, colors and icons |
 | `static/vr/schema.js`, `_map.js`, `signs.js`, `panels/datamodel.js` | the data schema room: the wall, its districts and their names, the shelves of Layers, its panels |
 | `static/vr/wheel.js`, `shortcuts.js`, `panels/settings.js` | the quick wheel, the shortcuts it can hold, and the settings board |
