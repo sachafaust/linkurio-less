@@ -147,3 +147,31 @@ def check_blueprint_mouse(b, url):
         return f"a drag slides it by {s['slide'][0]:.2f}"
     check("blueprint: the mouse", mouse, pg)
     pg.context.close()
+
+
+def check_blueprint_still(b, url):
+    pg = D.page(b, url)
+
+    def still():
+        D.run(pg, "pref", key="reduceMotion", value=True)
+        before = D.js(pg, "hash()")
+        start(pg)
+        pg.wait_for_timeout(300)
+        s = D.js(pg, ST)
+        expect(s["up"] == 1 and s["slide"] == [0, 0], s)
+        D.run(pg, "close")
+        over(pg, before)
+        D.js(pg, "() => __vr.app.ops.runQuery('MATCH (n)-[r]->(m) RETURN n, r, m LIMIT 900')")
+        pg.wait_for_function("__vr.S.G.nodes.length > 400", timeout=20000)
+        D.settle(pg)
+        before = D.js(pg, "hash()")
+        start(pg)
+        pg.wait_for_timeout(600)
+        s = D.js(pg, ST)
+        D.shot(pg, "blueprint-many")
+        expect(s["drawn"] == 220 and s["planned"] > 300 and "Shows 220 of" in D.ops(pg, "power"), s)
+        D.run(pg, "close")
+        over(pg, before)
+        return "the sheet lies there at once, and shows a part of a large canvas"
+    check("blueprint: reduced motion", still, pg)
+    pg.context.close()

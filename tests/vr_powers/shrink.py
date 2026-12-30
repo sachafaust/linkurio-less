@@ -147,3 +147,23 @@ def check_shrink_mouse(b, url):
         return "a click on the identity squeezes"
     check("shrink: the mouse", mouse, pg)
     pg.context.close()
+
+
+def check_shrink_still(b, url):
+    pg = D.page(b, url)
+
+    def still():
+        D.run(pg, "pref", key="reduceMotion", value=True)
+        before = D.js(pg, "hash()")
+        start(pg)
+        pg.wait_for_timeout(300)
+        expect(D.js(pg, ST)["grow"] == 1, "it grows")
+        D.press(pg, "power", "squeeze", "left")
+        pg.wait_for_timeout(150)
+        s = D.js(pg, ST)
+        expect(s["k"] == 1 and s["landed"], s)
+        D.run(pg, "close")
+        over(pg, before)
+        return "tight at once"
+    check("shrink: reduced motion", still, pg)
+    pg.context.close()

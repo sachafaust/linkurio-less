@@ -28,7 +28,7 @@ export function walksOf(G) {
   for (const [who, l] of all) { l.sort((a, b) => a.t - b.t); if (new Set(l.map(e => e.t)).size < 2) all.delete(who); } return all;
 }
 const worth = n => (isFinding(n) ? -2 : isData(n) ? 4 : isKey(n) ? 3.4 : isCompute(n) ? 3 : isIdentity(n) ? 2.6 : isHolder(n) ? -1 : 0.5);
-const verbOf = (n, k) => (!k ? 'signs in' : isHolder(n) ? 'opens the account' : isIdentity(n) ? 'takes a role' : isKey(n) ? 'reads a secret' : isData(n) ? 'reads data' : isCompute(n) ? 'runs code' : 'looks around');
+const verbOf = (n, k) => (!k ? 'signs in' : isHolder(n) ? 'opens the account' : isIdentity(n) ? (/Role/.test(n.category) ? 'takes a role' : 'acts as somebody else') : isKey(n) ? 'reads a secret' : isData(n) ? 'reads data' : isCompute(n) ? 'runs code' : 'looks around');
 /** A way over real links that a made-up night can take: indexes of nodes, the start first. It looks for data, keys and machines, and for steps that can be told apart. */
 export function wayFrom(G, near, P, start, long = 6) {
   const far = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]); let beam = [{ way: [start], score: 0 }], best = beam[0];

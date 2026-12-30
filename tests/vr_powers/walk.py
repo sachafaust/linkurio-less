@@ -162,3 +162,23 @@ def check_walk_mouse(b, url):
         return "the line of time follows the mouse"
     check("walk: the mouse", mouse, pg)
     pg.context.close()
+
+
+def check_walk_still(b, url):
+    pg = D.page(b, url)
+
+    def still():
+        D.run(pg, "pref", key="reduceMotion", value=True)
+        before = D.js(pg, "hash()")
+        start(pg)
+        pg.wait_for_timeout(300)
+        s = D.js(pg, ST)
+        expect(not s["play"] and s["stop"] == len(s["steps"]) - 1, s)
+        D.press(pg, "power", "play", "left")
+        pg.wait_for_timeout(300)
+        expect(D.js(pg, ST)["stop"] == len(s["steps"]) - 1, "it walks")
+        D.run(pg, "close")
+        over(pg, before)
+        return "the whole way is there at once"
+    check("walk: reduced motion", still, pg)
+    pg.context.close()

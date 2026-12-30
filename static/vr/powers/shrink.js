@@ -51,9 +51,9 @@ export default {
   start(kit) {
     const { THREE, S, pose, graph } = kit, V = () => new THREE.Vector3(), words = createWords(kit), v = V(), w = V(), C = V(), still = () => kit.prefs.reduceMotion, dark = kit.theme !== 'light', RED = dark ? '#ff7d70' : '#cf4433', TEAL = dark ? '#2dd4bf' : '#148f8a', GREY = dark ? '#727a86' : '#a4a9b0';
     let G = S.G, near = nearOf(G, { has: k => !!G.curveGrey?.[k] || gone(G, G.curves[k].a) || gone(G, G.curves[k].b) }); const picked = new Set([...S.sel.nodes].map(id => G.index.get(id))), all = actors(G, near, S.sel), when = today(G), book = bookOf(G), real = new Map(all.map(i => [i, accessOf(G, i, when, book)]).filter(([, l]) => known(l))), made = !real.size, cache = new Map();
-    const useOf = i => { if (!cache.has(i)) cache.set(i, made ? sampleUse(G, near, i) : (real.get(i) || accessOf(G, i, when, book)).slice().sort((a, b) => (b.state === 'used') - (a.state === 'used')).slice(0, MOST)); return cache.get(i); };
+    const useOf = i => { if (!cache.has(i)) cache.set(i, made ? sampleUse(G, near, i) : (real.get(i) || accessOf(G, i, when, book)).slice().sort((a, b) => (b.state === 'used') - (a.state === 'used') || (b.state === 'old') - (a.state === 'old'))); return cache.get(i); };
     const people = made ? all.filter(i => useOf(i).length > 3) : [...real.keys()].sort((a, b) => picked.has(b) - picked.has(a) || real.get(b).length - real.get(a).length); if (!people.length) { words.dispose(); return kit.refuse('Nobody on your canvas has links to more than three things'); }
-    let who = -1, list = [], num = {}, tight = false, k = 0, speed = 0, held = null, grow = 0, clock = 0, U = new Float32Array(0), fallen = 0, spots = [], heap = [], turns = [], place = S.rest, size = 0.3, basis = new THREE.Matrix4(), masks = null, said = '', greyed = -1; const since = new Map(), R3 = [V(), V(), V()];
+    let who = -1, all_ = [], list = [], num = {}, tight = false, k = 0, speed = 0, held = null, grow = 0, clock = 0, U = new Float32Array(0), fallen = 0, down = 0, spots = [], heap = [], turns = [], place = S.rest, size = 0.3, basis = new THREE.Matrix4(), masks = null, said = '', greyed = -1; const since = new Map(), R3 = [V(), V(), V()];
 
     const geo = new THREE.IcosahedronGeometry(1, 9), N = geo.attributes.position.count, aR = new THREE.BufferAttribute(new Float32Array(N * 2), 2), aBar = new Float32Array(N * 3); for (let i = 0; i < N; i++) aBar[i * 3 + i % 3] = 1; geo.setAttribute('aR', aR); geo.setAttribute('aBar', new THREE.BufferAttribute(aBar, 3));
     const u = { uK: { value: 0 }, uGrow: { value: 0 }, uT: { value: 0 }, uDark: { value: dark ? 1 : 0 }, uA: { value: V().set(...rgb(RED)) }, uB: { value: V().set(...rgb(TEAL)) } }, skin = effect(THREE, graph, geo, new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKIN_VS, fragmentShader: SKIN_FS, side: THREE.DoubleSide, depthTest: false, ...glow(THREE) }), 3.5); skin.matrixAutoUpdate = false;
@@ -62,7 +62,7 @@ export default {
     /** From the ball, whose radius is 1, to the space of the graph: wider than high, and not as deep. */
     const inBall = (p, out) => out.copy(C).addScaledVector(R3[0], p[0]).addScaledVector(R3[1], p[1]).addScaledVector(R3[2], p[2]);
     function begin(i, src) {
-      who = i; list = useOf(i); num = countOf(list); tight = false; k = speed = grow = 0; fallen = 0; U = new Float32Array(list.length); spots = ballOf(list); heap = heapOf(num.go); let h = 0; turns = list.map((o, n) => (o.state === 'old' ? { at: 0.22 + 0.68 * ((n * 0.618) % 1), slot: h++ } : null)); place = S.rest.slice(); greyed = -1;
+      who = i; all_ = useOf(i); list = all_.slice(0, MOST); num = countOf(all_); tight = false; k = speed = grow = 0; fallen = 0; U = new Float32Array(list.length); spots = ballOf(list); down = list.filter(o => o.state === 'old').length; heap = heapOf(down); let h = 0; turns = list.map((o, n) => (o.state === 'old' ? { at: 0.22 + 0.68 * ((n * 0.618) % 1), slot: h++ } : null)); place = S.rest.slice(); greyed = -1;
       const R = words.room, y = R.b + 0.2 + (R.t - R.b - 0.2) * 0.5, high = Math.min(0.29, (R.t - R.b - 0.2) * 0.5), D = Math.max(1.15, pose.pos.length() * 0.72); words.spot((R.l + R.r) / 2, y, D, C); words.face.update(); size = high * words.face.at(C); R3[0].copy(words.face.r).multiplyScalar(size * WIDE); R3[1].copy(words.face.u).multiplyScalar(size); R3[2].copy(words.face.f).multiplyScalar(size * DEEP);
       const round = kit.view.radius(who) / size, gap = Math.max(0.1, round * 1.6), used = spots.filter((_, n) => list[n].state !== 'old'), P = geo.attributes.position, d = [0, 0, 0]; for (let n = 0; n < N; n++) { const l = Math.hypot(P.getX(n), P.getY(n), P.getZ(n)); d[0] = P.getX(n) / l; d[1] = P.getY(n) / l; d[2] = P.getZ(n) / l; aR.setXY(n, skinAt(d, spots, 0.86, gap), skinAt(d, used, 0.2 + round, gap)); } aR.needsUpdate = true;
       skin.matrix.makeBasis(...R3).setPosition(C); words.only(id => id === 'sample'); tell(); paint(); if (still()) grow = 1; else kit.cue('whoosh', { src }, { at: v.copy(C).applyMatrix4(graph.matrixWorld).toArray() }); kit.touch();
@@ -72,7 +72,7 @@ export default {
     function tell() {
       const now = k > 0.85 ? 'tight' : 'loose'; if (now === said && words.list.some(t => t.id === 'used')) return; said = now;
       words.set('used', `${num.used} used`, { edge: TEAL, deg: 2.5, rank: 1, slot: now === 'tight' ? 7 : 0, must: true, at: p => (k > 0.85 ? inBall([-0.42, 0, 0.1], p) : inBall([0, -0.34, 0.2], p)) });
-      if (now === 'loose') { words.drop('go'); words.set('all', `Has ${num.all}`, { edge: RED, deg: 2.5, rank: 2, slot: 4, must: true, at: p => inBall([0.74, 0.74, 0], p) }); } else { words.drop('all'); if (num.go) words.set('go', `${num.go} can go`, { edge: '#8b939e', deg: 2.5, rank: 2, slot: 6, must: true, at: p => heapAt(Math.min(num.go, Math.ceil(Math.sqrt(num.go * 7))) - 1, p) }); }
+      if (now === 'loose') { words.drop('go'); words.set('all', `Has ${num.all}`, { edge: RED, deg: 2.5, rank: 2, slot: 4, must: true, at: p => inBall([0.74, 0.74, 0], p) }); } else { words.drop('all'); if (num.go) words.set('go', `${num.go} can go`, { edge: '#8b939e', deg: 2.5, rank: 2, slot: 6, must: true, at: p => heapAt(Math.min(down, Math.ceil(Math.sqrt(down * 7))) - 1, p) }); }
       words.keep(list.filter(o => o.state === 'used').map(o => o.i)); kit.touch();
     }
     const heapAt = (n, out) => { const h = heap[n] || [0, 0], g = Math.max(0.15, kit.view.radius(who) * 2.6 / size); return inBall([h[0] * g / WIDE, -1.14 + h[1] * g, 0.1], out); };
@@ -82,7 +82,7 @@ export default {
     }
     function squeeze(on, src) { if (on === tight) return; tight = on; kit.cue(on ? 'grab' : 'drop', { src }); kit.touch(); }
     const next = () => begin(people[(people.indexOf(who) + 1) % people.length]);
-    function keep() { const ids = list.filter(o => o.state === 'old').map(o => G.nodes[o.i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: made ? `Selected ${plural(ids.length, 'node')} of the made-up sample` : `Selected ${plural(ids.length, 'node')} with no use in ${DAYS} days`, ms: 6000 }); }
+    function keep() { const ids = all_.filter(o => o.state === 'old').map(o => G.nodes[o.i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: made ? `Selected ${plural(ids.length, 'node')} of the made-up sample` : `Selected ${plural(ids.length, 'node')} with no use in ${DAYS} days`, ms: 6000 }); }
 
     words.sample(made, -0.42, 0.2); begin(people[0]);
     return {
@@ -101,14 +101,14 @@ export default {
         let n = 0; place[who * 3] = S.rest[who * 3] + (C.x - S.rest[who * 3]) * g; place[who * 3 + 1] = S.rest[who * 3 + 1] + (C.y - S.rest[who * 3 + 1]) * g; place[who * 3 + 2] = S.rest[who * 3 + 2] + (C.z - S.rest[who * 3 + 2]) * g; ties.begin(); from[0] = place[who * 3]; from[1] = place[who * 3 + 1]; from[2] = place[who * 3 + 2];
         for (let j = 0; j < list.length; j++) { const o = list[j], q = o.i * 3, t = turns[j]; if (t) { const off = k > t.at; U[j] = still() ? +off : clamp(U[j] + (off ? dt : -dt) / FALL, 0, 1); if (off) n++; } inBall(spots[j], v); if (U[j] > 0) { heapAt(t.slot, w); const f = U[j]; v.lerp(w, f * f * (2 - f)); if (f < 1) v.addScaledVector(R3[0], Math.sin(f * Math.PI) * 0.16 * Math.sign(spots[j][0] || 1)); }
           place[q] = S.rest[q] + (v.x - S.rest[q]) * g; place[q + 1] = S.rest[q + 1] + (v.y - S.rest[q + 1]) * g; place[q + 2] = S.rest[q + 2] + (v.z - S.rest[q + 2]) * g; const a = (1 - U[j] * 1.6) * g; if (a > 0.02) { to[0] = place[q]; to[1] = place[q + 1]; to[2] = place[q + 2]; const used = o.state === 'used'; ties.add(from, to, used ? cUsed : cOld, size * (used ? 0.008 : 0.004), a * (used ? 0.9 : 0.35)); } }
-        ties.end(); if (n !== fallen) { if (n > fallen) kit.cue('notch', { src: held?.src }, { pitch: n / Math.max(1, num.go), power: 1.3 }); fallen = n; } if (greyed !== fallen) paint(); words.frame(dt);
+        ties.end(); if (n !== fallen) { if (n > fallen) kit.cue('notch', { src: held?.src }, { pitch: n / Math.max(1, down), power: 1.3 }); fallen = n; } if (greyed !== fallen) paint(); words.frame(dt);
       },
       paint(shown) { if (masks) Object.assign(shown, masks); },
       changed(g, same) { if (!same) return false; G = g; near = nearOf(G); paint(); return true; },
       undo() { if (!tight) return false; squeeze(false); return true; },
       bar() {
         const now = tight || held && !held.was, more = num.open ? `, ${num.open} not known` : '', text = `${made ? 'For example: has' : 'Has'} ${num.all}, used ${num.used}${now ? `: ${num.go} can go` : ''}${more}`, how = { hand: now ? 'A fist loosens it' : 'Make a fist to squeeze', controller: now ? 'The grip loosens it' : 'Squeeze the grip', mouse: now ? 'Press Loosen to see all' : 'Press Squeeze' }[kit.kind()];
-        return { text, sub: `${made ? SAMPLE : `${name(who)}, on your canvas`}. ${how}`, keys: [
+        return { text, sub: `${made ? SAMPLE : `${name(who)}, on your canvas`}. ${all_.length > MOST ? `Shows ${MOST} of them` : how}`, keys: [
           { id: 'squeeze', label: tight ? 'Loosen' : 'Squeeze', icon: tight ? 'ArrowExpandAll' : 'ArrowCollapseAll', on: tight, tip: tight ? 'Show all it may touch again' : 'Shrink it to what was used', do: () => squeeze(!tight) },
           { id: 'next', label: '\u00a0Next identity\u00a0', icon: 'AccountOutline', tip: 'Somebody else on your canvas', off: people.length > 1 ? null : 'There is only one on your canvas', do: next },
           { id: 'keep', label: '\u00a0Select what can go\u00a0', icon: 'Check', tip: 'Keep them as the selection', off: num.go ? null : 'Everything was used', do: keep }] };
