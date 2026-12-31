@@ -70,11 +70,16 @@ def lens(b, url, hand):
             i = node(pg)
             expect(i >= 0, "no node can be pointed at")
             want = D.js(pg, "i => __vr.S.G.nodes[i].id", i)
-            aim_node(pg, i)
-            D.T.pull(pg)
-            pg.wait_for_timeout(500)
+            for i in D.js(pg, "o => __vr.pickable(o).filter(i => __vr.S.G.nodes[i].kind === 'node')", RIGHT)[::3][:12]:  # what the power draws may hang before one
+                want = D.js(pg, "i => __vr.S.G.nodes[i].id", i)
+                aim_node(pg, i)
+                D.T.pull(pg)
+                pg.wait_for_timeout(500)
+                if D.js(pg, "__vr.S.sel.nodes.size"):
+                    break
             now = {"sel": D.js(pg, "[...__vr.S.sel.nodes]"), "card": D.js(pg, CARD), "power": D.js(pg, "__vr.S.power")}
             expect(now["power"] == name and now["card"] and now["sel"], f"a press shows no attributes: {now}, wanted {want}")
+            expect(not D.js(pg, "__vr.ui.menuOpen()"), "a press covers what the power shows with a menu")
             did.append("attributes" if now["sel"] == [want] else "attributes of the one in front")
             D.shot(pg, f"onlens-{name}-{who}")
             rest_hands(pg)
@@ -161,3 +166,46 @@ def check_lens_edges(b, url):
     check("lens: the ring of time follows a new step", pins, pg)
     D.quiet(pg)
     pg.context.close()
+
+
+def check_schema_lens(b, url):
+    """The same in the data schema: a type is read, its menu opens, and the wall is as before afterwards."""
+    for hand in (False, True):
+        pg = D.page(b, url, hand=hand)
+        who = "hand" if hand else "controller"
+        D.run(pg, "model.open")
+        pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy && !__vr.S.looking", timeout=30000)
+        D.settle(pg)
+        for name in D.js(pg, "import('/vr/powers.js').then(m => m.SKILLS.filter(p => m.canUse(p, 'model')).map(p => p.name))"):
+            def one():
+                D.js(pg, "__vr.setSel(null)")
+                before = D.js(pg, "hash()")
+                rest_hands(pg)
+                D.run(pg, "power", name=name)
+                pg.wait_for_function("n => __vr.S.power === n", arg=name, timeout=8000)
+                still(pg)
+                i = D.js(pg, "o => __vr.pickable(o)[0] ?? -1", RIGHT)
+                expect(i >= 0, "no type can be pointed at")
+                aim_node(pg, i)
+                if not hand:
+                    D.T.tap_key(pg, "right", "a")
+                    pg.wait_for_function("__vr.ui.menuOpen()", timeout=3000)
+                    D.js(pg, "__vr.ui.closeMenu()")
+                    D.js(pg, "__vr.setSel(null)")
+                    still(pg)
+                    i = D.js(pg, "o => __vr.pickable(o)[0] ?? -1", RIGHT)
+                    aim_node(pg, i)
+                D.T.pull(pg)
+                pg.wait_for_timeout(500)
+                now = {"sel": D.js(pg, "[...__vr.S.sel.nodes]"), "power": D.js(pg, "__vr.S.power"), "cards": D.js(pg, "__vr.ui.list?.filter(p => p.visible).map(p => p.name) || []")}
+                expect(now["power"] == name and now["sel"] and D.js(pg, "__vr.ui.panel('model-card').visible"), f"a type cannot be read: {now}")
+                D.shot(pg, f"onlens-schema-{name}-{who}")
+                D.js(pg, "__vr.ui.closeMenu()")
+                D.run(pg, "power")
+                pg.wait_for_function("!__vr.S.power")
+                D.settle(pg)
+                expect(D.js(pg, "hash()") == before and not D.js(pg, "__vr.S.sel.nodes.size"), "it left something behind")
+                return "read"
+            check(f"lens: the data schema works under {name} by {who}", one, pg)
+        D.quiet(pg)
+        pg.context.close()

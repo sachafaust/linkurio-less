@@ -359,16 +359,16 @@ def check_schema_cost(b, url):
         leave(pg, "close")
         expect(D.js(pg, "__vr.S.sel.nodes.size") == n, "another selection came back")
         go(pg, "globe")
-        D.run(pg, "model.whole")  # the wall changes: the power ends first
-        D.settle(pg)
-        s = D.js(pg, "[__vr.S.power, __vr.space.inside, __vr.space.loose]")
-        expect(not s[0] and s[1] == 2 and not s[2], s)
-        go(pg, "globe")
+        D.run(pg, "model.whole")  # the wall changes: the power goes with it, and comes back on the new one
+        pg.wait_for_function("__vr.S.power === 'globe' && !__vr.S.busy", timeout=15000)
+        pg.wait_for_timeout(800)
+        s = D.js(pg, "[__vr.space.inside, __vr.space.loose]")
+        expect(not s[0] and s[1], s)
         D.run(pg, "model.close")
         pg.wait_for_function("__vr.S.room === 'graph' && !__vr.S.busy")
         s = D.js(pg, "[__vr.S.power, __vr.space.inside, __vr.space.loose, __vr.view.roll]")
         expect(not s[0] and not s[1] and not s[2] and not s[3], s)
-        return f"{n} kept; a new wall and the way back to the graph end a power"
+        return f"{n} kept; the globe comes back on a new wall, and the way back to the graph ends it"
     check("schema: what is kept, and what ends a power", keeps, pg)
     pg.context.close()
 

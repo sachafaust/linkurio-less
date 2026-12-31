@@ -563,7 +563,7 @@ function tap(i) {
   const t = h.on === 'badge' ? { ...h, on: 'node' } : h;
   if (m.near) return void run({ cmd: 'select.grow', args: { target: t } }, { src: i.src }); if (m.add) return void run({ cmd: 'select.toggle', args: { target: t } }, { src: i.src }); again = h.on === 'link' ? null : { hit: { ...h, on: t.on, key: `${t.on}/${h.id}` }, d: i.kind === 'hand' && i.via === 'near' ? [0, 0, 0] : rayOf(i.src), until: i.t + STILL };
   setSel(Sel.toggle(S.G, Sel.EMPTY, t)); cue('select', i); if (t.on === 'node') learn({ cmd: 'select.only', args: {}, ok: true }); $('#say').textContent = h.on === 'link' ? S.G.curves[S.G.curveIndex.get(h.id)]?.type || '' : nameOf(h.id);
-  if (i.kind !== 'mouse' && i.role === 'tool' && t.on !== 'link' && t.id !== was) menuAt(t, i, true); // the main trigger, or a pinch of the main hand. A second tap on the same node puts the menu away
+  if (i.kind !== 'mouse' && i.role === 'tool' && t.on !== 'link' && t.id !== was && !powers.name /* there it would cover what the power shows, and has its own button */) menuAt(t, i, true); // the main trigger, or a pinch of the main hand. A second tap on the same node puts the menu away
 }
 /** Who looks to the side of the wall and presses there gets the panels there too. The wall stays where it is. */
 function comeAlong() {
