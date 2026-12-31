@@ -122,6 +122,7 @@ const powers = createPowers({ // what a power may use
   THREE, S, scene, rig, graph, space, pose, view, camera, head, ui, renderer, get app() { return app; }, get style() { return style; }, get prefs() { return prefs; }, get theme() { return theme; }, get hands() { return hands; },
   kind: () => data.kind, flat: () => flat(), /** Without the hands that are busy with the display on the wrist. */ sources: () => carry.free(frameIn.sources), source: id => frameIn.sources.find(s => s.id === id) || null, palm: (s, out) => hands.palm(s.id, out), shape: s => (s.kind === 'mouse' ? null : hands.shape(s.id)), speed: id => powers.speed(id),
   worldOf: (i, out) => worldOf(i, out), local: (p, out) => local(p, out), /** The place of a node as it is drawn, and a place of the world, in the space of the graph. On a wall that stands further away than it was laid out that is not what S.pos says. */ drawn: (i, out) => bent(out.fromArray(S.pos, i * 3)), inGraph: (p, out) => out.copy(p).applyMatrix4(inverse.copy(graph.matrixWorld).invert()), nameOf: id => nameOf(id), run: (c, x) => run(c, x), say: n => say(n), refuse: (t, i) => refuse(t, i), cue: (name, i, more) => cue(name, i, more), touch: () => touchUi(), repaint: () => { masksOld = true; }, tint: a => view.tint(a), history: () => history, stop: why => powers.stop(why), captions: () => captions(), /** The node that is pointed at, or -1. */ pointed: () => (hover?.on === 'node' ? S.G.index.get(hover.id) ?? -1 : -1),
+  /** The wearer went on with something that a power would end. */ taken: () => S.mode.tool !== 'point' || !!S.path || !!panelOpen,
   letGo: () => handleAll(input.release('close')), /** What was only looked at while a power ran goes with it. */ unread: sel => { if (S.sel === read) setSel(sel, 'restore'); read = null; },
   before() { handleAll(input.cancel('replaced')); setTool('point'); endPath(); setPeel(null); ui.closeMenu(); if (panelOpen) { ui.close(panelOpen); panelOpen = null; } if (fold) endFold(); if (S.moving && !stream) { S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); } },
   after() { view.tint(null); view.setStrands(null); view.setStroke(null); masksOld = true; S.moving = true; if (room !== plan) seenRoom = ''; /* the wall is back where it stood, and stays there */ if (S.chip?.kind === 'power') S.chip = null; },
@@ -174,7 +175,8 @@ function job(G) { // what sim.js needs to know
 let guests = null;
 function withGuests(doc) {
   if (!guests || room !== own) return doc; const m = D.merge(doc, { nodes: guests.nodes, edges: guests.edges }, { budget: { nodes: Infinity, edges: Infinity }, source: S.source?.kind }), fresh = guests.nodes.filter(n => !doc.nodes.has(n.id)), nodes = new Map(m.doc.nodes); for (const n of fresh) nodes.set(n.id, { ...nodes.get(n.id), guest: true });
-  return D.setPositions({ ...m.doc, nodes }, placesOf(guests.ids, id => doc.pos.get(id)));
+  const raw = new Map(m.doc.raw); for (const e of raw.values()) if (!doc.raw.has(e.id)) raw.set(e.id, { ...e, guest: true });
+  return D.setPositions({ ...m.doc, nodes, raw }, placesOf(guests.ids, id => doc.pos.get(id)));
 }
 /** Nothing that is hidden or filtered out stays so while it is part of that route. */
 function letIn(G) {
@@ -391,10 +393,14 @@ const GROWS = new Set(['expand.default', 'expand.selection', 'expand.branch', 'e
 /** The room of the data schema: what a command of the graph means there, and which ones mean the same. Everything else is refused, so nothing of the graph can change unseen. */
 const IN_MODEL = { 'expand.default': a => ({ cmd: 'model.expand', args: { ids: [a.id] } }), 'expand.selection': () => ({ cmd: 'model.expand' }), search: () => ({ cmd: 'model.find' }), commands: () => ({ cmd: 'model.find' }), remove: a => ({ cmd: 'model.remove', args: { ids: a.items?.nodes || [...S.sel.nodes] } }) };
 const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'select.add', 'select.toggle', 'select.grow', 'select.all', 'select.addAll', 'select.ends', 'select.clear', 'select.restore', 'select.neighbors', 'pin', 'tool', 'close', 'fit', 'locate', 'zoom', 'centre', 'bring', 'walk', 'theme', 'help', 'exit', 'pref', 'prefs.made', 'panels.back', 'panel.close', 'cache.refresh', 'source.switch', 'loop.other', 'loop.add', 'shot.take', 'shot.save', 'power', 'power.key', 'discipline', 'discipline.more', 'discipline.pin', 'pocket.take', 'pocket.path', 'pocket.empty']);
+const OF_SEL = new Set(['expand.selection', 'remove', 'copy', 'hide', 'pin']);
+/** True for a command about something that a power shows and that is not on the canvas. */
+function onGuest(cmd, a) { const n = [a.id, a.from, a.to, a.root, ...(a.ids || []), ...(a.items?.nodes || [])], e = [...(a.items?.edges || [])]; if (OF_SEL.has(cmd) && !a.id && !a.ids && !a.items) { n.push(...S.sel.nodes); e.push(...S.sel.edges); } return n.some(id => S.G.doc.nodes.get(id)?.guest) || e.some(id => S.G.doc.raw.has(id) && !history.doc.raw.has(id)); }
 /** Runs a command. Gives true when it was known and allowed, after it is done. */
 async function run(c, ctx = {}) {
   if (!c?.cmd) return false; if (ctx.src != null) lastSrc = ctx.src; const f = table[c.cmd], a = c.args || {}, name = a.name; VR.ran.push(c.cmd); if (VR.ran.length > 200) VR.ran.shift(); touchUi();
-  if (room === plan) { if (powers.name && /^model\.(?!shown|layouts|areas|find)/.test(c.cmd)) powers.renew('other'); /* it changes the wall, which stands in its place again first */ const other = IN_MODEL[c.cmd]; if (other) return run(other(a), ctx); if (!/^model\./.test(c.cmd) && !MODEL_TOO.has(c.cmd) && !(c.cmd === 'dialog' && ['model-about', 'settings', 'powers'].includes(name))) { say({ text: 'That works on your graph', ms: 5000, cue: 'refused', src: ctx.src, action: { label: 'Back to your graph', run: { cmd: 'model.close' } } }); return false; } }
+  if (room === plan) { if (powers.name && /^model\.(?!shown|layouts|areas|find)/.test(c.cmd)) { const had = S.sel; powers.renew('other'); if (!Sel.isEmpty(had)) setSel(had, 'restore'); } /* it changes the wall, which stands in its place again first. It is about what is selected now */ const other = IN_MODEL[c.cmd]; if (other) return run(other(a), ctx); if (!/^model\./.test(c.cmd) && !MODEL_TOO.has(c.cmd) && !(c.cmd === 'dialog' && ['model-about', 'settings', 'powers'].includes(name))) { say({ text: 'That works on your graph', ms: 5000, cue: 'refused', src: ctx.src, action: { label: 'Back to your graph', run: { cmd: 'model.close' } } }); return false; } }
+  if (guests && !/^(select|centre|bring|power)/.test(c.cmd) && onGuest(c.cmd, a)) return refuse('It is not on your canvas. Press Keep as path first', ctx);
   if (Object.hasOwn(REFUSED, c.cmd) && !GATE[REFUSED[c.cmd]].ok) return refuse(GATE[REFUSED[c.cmd]].reason);
   if (!f || MISSING.has(c.cmd) && !(WITH_ID.has(c.cmd) && (a.id || a.title)) || name && MISSING.has(`${c.cmd}/${name}`)) return refuse(NOT_YET);
   if (!S.ready && !EARLY.has(c.cmd) && !(c.cmd === 'dialog' && ['budget', 'diagnostics', 'connection', 'settings', 'confirm'].includes(name))) return refuse('Initializing…');
@@ -427,7 +433,7 @@ async function countNeighbors(load, path) { let s = null; try { s = await ops.ne
 /** Close, one step: menu, typing, dialog, the panel pointed at, tool or path, peel, selection. A running press is ended by input.js. */
 function closeOne(ctx) {
   const p = ctx?.hit?.on === 'panel' && !powers.name && !['strip', 'top', 'zoom', 'toolbar'].includes(ctx.hit.panel) ? ui.panel(ctx.hit.panel) : null, did = ui.closeOne(p); if (did) { if (did === panelOpen) panelOpen = null; cue('clear'); touchUi(); return true; } if (panelOpen && room === own && !powers.name) { ui.close(panelOpen); panelOpen = null; cue('clear'); return true; }
-  if (powers.name) { powers.stop(); cue('clear'); return true; }
+  if (powers.name || powers.forget()) { powers.stop(); cue('clear'); return true; }
   if (S.mode.tool !== 'point') { setTool('point'); cue('clear'); return true; } if (S.path) { endPath(); cue('clear'); return true; } if (S.mode.peel) { setPeel(null); cue('clear'); return true; } if (S.chip) { S.chip = null; touchUi(); } if (!Sel.isEmpty(S.sel)) { clearSel(); return true; } return true;
 }
 
@@ -606,7 +612,7 @@ const GRAB = {
     g.add = i.add || S.mode.lassoAdd; g.tool = createLasso({ mode: i.stroke === 'edge' ? 'edge' : 'node', add: g.add, base: S.sel, head: head.pos.toArray(), centre: space.inside ? head.pos.toArray() : rig.localToWorld(v1.copy(pose.pos)).toArray() }); g.tool.move(i.from); MOVE.stroke(g, i); cue('grab', i);
   },
   badge(g, i) {
-    if (!settled(i)) return false; const id = i.hit.id, k = S.G.index.get(id); if (k === undefined) return false; const at = view.badgePoint(k, new THREE.Vector3()), s = summaryOf(id); g.id = id; g.from = at.toArray(); g.o = i.from.o; g.depth = v1.fromArray(i.from.o).distanceTo(at); g.hold = at.clone().sub(v2.fromArray(i.from.d).multiplyScalar(g.depth).add(v1)); g.limit = S.budget.expand_limit; g.amount = g.limit;
+    if (!settled(i)) return false; const id = i.hit.id, k = S.G.index.get(id); if (k === undefined) return false; if (S.G.doc.nodes.get(id)?.guest) { refuse('It is not on your canvas. Press Keep as path first', i); return false; } const at = view.badgePoint(k, new THREE.Vector3()), s = summaryOf(id); g.id = id; g.from = at.toArray(); g.o = i.from.o; g.depth = v1.fromArray(i.from.o).distanceTo(at); g.hold = at.clone().sub(v2.fromArray(i.from.d).multiplyScalar(g.depth).add(v1)); g.limit = S.budget.expand_limit; g.amount = g.limit;
     g.pull = createPull({ id, origin: g.from, normal: head.pos.clone().sub(at).normalize().toArray(), summary: s, limit: g.limit, reach: 0.14 * Math.max(1, head.pos.distanceTo(at)) }); if (!s) ops.neighbors([id]).then(r => { summary = { id, s: r, n: history.doc.nodes.size }; if ([...gestures.values()].includes(g)) { g.pull.setSummary(r); chipPull(g); } }, e => { g.failed = e.message; }); if (!S.sel.nodes.has(id)) setSel(Sel.only({ nodes: [id] }, { kind: 'node', id })); cue('grab', i); chipPull(g);
   },
   scroll: () => false, slide: () => false, panel: () => false, row: () => false,

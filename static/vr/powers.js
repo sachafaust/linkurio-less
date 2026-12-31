@@ -109,20 +109,23 @@ export function createPowers(kit) {
     /** What comes next changes what the power stands on: it goes, and comes back on what is there then. */
     renew(why = 'changed') { if (!on || ending) return; const n = { name: def.name, args: { ...given, again: true }, room: where }; delete n.args.stood; api.stop(why); next = n; },
     frame(dt, now) {
-      if (next && !on && !kit.S.busy && !kit.S.looking) { const n = next; next = null; if (kit.S.room === n.room && kit.S.G.nodes.length) api.start(n.name, n.args, true); }
+      if (next && !on && kit.taken()) next = null;
+      if (next && !on && !kit.S.busy && !kit.S.looking && !kit.ui.menuOpen() && !kit.ui.dialog()) { const n = next; next = null; if (kit.S.room === n.room && kit.S.G.nodes.length) api.start(n.name, n.args, true); }
       for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const m = speeds.get(s.id) || { at: null, v: new THREE.Vector3() }; speeds.set(s.id, m); if (!s.tracked || !kit.palm(s, v)) { m.at = null; m.v.set(0, 0, 0); continue; } if (m.at) { const way = v.clone().sub(m.at).divideScalar(Math.max(dt, 0.004)); if (way.length() < JUMP) m.v.lerp(way, 0.5); else m.v.set(0, 0, 0); } (m.at ||= new THREE.Vector3()).copy(v); }
       on?.frame?.(dt, now);
     },
+    /** It is about to come back, and the wearer wants it gone. */
+    forget() { const was = !!next; next = null; return was; },
     /** How fast a hand moves, in metres per second. */
     speed: src => speeds.get(src)?.v || new THREE.Vector3(),
     /** A closed bare hand, whatever the headset makes of it. A hand that points with one finger is none. */
     fist: src => { const s = kit.source(src); return s?.kind === 'hand' && kit.shape(s) === 'fist' && fingertip(kit, s) < 0.1; },
     /** True: the graph is not to do anything with it. */
     intent(i) {
-      if (!on) return false; if (i.type === 'press') taken.delete(i.src); if (on.intent?.(i)) { if (i.type === 'press') taken.set(i.src, !!i.own); return true; }
+      if (!on) return false; if (i.type === 'press') taken.delete(i.src); if (on.intent?.(i)) { if (i.type === 'press') taken.set(i.src, !!i.own); else if (i.type === 'tap') { i.own ||= !!taken.get(i.src); taken.delete(i.src); } return true; }
       if (i.type === 'tap' && taken.has(i.src)) { i.own ||= taken.get(i.src); taken.delete(i.src); return true; } // the power had it when it went down
       if (taken.get(i.src) && (i.type === 'hold' || i.type === 'menu' && i.by === 'hold')) return true; // a hand that holds what the power drew opens no menu as well
-      if (i.type !== 'drag' || !EDITS.has(i.verb)) return false; if (i.phase === 'start' && !taken.has(i.src) && !(i.verb === 'node' && (on.positions?.() || stood.schema)) && !(i.verb === 'badge' && stood.schema)) moves.add(i.id); const may = moves.has(i.id); if (i.phase !== 'move' && i.phase !== 'start') moves.delete(i.id); return !may;
+      if (i.type !== 'drag' || !EDITS.has(i.verb)) return false; if (i.phase === 'start' && !taken.has(i.src) && !(i.kind === 'hand' && api.fist(i.src)) /* a fist that closes looks like a pinch */ && !(i.verb === 'node' && (on.positions?.() || stood.schema)) && !(i.verb === 'badge' && stood.schema)) moves.add(i.id); const may = moves.has(i.id); if (may && i.verb === 'node' && i.phase !== 'start' && on.positions?.()) i.phase = 'cancel'; /* the power moves the nodes from here on: none of that is to be kept */ if (i.phase !== 'move' && i.phase !== 'start') moves.delete(i.id); return !may;
     },
     positions: () => on?.positions?.() || null, paint: shown => on?.paint?.(shown), undo: () => !!on?.undo?.(), redo: () => !!on?.redo?.(), bar: () => on?.bar?.() || {}, hide: () => on?.hide || [], uses: id => !!on?.uses?.(id),
     changed(G, same = false) { if (on && !on.changed?.(G, same)) api.renew(); },

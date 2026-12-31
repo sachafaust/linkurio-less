@@ -122,3 +122,42 @@ def check_lens_link(b, url):
         return ", ".join(out)
     check("lens: a link can be read", link, pg)
     pg.context.close()
+
+
+def check_lens_edges(b, url):
+    """Where the graph and a power could get into each other's way."""
+    pg = D.page(b, url, writes=True)
+
+    def close():
+        begin(pg, "faults")
+        more = D.js(pg, "__vr.S.G.nodes.find((n, i) => n.kind === 'node' && __vr.S.G.badge[i] > 0 && __vr.S.G.badge[i] < 20 && !__vr.S.G.hidden[i]).id")
+        D.js(pg, "id => { __vr.run({ cmd: 'expand.default', args: { id } }); }", more)
+        pg.wait_for_function("!__vr.S.power", timeout=8000)
+        D.run(pg, "close")
+        pg.wait_for_function("!__vr.S.busy", timeout=8000)
+        pg.wait_for_timeout(600)
+        expect(not D.js(pg, "__vr.S.power"), "it came back after it was closed")
+        D.run(pg, "undo")
+        D.settle(pg)
+        return "closed while the graph is laid out, it stays away"
+    check("lens: a power that is closed stays closed", close, pg)
+
+    def pins():
+        n = D.js(pg, "__vr.history.list().at")
+        for i in (3, 4, 5):
+            D.run(pg, "hide", ids=[D.js(pg, "i => __vr.id(i)", i)])
+        begin(pg, "time")
+        if D.js(pg, "__vr.powers.on.cloud"):
+            D.press(pg, "power", "cloud")
+        D.js(pg, "__vr.powers.undo()")
+        D.js(pg, "__vr.powers.undo()")
+        expect(D.js(pg, "__vr.powers.on.back") == 2, "the ring does not turn")
+        D.run(pg, "pin", ids=[D.js(pg, "__vr.id(8)")])
+        pg.wait_for_timeout(400)
+        expect(D.js(pg, "__vr.powers.on.back") == 0, "the ring still counts from before the pin")
+        D.run(pg, "power")
+        D.js(pg, "n => __vr.run({ cmd: 'history.jump', args: { steps: n - __vr.history.list().at } })", n)
+        return "a pin is a step like any other"
+    check("lens: the ring of time follows a new step", pins, pg)
+    D.quiet(pg)
+    pg.context.close()

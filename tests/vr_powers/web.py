@@ -229,6 +229,26 @@ def check_web_brought(b, url):
             return out
         check(f"web: a way that only the data knows by {who}", data, pg)
 
+        def read():
+            start(pg)
+            shoot_two(pg, p)
+            pg.wait_for_function(f"{WEB}.phase === 'route'", timeout=45000)
+            pg.wait_for_timeout(2200)
+            before = D.js(pg, "hash()")
+            tap_node(pg, D.js(pg, "id => __vr.S.G.index.get(id)", p["m"]), "right")
+            pg.wait_for_timeout(500)
+            expect(D.js(pg, "[...__vr.S.sel.nodes]") == [p["m"]] and D.js(pg, "__vr.ui.panel('selection').visible") and D.js(pg, f"{WEB}.phase") == "route", "it cannot be read")
+            D.shot(pg, f"web-read-{who}")
+            for cmd, args in (("copy", {}), ("hide", {"ids": [p["m"]]}), ("pin", {"ids": [p["m"]]}), ("expand.default", {"id": p["m"]}), ("remove", {})):
+                expect(D.run(pg, cmd, **args) is False and "Keep as path" in D.said(pg), f"{cmd}: {D.said(pg)}")
+            names = D.js(pg, "import('/vr/store.js').then(m => m.exportGraph(__vr.S.G, null, __vr.app.style).nodes.map(n => n.id))")
+            expect(p["m"] not in names and D.js(pg, "hash()") == before, "it is exported, or changed the canvas")
+            D.js(pg, "__vr.ui.closeMenu()")
+            D.run(pg, "power")
+            pg.wait_for_function("!__vr.S.power")
+            return "its attributes, and what does not work says why"
+        check(f"web: what was brought can be read by {who}", read, pg)
+
         def keep():
             start(pg)
             shoot_two(pg, p)
