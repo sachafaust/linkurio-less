@@ -1,9 +1,11 @@
 // Web shooter: a thread from the wrist to a node, a second one, and the line between them jumps onto the route that connects the two.
 // Then both hands reel the route in, and its nodes hang in front of the wearer like a rope. The route comes from path.js, which goes
-// round busy nodes when it can. Only the picture moves; Keep as path opens the panel that has the rest.
+// round busy nodes when it can. When what is drawn does not connect the two, it looks among what is hidden, and then asks the data (_routes.js).
+// What it finds there stands in the graph as a guest until the power ends. Only the picture changes; Keep as path puts it on the canvas.
 import { nearOf, route as shortest } from '../powers.js';
 import { apart, findRoutes, links } from '../path.js';
 import { short } from './_fx.js';
+import { askRoute, canAsk, hiddenRoute } from './_routes.js';
 import { bend } from '../schema.js';
 import { inSchema, terms } from './_schema.js';
 
@@ -19,6 +21,12 @@ export function wayOf(G, a, b) {
   const made = (nodes, only = []) => { const curves = nodes.slice(1).map((y, k) => step(nodes[k], y)); return curves.includes(-1) ? null : { nodes, curves, only }; };
   if (G.doc?.raw) { const at = links([...G.doc.raw.values()].filter(e => !dead(G.curveOf?.get(e.id))), id => !gone(drawn(id))), found = findRoutes(at, id => Math.max(G.doc.nodes.get(id)?.degree ?? 0, at.get(id)?.size ?? 0), ...ids, { avoidHubs: true, max: 1 }), r = found.routes[0]; if (r) { const w = made(r.map(drawn).filter((x, k, l) => x !== l[k - 1]), found.only ? found.hubs : []); if (w) return w; } }
   const r = shortest(nearOf(G, { has: k => dead(k) || gone(G.curves[k].a) || gone(G.curves[k].b) }), a, b); return r && made(r); // an end that is a group or a hub has no relationships of its own
+}
+/** The same for a route that is known by its ids, on a graph that shows all of it. Null when a link of it is not drawn. */
+export function wayAlong(G, ids, only = []) {
+  const nodes = ids.map(id => G.index.get(id) ?? G.index.get(G.groupOf?.get(id))).filter((x, k, l) => x !== l[k - 1]); if (nodes.length < 2 || nodes.some(i => i === undefined || G.hidden[i])) return null; const curves = [];
+  for (let k = 1; k < nodes.length; k++) { let best = -1; G.curves.forEach((c, n) => { if (G.curveHidden[n] || !(c.a === nodes[k - 1] && c.b === nodes[k] || c.b === nodes[k - 1] && c.a === nodes[k])) return; if (best < 0 || G.curves[best].type === OWNS && c.type !== OWNS) best = n; }); if (best < 0) return null; curves.push(best); }
+  return { nodes, curves, only };
 }
 /** Where the nodes of the rope hang: evenly from one hand to the other, further out than the hands and above them, where it is read without looking down. All in the world, y up. */
 export function ropeOf(n, from, to, head) {
@@ -60,25 +68,44 @@ export default {
   how: { controller: 'Point at a node and pull the trigger, then at a second one. Both grips reel the route in.', hand: 'Point at a node and pinch, then at a second one. Pinch with both hands and pull to reel the route in.', mouse: 'Click a node, then a second one.' },
   schema: { line: 'Shoot a thread at two types and see the route between them.', needs: kit => (kit.S.G.curves.some(c => c.a !== c.b) ? null : 'There are no links here yet'),
     how: { controller: 'Point at a type and pull the trigger, then at a second one. Both grips reel the route in.', hand: 'Point at a type and pinch, then at a second one. Pinch with both hands and pull to reel the route in.', mouse: 'Click a type, then a second one.' } },
-  needs: kit => (kit.S.G.curves.some((c, k) => c.a !== c.b && !kit.S.G.curveHidden[k]) ? null : 'There are no links on your canvas yet'),
+  needs: kit => (kit.S.G.curves.some((c, k) => c.a !== c.b && !kit.S.G.curveHidden[k]) || canAsk(kit.S.source) && kit.S.G.nodes.filter((n, i) => n.kind === 'node' && !kit.S.G.hidden[i]).length > 1 ? null : 'There are no links on your canvas yet'),
   start(kit) {
     const { THREE, S, pose } = kit, threads = createLine(kit, 6), line = createLine(kit, 2.5), vec = () => new THREE.Vector3(), v = vec(), a = vec(), b = vec(), m = vec(), e = new THREE.Euler(), q = new THREE.Quaternion(), buf = new Float32Array(MOST * 3), still = () => kit.prefs.reduceMotion;
     const wall = inSchema(kit), W = terms(kit), trace = new Float32Array(39); // wall: the wearer stands inside it, so a line between two types goes round them
-    let phase = 'aim', shots = [], t = 0, way = null, at = 0, out = null, spread = null, rope = null, reel = null, masks = null, quiet = -1e9, clock = 0; // phase: aim, join, snap, route, none. at: links the line lies on
+    let phase = 'aim', shots = [], t = 0, way = null, at = 0, out = null, spread = null, rope = null, reel = null, masks = null, quiet = -1e9, clock = 0; // phase: aim, join, ask, snap, route, none. at: links the line lies on
+    let brought = null, moving = false, seq = 0, asking = false, error = null, auto = Infinity; // brought: what the canvas did not show. moving: the graph changes because of this. auto: when the route comes to the wearer by itself
     const used = new Set(), mine = new Set(), name = i => kit.nameOf(S.G.nodes[i]?.id) || `this ${W.one}`, single = i => S.G.nodes[i]?.kind === 'node';
 
-    function reset() { phase = 'aim'; shots = []; way = null; out = spread = rope = reel = null; masks = null; kit.repaint(); kit.touch(); }
+    function reset() { seq++; phase = 'aim'; shots = []; way = null; out = spread = rope = reel = null; masks = null; asking = false; error = null; auto = Infinity; letIn(null); kit.repaint(); kit.touch(); }
+    /** The nodes and links of a route that the canvas does not show stand in it from here on. Null: they go. */
+    function letIn(r) { if (!r && !brought) return; way = null; masks = null; brought = r; moving = true; try { kit.app.guests(r && { ids: r.ids, nodes: r.nodes || [], edges: r.edges || [] }); } finally { moving = false; } for (const s of shots) s.i = S.G.index.get(s.id) ?? s.i; }
     /** Where a thread leaves the hand. The mouse has none, so it comes from below the view. */
     function wrist(src, to) { const s = kit.source(src); if (s && s.kind !== 'mouse') { if (s.tracked && (s.kind === 'hand' && kit.hands.joint(src, 'wrist', to) || kit.palm(s, to))) return true; return false; } to.set(0.16, -0.34, -0.6).applyQuaternion(kit.head.q).add(kit.head.pos); return true; }
     function shoot(i, src) {
-      if (S.G.hidden[i] || S.G.grey?.[i]) return kit.refuse('This node is filtered out', { src }); if (phase !== 'aim') reset(); if (shots[0]?.i === i) return kit.refuse(`Now a second ${W.one}`, { src });
-      const s = { i, src, t: 0, stuck: false, hand: vec() }; wrist(src, s.hand); shots.push(s); kit.cue('whoosh', { src }, { at: s.hand.toArray() }); paintMasks(); kit.say(''); kit.touch();
+      if (S.G.hidden[i] || S.G.grey?.[i]) return kit.refuse('This node is filtered out', { src }); const { id } = S.G.nodes[i]; if (phase !== 'aim') { if (brought && (S.G.nodes[i].guest || hid.has(id))) return kit.refuse('It is not on your canvas. Keep the route first', { src }); reset(); i = S.G.index.get(id); if (i === undefined) return; } if (shots[0]?.i === i) return kit.refuse(`Now a second ${W.one}`, { src });
+      const s = { i, id, src, t: 0, stuck: false, hand: vec() }; wrist(src, s.hand); shots.push(s); kit.cue('whoosh', { src }, { at: s.hand.toArray() }); paintMasks(); kit.say(''); kit.touch();
     }
     function stuck(s) { s.stuck = true; kit.cue('notch', { src: s.src }, { at: kit.worldOf(s.i, v).toArray(), power: 1.6 }); if (shots.length === 2 && shots.every(x => x.stuck)) { phase = 'join'; t = 0; kit.touch(); } }
     function find() {
-      way = wayOf(S.G, shots[0].i, shots[1].i); at = 0; t = 0;
-      if (!way) { phase = 'none'; masks = null; kit.repaint(); kit.cue('refused', { src: shots[1].src }); kit.touch(); return; }
-      phase = 'snap'; const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); const g = kit.space.goal(), f = Math.max(1, g.pos.length() / 1.8 / g.scale); spread = wall ? from : apart(from, { yaw: g.yaw, wide: 0.36 * f, high: 0.2 * f }); /* names are as large to the eye further away, so there the nodes stand further apart */ out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); paintMasks(); kit.touch();
+      const found = wayOf(S.G, shots[0].i, shots[1].i); if (found) return follow(found); if (wall || !ends()) return none();
+      const h = hiddenRoute(S.doc, shots[0].id, shots[1].id); if (h) return bring(h); if (canAsk(S.source)) void ask(); else none();
+    }
+    const ends = () => shots.length === 2 && shots.every(s => single(s.i)), hid = new Set();
+    function none(e = null) { phase = 'none'; error = e; t = 0; masks = null; kit.repaint(); kit.cue('refused', { src: shots[1].src }); kit.touch(); }
+    /** Shows a route of which something is not on the canvas, or not to be seen there. */
+    function bring(r) {
+      const { doc } = S, G = S.G, off = id => { const i = G.index.get(id) ?? G.index.get(G.groupOf.get(id)); return i !== undefined && (G.hidden[i] || G.grey[i]); }; hid.clear(); for (const id of r.ids) if (doc.nodes.has(id) && off(id)) hid.add(id);
+      rope = reel = null; letIn({ ...r, fresh: r.ids.filter(id => !doc.nodes.has(id)).length }); const found = wayAlong(S.G, r.ids, r.only ? r.ids.slice(1, -1) : []); if (!found) { letIn(null); return none(); } follow(found);
+    }
+    /** Asks the data. better: there is a route already, and only one that says more, or is shorter, takes its place. */
+    async function ask(better = false) {
+      const mine = ++seq, [from, to] = shots.map(s => s.id), source = S.source, live = () => mine === seq && S.source?.id === source.id; asking = true; error = null; if (!better) { phase = 'ask'; t = 0; } kit.touch(); let r = null, e = null;
+      try { r = await askRoute({ api: kit.app.api, source, budget: S.budget || {}, doc: S.doc, from, to, live }); } catch (x) { e = x; } if (!live()) return; asking = false;
+      if (better) { if (r && (way.only.length && !r.only || r.ids.length < way.nodes.length)) return bring(r); kit.refuse(e ? 'Your data did not answer' : 'No better way in your data'); kit.touch(); return; }
+      if (r) bring(r); else none(e && String(e.message || e));
+    }
+    function follow(found) {
+      way = found; at = 0; t = 0; auto = Infinity; phase = 'snap'; const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); const g = kit.space.goal(), f = Math.max(1, g.pos.length() / 1.8 / g.scale); spread = wall ? from : apart(from, { yaw: g.yaw, wide: 0.36 * f, high: 0.2 * f }); /* names are as large to the eye further away, so there the nodes stand further apart */ out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); paintMasks(); kit.touch();
     }
     /** The part of the route that the line lies on is lit, with its names. */
     function paintMasks() {
@@ -94,8 +121,13 @@ export default {
     /** True when the first end of the route goes to the right. */
     function sides() { v.set(1, 0, 0).applyQuaternion(kit.head.q); return kit.worldOf(way.nodes[0], a).dot(v) > kit.worldOf(way.nodes.at(-1), b).dot(v); }
     function hang(left, right, flip) { const p = ropeOf(hung(), (flip ? right : left).toArray(), (flip ? left : right).toArray(), kit.head.pos.toArray()); if (rope) rope.at = p; else rope = { at: p, k: 0, since: clock }; }
-    function letGo() { rope = null; reel = null; way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); kit.cue('drop'); paintMasks(); kit.touch(); }
-    function handOver() { const [from, to] = shots.map(s => S.G.nodes[s.i].id); kit.stop('close'); void kit.run({ cmd: 'path.find', args: { from, to } }); }
+    function letGo() { auto = Infinity; rope = null; reel = null; way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); kit.cue('drop'); paintMasks(); kit.touch(); }
+    /** Opens the route in the Path panel. What was brought is put on the canvas first, as steps that Undo takes back. */
+    async function handOver() {
+      const [from, to] = shots.map(s => s.id), { app } = kit, r = brought, G = S.G, of = id => { const { guest, ...n } = G.doc.nodes.get(id); return n; }, edges = r ? (r.edges || []).filter(e => !S.doc.raw.has(e.id)).map(e => ({ ...e, sourceNode: of(e.source), targetNode: of(e.target) })) : []; kit.stop('close');
+      if (r) { if (edges.length && !(await app.ops.searchAdd('edge', edges))?.ok) return; if (hid.size) await app.ops.reveal(r.ids); const left = r.ids.filter(id => { const i = S.G.index.get(id); return i !== undefined && (S.G.grey[i] || S.G.hidden[i]); }).length; if (left) return kit.refuse(`Your filters hide ${plural(left, 'node')} of this route`); }
+      void kit.run({ cmd: 'path.find', args: { from, to } });
+    }
     /** From the world to where the graph will stand in this frame. kit.local() knows the last one. */
     function local(p) { v.fromArray(p); kit.rig.worldToLocal(v).sub(pose.pos).applyQuaternion(q.setFromEuler(e.set(pose.pitch, pose.yaw, 0, 'XYZ')).invert()).divideScalar(pose.scale); if (wall && pose.out !== 1) v.fromArray(bend(v.toArray(), 0, pose.out, true)); return v; }
 
@@ -103,7 +135,7 @@ export default {
     const closed = s => s.tracked && (s.kind === 'controller' ? (s.buttons[1]?.value || 0) > 0.6 : !!s.buttons[0]?.pressed), hands = [];
     function pull(now) {
       hands.length = 0; for (const s of kit.sources()) if (s.kind !== 'mouse') hands.push(s); const on = phase === 'route' && hands.length === 2 && (reel ? hands.every(s => !s.tracked || closed(s)) : hands.every(closed));
-      if (!on) { if (reel) { quiet = now + 300; reel = null; if (rope) { rope.since = clock; if (rope.k < 0.35) letGo(); else { rope.k = 1; kit.cue('drop'); kit.touch(); } } } return; }
+      if (on) auto = Infinity; if (!on) { if (reel) { quiet = now + 300; reel = null; if (rope) { rope.since = clock; if (rope.k < 0.35) letGo(); else { rope.k = 1; kit.cue('drop'); kit.touch(); } } } return; }
       const [l, r] = hands[0].hand === 'left' ? hands : [hands[1], hands[0]]; if (!kit.palm(l, a) || !kit.palm(r, b)) return; const h = kit.head.pos, is = { far: m.addVectors(a, b).multiplyScalar(0.5).distanceTo(h), wide: a.distanceTo(b) };
       if (!reel) { const own = shots[0].src !== shots[1].src; reel = { was: is, flip: own ? kit.source(shots[0].src)?.hand === 'right' : sides(), step: 0 }; kit.cue('grab', { src: l.id }); kit.cue('grab', { src: r.id }); }
       const k = pulled(reel.was, is), fresh = !rope; if (fresh && k < 0.06) return; const A = a.clone(), B = b.clone(); hang(A, B, reel.flip); rope.k = Math.max(rope.k, k > 0.9 ? 1 : k); if (fresh) { kit.cue('whoosh', { src: r.id }); paintMasks(); kit.touch(); }
@@ -130,6 +162,7 @@ export default {
       far_ = wall && (phase === 'join' || phase === 'none' || phase === 'snap'); threads.begin(); line.begin(); const first = shots[0], last = shots[1];
       if (phase === 'aim' || phase === 'join') { const k = phase === 'join' ? 1 - t / JOIN : 1; if (phase === 'aim') shots.forEach(s => thread(s)); else { // the two leave the hands and are one that hangs between the nodes
         kit.worldOf(first.i, A); kit.worldOf(last.i, B); m.addVectors(first.hand, last.hand).multiplyScalar(0.5); C.addVectors(A, B).multiplyScalar(0.5); C.y -= A.distanceTo(B) * 0.35; C.lerp(m, k * k); for (let i = 0; i <= KNOTS; i++) put(i, bow(A, C, B, i / KNOTS, v)); threads.strip(buf, KNOTS + 1); } }
+      else if (phase === 'ask') { kit.worldOf(first.i, A); kit.worldOf(last.i, B); const far = A.distanceTo(B); slack(threads, A, B, far * 0.17, { a: still() ? 0.7 : 0.6 + 0.3 * Math.sin(clock * 5) }, still() ? 0 : far * 0.012); } // it hangs between the two while the data is asked
       else if (phase === 'none') { const k = t / 0.9; if (k < 1) { kit.worldOf(first.i, A).y -= k * k * 1.1; kit.worldOf(last.i, B).y -= k * k * 1.1; slack(threads, A, B, A.distanceTo(B) * 0.17, { a: 1 - k }); } }
       else {
         const n = way.curves.length; for (let k = 0; k < Math.min(at, n); k++) lay(k, 1, { knots: 1, thick: 1.25 });
@@ -155,24 +188,27 @@ export default {
       frame(dt, now) {
         clock += dt; t += dt; for (const s of shots) { s.t += dt; if (!s.stuck && (still() || s.t >= FLY)) stuck(s); }
         if (phase === 'join' && (still() || t >= JOIN)) find();
-        if (phase === 'snap') { const n = way.curves.length; if (still()) { at = n; } else if (t >= LINK) { t = 0; at++; kit.cue('notch', { src: shots[1].src }, { at: kit.worldOf(way.nodes[at], v).toArray(), pitch: at / Math.max(n, 6), power: 1.4 }); paintMasks(); } if (at >= n) { phase = 'route'; kit.cue('arrive', { src: shots[1].src }, { at: kit.worldOf(shots[1].i, v).toArray() }); paintMasks(); kit.touch(); } }
-        pull(now); if (rope && way) way.nodes.forEach((i, k) => { const p = local(rope.at[k]), s = spread[k], f = rope.k * rope.k * (3 - 2 * rope.k); out[i * 3] = s[0] + (p.x - s[0]) * f; out[i * 3 + 1] = s[1] + (p.y - s[1]) * f; out[i * 3 + 2] = s[2] + (p.z - s[2]) * f; });
+        if (phase === 'snap') { const n = way.curves.length; if (still()) { at = n; } else if (t >= LINK) { t = 0; at++; kit.cue('notch', { src: shots[1].src }, { at: kit.worldOf(way.nodes[at], v).toArray(), pitch: at / Math.max(n, 6), power: 1.4 }); paintMasks(); } if (at >= n) { phase = 'route'; if (!wall) auto = clock + (still() ? 0.1 : 0.7); kit.cue('arrive', { src: shots[1].src }, { at: kit.worldOf(shots[1].i, v).toArray() }); paintMasks(); kit.touch(); } }
+        pull(now); if (clock >= auto && phase === 'route' && !rope && !reel) { auto = Infinity; here(); } if (rope && way) way.nodes.forEach((i, k) => { const p = local(rope.at[k]), s = spread[k], f = rope.k * rope.k * (3 - 2 * rope.k); out[i * 3] = s[0] + (p.x - s[0]) * f; out[i * 3 + 1] = s[1] + (p.y - s[1]) * f; out[i * 3 + 2] = s[2] + (p.z - s[2]) * f; });
         draw();
       },
       positions: () => (way ? out : null),
       paint(shown) { if (masks) Object.assign(shown, masks); },
+      changed(G) { if (!moving) return false; for (const s of shots) s.i = G.index.get(s.id) ?? s.i; return true; },
       undo() { if (rope) letGo(); else if (shots.length) { reset(); kit.cue('undo'); } else return false; return true; },
       bar() {
+        const broughtText = () => [brought.fresh && `${plural(brought.fresh, 'node')} from your data`, hid.size && `${plural(hid.size, 'hidden node')}`].filter(Boolean).join(', ') || 'Its links were not on show';
         const fresh = { id: 'new', label: 'New threads', icon: 'Refresh', tip: 'Let go of these two nodes', do: () => { reset(); kit.cue('clear'); } }, far = shots.length === 2 && shots.every(s => single(s.i)) ? null : 'The ends must be single nodes';
         if (phase === 'aim') return shots.length ? { text: `Now the second ${W.one}`, sub: `From ${name(shots[0].i)}`, keys: [fresh] } : { text: `Shoot at two ${W.many}`, sub: kit.kind() === 'hand' ? 'Point at one and pinch' : 'Point at one and press' };
         const ends = wall && way && `${short(name(way.nodes[0]))} to ${short(name(way.nodes.at(-1)))}`; if (wall && phase === 'none') return { text: 'No route between them', sub: `Nothing links these two ${W.at}`, keys: [fresh] };
-        if (phase === 'none') return { text: 'No way on your canvas', sub: 'Your data may have one', keys: [{ id: 'ask', label: 'Ask your data', icon: 'DatabaseOutline', tip: 'Search the database for a path between the two', off: far || (S.source?.kind === 'neo4j' ? null : 'That needs a Neo4j source'), do: () => handOver() }, fresh] };
+        if (phase === 'ask') return { text: 'Looking in your data', sub: 'Your canvas does not link them', keys: [fresh] };
+        if (phase === 'none') return error ? { text: 'Your data did not answer', sub: error, keys: [{ id: 'ask', label: 'Try again', icon: 'Refresh', do: () => { void ask(); } }, fresh] } : far ? { text: 'No way on your canvas', sub: 'To look in your data, shoot at single nodes', keys: [fresh] } : { text: 'No way between them', sub: canAsk(S.source) ? S.source.kind === 'neo4j' ? 'Not in your data either, up to six links' : 'Not in your data either, up to four links' : 'Not on your canvas', keys: [fresh] };
         if (phase !== 'route') return { text: 'Finding the way', sub: `To ${name(shots[1].i)}` };
         const how = { controller: 'Hold both grips and pull', hand: 'Pinch with both hands and pull', mouse: wall ? ends : 'Every link is on your canvas' }[kit.kind()];
-        return { text: `Route: ${plural(way.curves.length, 'link')}`, sub: wall && rope ? 'Their other links are not drawn while they hang here' : way.only.length ? `Only through ${kit.nameOf(way.only[0])}` : rope ? `${short(name(way.nodes[0]))} to ${short(name(way.nodes.at(-1)))}` : how, keys: [rope ? { id: 'here', label: 'Let it go', icon: 'ArrowExpandAll', on: true, tip: wall ? 'The route goes back to its place on the wall' : 'The route goes back to its place in the graph', do: letGo } : { id: 'here', label: 'Pull it here', icon: 'ArrowCollapseAll', tip: 'Hang the route in front of you', do: here }, wall ? { id: 'keep', label: '\u00a0Select them\u00a0', icon: 'Check', tip: 'Keep the types of the route as the selection', do: () => { const ids = way.nodes.map(i => S.G.nodes[i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected the ${plural(ids.length, 'type')} of the route`, ms: 5000 }); } } : { id: 'keep', label: 'Keep as path', icon: 'VectorPolyline', off: far, tip: 'Open it in the Path panel', do: () => handOver() }, fresh] };
+        return { text: `Route: ${plural(way.curves.length, 'link')}`, sub: asking ? 'Looking for a better way…' : brought && !way.only.length ? broughtText() : wall && rope ? 'Their other links are not drawn while they hang here' : way.only.length ? `Only through ${kit.nameOf(way.only[0])}` : rope ? `${short(name(way.nodes[0]))} to ${short(name(way.nodes.at(-1)))}` : how, keys: [rope ? { id: 'here', label: 'Let it go', icon: 'ArrowExpandAll', on: true, tip: wall ? 'The route goes back to its place on the wall' : 'The route goes back to its place in the graph', do: letGo } : { id: 'here', label: 'Pull it here', icon: 'ArrowCollapseAll', tip: 'Hang the route in front of you', do: here }, wall ? { id: 'keep', label: '\u00a0Select them\u00a0', icon: 'Check', tip: 'Keep the types of the route as the selection', do: () => { const ids = way.nodes.map(i => S.G.nodes[i].id); kit.stop('close'); kit.app.setSel({ nodes: new Set(ids), edges: new Set(), last: null }, 'replace'); kit.cue('select'); kit.say({ text: `Selected the ${plural(ids.length, 'type')} of the route`, ms: 5000 }); } } : { id: 'keep', label: 'Keep as path', icon: 'VectorPolyline', off: far, tip: brought ? 'Put it on your canvas and open it in the Path panel' : 'Open it in the Path panel', do: () => { void handOver(); } }, ...(!wall && !brought && !far && canAsk(S.source) && (way.only.length || way.curves.length > 2) ? [{ id: 'better', label: 'Other way', icon: 'DatabaseOutline', off: asking ? 'It is looking' : null, tip: 'Look in your data for a shorter one, or one that says more', do: () => { void ask(true); } }] : []), fresh] };
       },
-      get web() { return { phase, shots: shots.map(s => s.i), way, rope: rope && { k: rope.k, at: rope.at }, reel: !!reel }; }, // for the tests
-      stop() { threads.dispose(); line.dispose(); masks = null; },
+      get web() { return { phase, shots: shots.map(s => s.i), way, brought: brought && { ids: brought.ids, fresh: brought.fresh, hidden: hid.size, only: brought.only }, asking, rope: rope && { k: rope.k, at: rope.at }, reel: !!reel }; }, // for the tests
+      stop() { seq++; threads.dispose(); line.dispose(); masks = null; const had = brought; brought = null; if (had) kit.app.guests(null); },
     };
   },
 };

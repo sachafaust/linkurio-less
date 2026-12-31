@@ -60,6 +60,17 @@ def web(b, url, hand):
         return bar
     check(f"web: two threads find the route by {who}", shoot, pg)
 
+    def comes():
+        pg.wait_for_function(f"{WEB}.rope?.k === 1", timeout=4000)
+        pg.wait_for_timeout(900)
+        D.shot(pg, f"web-comes-{who}")
+        D.press(pg, "power", "here")
+        pg.wait_for_function(f"!{WEB}.rope")
+        pg.wait_for_timeout(1500)
+        expect(not D.js(pg, f"{WEB}.rope"), "it came back after it was let go")
+        return "the route comes to the wearer by itself, and stays away once let go"
+    check(f"web: the route comes near by {who}", comes, pg)
+
     def reel():
         n = D.js(pg, f"{WEB}.way.nodes.length")
         yaw = D.js(pg, "[__vr.view.yaw, __vr.view.scale]")
@@ -141,25 +152,177 @@ def check_web_hand(b, url):
     web(b, url, True)
 
 
+# A way of two links whose middle is no hub, between two nodes that can be pointed at.
+BETWEEN = """async () => { const { wayOf } = await import('/vr/powers/web.js'), G = __vr.S.G, P = __vr.pickable([0.22, 1.3, -0.3]).filter(i => G.nodes[i].kind === 'node').slice(0, 90);
+  for (const a of P) for (const b of P) { if (a >= b) continue; const w = wayOf(G, a, b); if (!w || w.only.length || w.nodes.length !== 3) continue; const m = w.nodes[1]; if (G.adj[a].some(x => x.to === b)) continue;
+    G.hidden[m] = 1; const other = wayOf(G, a, b); G.hidden[m] = 0; if (!other) return { a: G.nodes[a].id, b: G.nodes[b].id, m: G.nodes[m].id, type: G.curves[w.curves[0]].type }; } return null; }"""
+AT = "id => __vr.S.G.index.get(id)"
+
+
+def shoot_two(pg, p):
+    for i in (p["a"], p["b"]):
+        tap_node(pg, D.js(pg, AT, i))
+        pg.wait_for_timeout(450)
+
+
+def ready(b, url, hand=False, wiz=False):
+    pg = D.page(b, url, hand=hand)
+    if wiz:
+        pg.wait_for_function("(__vr.S.sources || []).length > 1", timeout=20000)
+        D.js(pg, "void __vr.run({ cmd: 'source.switch', args: { id: 'wiz' } })")
+        pg.wait_for_function("__vr.S.source.id === 'wiz' && __vr.S.nodes.length > 5 && !__vr.S.busy", timeout=40000)
+        pg.wait_for_function("!__vr.S.moving", timeout=20000)
+        rest_hands(pg)
+    D.settle(pg)
+    return pg
+
+
+def brought(pg, p, name, fresh, hidden):
+    """The way through p.m is shown though the canvas does not show it, and nothing of it stays."""
+    before = D.js(pg, "hash()")
+    n0 = D.js(pg, "__vr.S.G.nodes.length")
+    start(pg)
+    shoot_two(pg, p)
+    pg.wait_for_function(f"['route', 'none'].includes({WEB}.phase)", timeout=45000)
+    w = D.js(pg, WEB)
+    expect(w["phase"] == "route" and w["brought"], (w["phase"], D.ops(pg, "power")))
+    expect((w["brought"]["fresh"], w["brought"]["hidden"]) == (fresh, hidden), w["brought"])
+    ids = D.js(pg, f"{WEB}.way.nodes.map(i => __vr.S.G.nodes[i].id)")
+    expect(ids[0] == p["a"] and ids[-1] == p["b"], ids)
+    expect(D.js(pg, f"{WEB}.way.nodes.every(i => !__vr.S.G.hidden[i] && !__vr.S.G.grey[i]) && {WEB}.way.curves.every(k => !__vr.S.G.curveHidden[k])"), "part of the route is not drawn")
+    pg.wait_for_function(f"{WEB}.rope?.k === 1", timeout=4000)
+    pg.wait_for_timeout(1300)
+    D.shot(pg, f"web-brought-{name}")
+    far = D.js(pg, f"{WEB}.way.nodes.map(i => gap(nodeWorld(i), [0, 1.6, 0]))")
+    expect(all(d < 1.2 for d in far), far)
+    expect(D.js(pg, "hash()") == before, "the canvas changed")
+    bar = D.ops(pg, "power")
+    D.press(pg, "power", "close")
+    pg.wait_for_function("!__vr.S.power")
+    D.settle(pg)
+    expect(D.js(pg, "hash()") == before and D.js(pg, "__vr.S.G.nodes.length") == n0, "a guest stayed")
+    return bar
+
+
+def check_web_brought(b, url):
+    for hand in (False, True):
+        who = "hand" if hand else "controller"
+        pg = ready(b, url, hand)
+        p = D.js(pg, BETWEEN)
+
+        def hidden():
+            D.run(pg, "hide", ids=[p["m"]])
+            D.settle(pg)
+            out = brought(pg, p, f"hidden-{who}", 0, 1)
+            expect(D.js(pg, "id => __vr.S.G.hidden[__vr.S.G.index.get(id)]", p["m"]) == 1, "it is no longer hidden")
+            D.run(pg, "undo")
+            D.settle(pg)
+            return out
+        check(f"web: a way through a hidden node by {who}", hidden, pg)
+
+        def data():
+            D.run(pg, "remove", items={"nodes": [p["m"]], "edges": []})
+            D.settle(pg)
+            expect(D.js(pg, AT, p["m"]) is None, "it is still there")
+            out = brought(pg, p, f"data-{who}", 1, 0)
+            expect(D.js(pg, AT, p["m"]) is None, "it stayed on the canvas")
+            return out
+        check(f"web: a way that only the data knows by {who}", data, pg)
+
+        def keep():
+            start(pg)
+            shoot_two(pg, p)
+            pg.wait_for_function(f"{WEB}.phase === 'route'", timeout=45000)
+            D.press(pg, "power", "keep")
+            pg.wait_for_function("!__vr.S.power && __vr.S.path?.route", timeout=20000)
+            D.settle(pg)
+            D.shot(pg, f"web-brought-kept-{who}")
+            expect(D.js(pg, "id => __vr.S.doc.nodes.has(id) && !__vr.S.doc.nodes.get(id).guest", p["m"]), "it was not kept")
+            return "kept on the canvas, open as path"
+        check(f"web: what was brought can be kept by {who}", keep, pg)
+        pg.context.close()
+
+
+def check_web_filtered(b, url):
+    pg = ready(b, url)
+    p = D.js(pg, BETWEEN)
+
+    def away():
+        D.run(pg, "remove", items={"nodes": [p["m"]], "edges": []})
+        D.settle(pg)
+        before, n0 = D.js(pg, "hash()"), D.js(pg, "__vr.S.G.nodes.length")
+        for how in ("new", "undo", "end"):
+            start(pg)
+            shoot_two(pg, p)
+            pg.wait_for_function(f"{WEB}.phase === 'route'", timeout=45000)
+            if how == "new":
+                D.press(pg, "power", "new")
+                pg.wait_for_function(f"{WEB}.phase === 'aim' && !{WEB}.brought")
+                expect(D.js(pg, "__vr.S.G.nodes.length") == n0, "new threads left a guest")
+                shoot_two(pg, p)  # and the same again
+                pg.wait_for_function(f"{WEB}.phase === 'route'", timeout=45000)
+            if how == "end":
+                D.run(pg, "model.open")
+                pg.wait_for_function("__vr.S.room === 'model' && !__vr.S.busy", timeout=60000)
+                D.run(pg, "model.close")
+                pg.wait_for_function("__vr.S.room === 'graph'")
+            elif D.js(pg, "__vr.S.power"):
+                D.run(pg, "power")
+            pg.wait_for_function("!__vr.S.power")
+            D.settle(pg)
+            expect(D.js(pg, "hash()") == before and D.js(pg, "__vr.S.G.nodes.length") == n0, f"{how}: a guest stayed")
+        return "new threads, exit, and the other room: no guest stays"
+    check("web: guests leave on every way out", away, pg)
+
+    def refused():
+        pg.route("**/api/cypher", lambda r: r.abort())
+        start(pg)
+        shoot_two(pg, p)
+        pg.wait_for_function(f"{WEB}.phase === 'none'", timeout=20000)
+        D.shot(pg, "web-refused")
+        expect("did not answer" in D.ops(pg, "power"), D.ops(pg, "power"))
+        pg.unroute("**/api/cypher")
+        D.press(pg, "power", "ask")
+        pg.wait_for_function(f"{WEB}.phase === 'route'", timeout=45000)
+        D.run(pg, "power")
+        return "says so, and tries again"
+    check("web: the data does not answer", refused, pg)
+    pg.context.close()
+
+
+def check_schema_web_wiz(b, url):
+    pg = ready(b, url, wiz=True)
+
+    def wiz():
+        p = D.js(pg, BETWEEN)
+        expect(p, "no such way on the Wiz canvas")
+        D.run(pg, "remove", items={"nodes": [p["m"]], "edges": []})
+        D.settle(pg)
+        out = brought(pg, p, "wiz", 1, 0)
+        expect(not pg.errors, pg.errors[:3])
+        return out
+    check("web: a way that only Wiz knows", wiz, pg)
+    pg.context.close()
+
+
 def check_web_nothing(b, url):
     pg = D.page(b, url)
 
     def no_way():
-        ids = D.js(pg, "() => { const i = __vr.pickable([0.22, 1.3, -0.3]).find(i => __vr.S.G.adj[i].length === 1 && __vr.S.G.nodes[i].kind === 'node'), k = __vr.S.G.adj[i][0].to; return { leaf: i, type: __vr.S.G.curves.find(c => c.a === i || c.b === i).type }; }")
-        D.js(pg, "t => { window.__types = t; }", ids["type"])
-        start(pg)
-        D.js(pg, "i => { const G = __vr.S.G; G.curves.forEach((c, k) => { if (c.a === i || c.b === i) G.curveHidden[k] = 1; }); }", ids["leaf"])  # as if the type of its only link were switched off
-        tap_node(pg, ids["leaf"])
-        pg.wait_for_timeout(400)
-        other = D.js(pg, "i => __vr.pickable([0.22, 1.3, -0.3]).find(k => k !== i && __vr.S.G.nodes[k].kind === 'node')", ids["leaf"])
-        tap_node(pg, other)
-        pg.wait_for_function(f"{WEB}.phase === 'none'")
-        D.shot(pg, "web-none")
-        expect("No way on your canvas" in D.ops(pg, "power"), D.ops(pg, "power"))
-        D.press(pg, "power", "ask")
-        pg.wait_for_function("!__vr.S.power && __vr.ui.panel('path').visible")
+        pg.route("**/api/cypher", lambda r: r.fulfill(json={"nodes": [], "edges": [], "rows": [], "columns": []}))
+        ids = D.js(pg, "() => { const G = __vr.S.G, P = __vr.pickable([0.22, 1.3, -0.3]).filter(k => G.nodes[k].kind === 'node'), i = P.find(i => G.adj[i].length === 1); return [i, P.find(k => k !== i)].map(k => G.nodes[k].id); }")
+        n = D.js(pg, "id => { const G = __vr.S.G; return G.nodes[G.adj[G.index.get(id)][0].to].id; }", ids[0])
+        if n == ids[1]:
+            ids[1] = D.js(pg, "ids => { const G = __vr.S.G; return G.nodes[__vr.pickable([0.22, 1.3, -0.3]).find(k => G.nodes[k].kind === 'node' && !ids.includes(G.nodes[k].id))].id; }", ids)
+        D.run(pg, "remove", items={"nodes": [n], "edges": []})
         D.settle(pg)
-        D.shot(pg, "web-asked")
-        return "says so, and hands over to the Path panel"
-    check("web: no way on the canvas", no_way, pg)
+        start(pg)
+        shoot_two(pg, {"a": ids[0], "b": ids[1]})
+        pg.wait_for_function(f"{WEB}.phase === 'none'", timeout=20000)
+        pg.wait_for_timeout(1200)
+        D.shot(pg, "web-none")
+        bar = D.ops(pg, "power")
+        expect("No way between them" in bar and "Not in your data" in bar, bar)
+        return bar
+    check("web: no way at all", no_way, pg)
     pg.context.close()

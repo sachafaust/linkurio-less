@@ -164,7 +164,7 @@ What the 3D and VR page does differently from the 2D page:
   - **Shockwave**: hit a node, and a wave shows what it touches, one link at a time.
   - **Time dial**: turn a ring to see the graph as it was before.
   - **Light blade**: cut links, and see which nodes lose their way in. The blade lies on the line you point along. **Light blade** in **Settings** makes it stand up out of your hand like a sword.
-  - **Web shooter**: shoot two nodes, and pull the route between them to you.
+  - **Web shooter**: shoot two nodes, and pull the route between them to you, with the name of every link. When your canvas does not show how they are connected, it looks among what you hid or filtered out, and then in your data (Neo4j, or Wiz), and brings what is missing into the picture. A dashed ring marks a node that is not on your canvas. It goes when you end the power, and **Keep as path** keeps it.
   - **Black hole**: close your fist on a node, and all of its kind come to you.
   - **Director's frame**: look at another layer of the graph through a frame between your hands, for example what is open to the internet.
 - <a id="skills-by-discipline"></a>**Skills by discipline** are 22 more ways to look, in three tabs beside **Powers**. Each shows something by itself when it starts, says in the bar what it found, and tells you what to do with your hands.
