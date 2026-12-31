@@ -106,7 +106,7 @@ export default {
     return {
       hide: [], positions: () => null, uses: () => false,
       intent(i) {
-        if (carries(i)) return true; if (!presses(i)) return false; const ray = kit.source(i.src)?.ray, at = aimed(ray); if (at >= 0) { tip(rows[at], i.src); return true; }
+        if (carries(i)) return true; if (!presses(i)) return false; const ray = kit.source(i.src)?.ray, at = aimed(ray); if (at >= 0) { i.own = true; tip(rows[at], i.src); return true; }
         const k = ['node', 'badge'].includes(i.hit?.on) ? G.index.get(i.hit.id) : undefined; if (k === undefined) return false; const list = [...rows.slice(now), ...rows.slice(0, now)], r = list.find(x => x.root === k) || list.find(x => x.tiles.includes(k)); if (r) tip(r, i.src); else kit.refuse(`No ${one} hangs on this node`, { src: i.src }); return true;
       },
       frame(dt) {

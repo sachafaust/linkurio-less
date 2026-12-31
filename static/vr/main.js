@@ -122,10 +122,11 @@ const powers = createPowers({ // what a power may use
   THREE, S, scene, rig, graph, space, pose, view, camera, head, ui, renderer, get app() { return app; }, get style() { return style; }, get prefs() { return prefs; }, get theme() { return theme; }, get hands() { return hands; },
   kind: () => data.kind, flat: () => flat(), /** Without the hands that are busy with the display on the wrist. */ sources: () => carry.free(frameIn.sources), source: id => frameIn.sources.find(s => s.id === id) || null, palm: (s, out) => hands.palm(s.id, out), shape: s => (s.kind === 'mouse' ? null : hands.shape(s.id)), speed: id => powers.speed(id),
   worldOf: (i, out) => worldOf(i, out), local: (p, out) => local(p, out), /** The place of a node as it is drawn, and a place of the world, in the space of the graph. On a wall that stands further away than it was laid out that is not what S.pos says. */ drawn: (i, out) => bent(out.fromArray(S.pos, i * 3)), inGraph: (p, out) => out.copy(p).applyMatrix4(inverse.copy(graph.matrixWorld).invert()), nameOf: id => nameOf(id), run: (c, x) => run(c, x), say: n => say(n), refuse: (t, i) => refuse(t, i), cue: (name, i, more) => cue(name, i, more), touch: () => touchUi(), repaint: () => { masksOld = true; }, tint: a => view.tint(a), history: () => history, stop: why => powers.stop(why), captions: () => captions(), /** The node that is pointed at, or -1. */ pointed: () => (hover?.on === 'node' ? S.G.index.get(hover.id) ?? -1 : -1),
-  letGo: () => handleAll(input.release('close')),
+  letGo: () => handleAll(input.release('close')), /** What was only looked at while a power ran goes with it. */ unread: sel => { if (S.sel === read) setSel(sel, 'restore'); read = null; },
   before() { handleAll(input.cancel('replaced')); setTool('point'); endPath(); setPeel(null); ui.closeMenu(); if (panelOpen) { ui.close(panelOpen); panelOpen = null; } if (fold) endFold(); if (S.moving && !stream) { S.pos.set(S.rest); S.moving = false; view.setPositions(S.pos); } },
   after() { view.tint(null); view.setStrands(null); view.setStroke(null); masksOld = true; S.moving = true; if (room !== plan) seenRoom = ''; /* the wall is back where it stood, and stays there */ if (S.chip?.kind === 'power') S.chip = null; },
 });
+let read = null; // what a press selected that was the step of a power: its attributes are there, nothing else changes
 const exit = createExit({ ui, head, prefs: () => prefs, sources: () => frameIn.sources, fist: src => powers.fist(src) });
 const wheel = createWheel({ scene, icons: window.ICONS, theme }), wheelAt = new Map(), slices = () => { const m = { S, sel: S.sel, history, data }; return prefs.wheelKeys.map(n => shortcut(n, m)); }; // wheelAt: source -> a press on nothing that fills its ring, or holds the wheel open
 const sourceOf = src => { const s = hands.slot(src)?.source; return s ? { kind: s.hand ? 'hand' : 'controller', gamepad: s.gamepad } : null; };
@@ -135,7 +136,7 @@ const menuEnv = () => ({ G: S.G, sel: S.sel, S: { source: S.source, sources: S.s
 const words = () => ({ doubleTap: input.shortcut('expand.default', data.kind) || 'Double tap' });
 function model() {
   const env = menuEnv(); data.coach = coach.view({ kind: data.kind, main: prefs.mainHand, wheel: prefs.wheel && data.kind !== 'mouse' }); const age = S.status?.cache?.age_s;
-  return { S, G: S.G, sel: S.sel, style, env, history: { canUndo: history.canUndo, canRedo: history.canRedo, ...env.history }, panel: panelOpen && ui.isOpen(panelOpen) ? panelOpen : null, cacheText: age == null ? null : `Neo4j data schema · ${Math.max(1, Math.round(age / 60))} min`, strip: strip(env), commands: commandList(env), data, icons: window.ICONS, theme, exit: !!powers.name && !flat() && !prefs.wrist, alone: powers.on?.alone || false };
+  return { S, G: S.G, sel: S.sel, style, env, history: { canUndo: history.canUndo, canRedo: history.canRedo, ...env.history }, panel: panelOpen && ui.isOpen(panelOpen) ? panelOpen : null, cacheText: age == null ? null : `Neo4j data schema · ${Math.max(1, Math.round(age / 60))} min`, strip: strip(env), commands: commandList(env), data, icons: window.ICONS, theme, exit: !!powers.name && !flat() && !prefs.wrist, alone: powers.on?.alone || false, picked: powers.picked };
 }
 let uiOld = true; const touchUi = () => { uiOld = true; };
 function refreshUi() {
@@ -181,7 +182,7 @@ function letIn(G) {
   G.curves.forEach((c, k) => { if (next.has(`${Math.min(c.a, c.b)},${Math.max(c.a, c.b)}`)) G.curveHidden[k] = G.curveGrey[k] = 0; }); return G;
 }
 function rebuild() {
-  if (!style) return; if (room === plan && powers.name) powers.stop('changed'); /* before the wall changes: it is put back first */ const doc = withGuests(history.doc); style.setRanges(history.doc.nodes.values()); const was = S.G, now = shapeOf(doc), G = letIn(D.derive(doc, { look: style, hideGrey: prefs.hideFiltered })), same = was.nodes.length === G.nodes.length && was.pairs.length === G.pairs.length && was.nodes.every((n, i) => n.id === G.nodes[i].id);
+  if (!style) return; if (room === plan && powers.name) powers.renew(); /* before the wall changes: it is put back first */ const doc = withGuests(history.doc); style.setRanges(history.doc.nodes.values()); const was = S.G, now = shapeOf(doc), G = letIn(D.derive(doc, { look: style, hideGrey: prefs.hideFiltered })), same = was.nodes.length === G.nodes.length && was.pairs.length === G.pairs.length && was.nodes.every((n, i) => n.id === G.nodes[i].id);
   const like = (a, b) => a.length === b.length && a.every((x, i) => !x === !b[i]), kept = same && was.curves.length === G.curves.length && was.curves.every((c, k) => c.key === G.curves[k].key) && ['hidden', 'curveHidden', 'grey', 'curveGrey'].every(k => like(was[k] || [], G[k] || [])); // the same picture for a power, which counts links and what is hidden too
   if (!same) { targets.clear(); if (gestures.size) handleAll(input.cancel('replaced')); else input.push({ type: 'reset', t: performance.now() }); again = null; }
   const n = G.nodes.length, old = S.pos, pos = new Float32Array(n * 3), rest = G.pos;
@@ -304,8 +305,8 @@ const indexes = ids => [...new Set([...ids].map(id => S.G.index.get(id) ?? S.G.i
 function selIndexes() { const out = []; for (const id of S.sel.nodes) { const g = S.G.groups.find(x => x.id === id && x.open); if (g) out.push(...g.members); else out.push(id); } for (const id of S.sel.edges) { const c = S.G.curves[S.G.curveOf.get(id)]; if (c) out.push(S.G.nodes[c.a].id, S.G.nodes[c.b].id); } return indexes(out); }
 let hover = null; const NOPEEL = { mask: null, curves: null };
 function paintState() {
-  if (masksOld) { masksOld = false; M = Sel.masks(S.G, { sel: S.sel, hover, result: room === plan && S.sel.nodes.size ? { on: 'neighbors', roots: [...S.sel.nodes] } : history.doc.result, path: S.path?.route }); const at = S.path ? indexes(S.path.route || [S.path.from]) : null; M.path = at && Uint8Array.from(S.G.nodes, () => 0); at?.forEach(i => { M.path[i] = 1; }); M.tags = null; S.path?.paint?.(M, S.G); lightShelf(M); M.selFrames = Uint8Array.from(S.G.groups, g => S.sel.nodes.has(g.id) ? 1 : 0); }
-  const G = S.G, p = S.mode.peel || NOPEEL; Object.assign(shown, M, { grey: G.grey, curveGrey: G.curveGrey, hidden: G.hidden, curveHidden: VR.linksOff = G.curveHidden, pinned: G.pinned, badge: G.badge, peel: p.mask, alone: null }); shown.hover.node = hover && hover.id != null && hover.on !== 'link' && hover.on !== 'frame' ? G.index.get(hover.id) ?? -1 : -1; shown.hover.curve = hover?.on === 'link' ? G.curveIndex.get(hover.id) ?? -1 : -1; shown.hover.frame = hover?.on === 'frame' ? G.groups.findIndex(g => g.id === hover.id) : -1; powers.paint(shown); view.setState(shown); signs.away(!!shown.alone);
+  if (masksOld) { masksOld = false; const only = powers.name && S.sel === read; M = Sel.masks(S.G, { sel: only ? Sel.EMPTY : S.sel, hover, result: only ? null : room === plan && S.sel.nodes.size ? { on: 'neighbors', roots: [...S.sel.nodes] } : history.doc.result, path: S.path?.route }); const at = S.path ? indexes(S.path.route || [S.path.from]) : null; M.path = at && Uint8Array.from(S.G.nodes, () => 0); at?.forEach(i => { M.path[i] = 1; }); M.tags = null; S.path?.paint?.(M, S.G); lightShelf(M); if (powers.name && !Sel.isEmpty(S.sel)) { const own = Sel.masks(S.G, { sel: S.sel, hover: null, result: null, path: null }); M.ownNodes = own.selNodes; M.ownCurves = own.selCurves; if (only) { M.selNodes = own.selNodes; M.selCurves = own.selCurves; } } M.selFrames = Uint8Array.from(S.G.groups, g => S.sel.nodes.has(g.id) ? 1 : 0); }
+  const G = S.G, p = S.mode.peel || NOPEEL; Object.assign(shown, M, { grey: G.grey, curveGrey: G.curveGrey, hidden: G.hidden, curveHidden: VR.linksOff = G.curveHidden, pinned: G.pinned, badge: G.badge, peel: p.mask, alone: null }); shown.hover.node = hover && hover.id != null && hover.on !== 'link' && hover.on !== 'frame' ? G.index.get(hover.id) ?? -1 : -1; shown.hover.curve = hover?.on === 'link' ? G.curveIndex.get(hover.id) ?? -1 : -1; shown.hover.frame = hover?.on === 'frame' ? G.groups.findIndex(g => g.id === hover.id) : -1; powers.paint(shown); if (powers.name && !Sel.isEmpty(S.sel)) { shown.selNodes ||= M.ownNodes; shown.selCurves ||= M.ownCurves; } view.setState(shown); signs.away(!!shown.alone);
 }
 const shown = { hover: { node: -1, curve: -1, frame: -1 } };
 
@@ -393,7 +394,7 @@ const MODEL_TOO = new Set(['undo', 'redo', 'history.jump', 'select.only', 'selec
 /** Runs a command. Gives true when it was known and allowed, after it is done. */
 async function run(c, ctx = {}) {
   if (!c?.cmd) return false; if (ctx.src != null) lastSrc = ctx.src; const f = table[c.cmd], a = c.args || {}, name = a.name; VR.ran.push(c.cmd); if (VR.ran.length > 200) VR.ran.shift(); touchUi();
-  if (room === plan) { if (powers.name && /^model\.(?!shown|layouts|areas|find)/.test(c.cmd)) powers.stop('other'); /* it changes the wall, which stands in its place again first */ const other = IN_MODEL[c.cmd]; if (other) return run(other(a), ctx); if (!/^model\./.test(c.cmd) && !MODEL_TOO.has(c.cmd) && !(c.cmd === 'dialog' && ['model-about', 'settings', 'powers'].includes(name))) { say({ text: 'That works on your graph', ms: 5000, cue: 'refused', src: ctx.src, action: { label: 'Back to your graph', run: { cmd: 'model.close' } } }); return false; } }
+  if (room === plan) { if (powers.name && /^model\.(?!shown|layouts|areas|find)/.test(c.cmd)) powers.renew('other'); /* it changes the wall, which stands in its place again first */ const other = IN_MODEL[c.cmd]; if (other) return run(other(a), ctx); if (!/^model\./.test(c.cmd) && !MODEL_TOO.has(c.cmd) && !(c.cmd === 'dialog' && ['model-about', 'settings', 'powers'].includes(name))) { say({ text: 'That works on your graph', ms: 5000, cue: 'refused', src: ctx.src, action: { label: 'Back to your graph', run: { cmd: 'model.close' } } }); return false; } }
   if (Object.hasOwn(REFUSED, c.cmd) && !GATE[REFUSED[c.cmd]].ok) return refuse(GATE[REFUSED[c.cmd]].reason);
   if (!f || MISSING.has(c.cmd) && !(WITH_ID.has(c.cmd) && (a.id || a.title)) || name && MISSING.has(`${c.cmd}/${name}`)) return refuse(NOT_YET);
   if (!S.ready && !EARLY.has(c.cmd) && !(c.cmd === 'dialog' && ['budget', 'diagnostics', 'connection', 'settings', 'confirm'].includes(name))) return refuse('Initializing…');
@@ -498,7 +499,10 @@ function onIntent(i, dt) {
   if (i.type === 'stick' && carry.turned(i)) return;
   if (i.hit?.on === 'panel' && !(i.type === 'drag' && GRAPH_DRAG.has(i.verb)) && !['close', 'undo', 'redo', 'commands', 'locate', 'minimap', 'home', 'hold'].includes(i.type)) { i.dt = dt; if (i.type === 'hover') setHover(i); if (i.type === 'tap' && menuFresh(i)) return; if (i.type === 'tap' && !i.hit.control && !['menu', 'toast'].includes(i.hit.panel)) ui.closeMenu(); ui.handle(i); if (i.type === 'tap') { lastTap = i.t; if (i.hit.off) touchUi(); } if (i.type === 'settle' && i.hit.control) cue('target', i); return; }
   if (i.hit?.on === 'thing' && useThing(i)) return;
-  if (powers.name && powers.intent(i)) return;
+  if (powers.name) { // a power is a lens on top of the graph: what it does not take goes on to the graph, and what it takes can still be read
+    if (ui.menuOpen() && !ui.menuLoose() && (i.type === 'press' || i.type === 'tap')) { if (i.type === 'tap') ui.closeMenu(); return; } // beside an open menu a press only closes it
+    if (powers.intent(i)) { if (i.type === 'tap' && !i.own && !powers.on?.own) look(i); return; }
+  }
   switch (i.type) {
     case 'hover': ui.handle(i); setHover(i); break;
     case 'settle': cue('target', i); break;
@@ -539,6 +543,11 @@ function peekCard(h) { // a link: its two ends
 function setHover(i) {
   clearTimeout(resting); if (S.chip?.kind === 'peek') peekCard(null); if (['node', 'badge', 'link'].includes(i.hit.on)) resting = setTimeout(() => { if (hovers.get(i.src)?.key === i.hit.key && !gestures.size && !ui.menuOpen() && S.sel.last?.id !== i.hit.id) peekCard(i.hit); }, 400);
   hovers.set(i.src, i.hit); for (const t of app.things) { t.hot = false; for (const x of hovers.values()) if (x.on === 'thing' && x.id === t.id) t.hot = true; } let h = null; for (const x of hovers.values()) if (['node', 'link', 'frame', 'badge'].includes(x.on)) h = x; if (h?.key === hover?.key) return; hover = h; if (Sel.isEmpty(S.sel)) masksOld = true; }
+/** The press was the step of a power. What it met is selected too, without a menu, so its attributes can be read. */
+function look(i) {
+  const h = i.hit; if (!S.ready || i.kind === 'hand' && powers.fist(i.src)) return; if (h?.on === 'empty') { if (S.sel === read) setSel(Sel.EMPTY, 'walk'); return; }
+  if (!['node', 'badge', 'link'].includes(h?.on)) return; if (setSel(Sel.toggle(S.G, Sel.EMPTY, h.on === 'badge' ? { ...h, on: 'node' } : h), 'walk')) read = S.sel;
+}
 function tap(i) {
   comeAlong(); const h = i.hit, m = modsOf(i), tool = S.mode.tool; first = room === plan && i.src !== MOUSE && h.on === 'node' && !m.add && !m.near ? { src: i.src, d: [...rayOf(i.src)], t: performance.now(), hit: h } : null; let was = null; if (ui.menuOpen()) { const loose = ui.menuLoose(); was = loose ? S.mode.menu?.target?.id : null; ui.closeMenu(); if (!loose) return; } if (!S.ready) return refuse('Initializing…', i); // a press outside a menu only closes it, unless the menu came with a selection
   if (h.on === 'empty' && shelves && !capture && !LOOP.has(tool)) { const k = boardAtRay(i.src === MOUSE ? mouseRay : hands.slot(i.src)?.ray || mouseRay); if (k >= 0) { const nodes = S.G.nodes.filter((d, j) => shelves.of[j] === k && !S.G.hidden[j]).map(d => d.id); setSel(m.add ? Sel.add(S.sel, { nodes }) : Sel.only({ nodes })); cue('select', i); say({ text: `${shelves.list[k].name || shelves.list[k].label}: ${plural(nodes.length, room === plan ? 'type' : 'node')} selected`, ms: 3000 }); return; } } // the name of a shelf stands for all that is on it

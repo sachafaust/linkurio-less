@@ -98,7 +98,7 @@ def check_blade(b, url):
         tap_node(pg, i)
         s = D.js(pg, ST)
         expect(s["chosen"] == i and not s["cut"], s)
-        expect(not D.T.sel(pg)["nodes"], "a press selected the node")
+        expect(D.T.sel(pg)["nodes"] == [D.T.nid(pg, i)], "its attributes are not there")
         name = D.js(pg, "i => __vr.style(__vr.S.nodes[i]).caption", i)
         expect(name[:5] in D.ops(pg, "power"), D.ops(pg, "power"))
         return "a press on a node chooses it"

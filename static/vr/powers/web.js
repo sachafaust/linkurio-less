@@ -105,7 +105,11 @@ export default {
       if (r) bring(r); else none(e && String(e.message || e));
     }
     function follow(found) {
-      way = found; at = 0; t = 0; auto = Infinity; phase = 'snap'; const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); const g = kit.space.goal(), f = Math.max(1, g.pos.length() / 1.8 / g.scale); spread = wall ? from : apart(from, { yaw: g.yaw, wide: 0.36 * f, high: 0.2 * f }); /* names are as large to the eye further away, so there the nodes stand further apart */ out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3)); paintMasks(); kit.touch();
+      way = found; way.ids = way.nodes.map(i => S.G.nodes[i].id); at = 0; t = 0; auto = Infinity; phase = 'snap'; set(); paintMasks(); kit.touch();
+    }
+    /** Where the nodes of the route stand while they are not in front of the wearer. */
+    function set() {
+      const from = way.nodes.map(i => [...S.rest.subarray(i * 3, i * 3 + 3)]); const g = kit.space.goal(), f = Math.max(1, g.pos.length() / 1.8 / g.scale); spread = wall ? from : apart(from, { yaw: g.yaw, wide: 0.36 * f, high: 0.2 * f }); /* names are as large to the eye further away, so there the nodes stand further apart */ out = S.rest.slice(); way.nodes.forEach((i, k) => out.set(spread[k], i * 3));
     }
     /** The part of the route that the line lies on is lit, with its names. */
     function paintMasks() {
@@ -182,8 +186,9 @@ export default {
           if (i.phase === 'start') { if (!reel) return false; mine.add(i.id); return true; } const own = mine.has(i.id), end = i.phase !== 'move'; if (own && end) mine.delete(i.id); if (own) return true;
           if (reel && !end) return true; if (end && (reel || now < quiet)) i.phase = 'cancel'; return false; // it had begun to move the graph before the other hand closed: it ends there, without a last jump
         }
+        if (used.has(i.src) && (i.type === 'hold' || i.type === 'menu' && i.by === 'hold')) return true; // a shot that is held a little long opens no menu as well
         if (i.type !== 'press' && i.type !== 'tap') return false; if (reel || now < quiet) { used.delete(i.src); return true; } if (i.type === 'tap' && used.delete(i.src)) return true; if (i.type === (i.kind === 'hand' && phase === 'route' ? 'press' : 'tap') || i.hit?.on !== 'node' && i.hit?.on !== 'badge') return false; // two hands that pinch may mean the rope, so there a pinch counts when it opens
-        const k = S.G.index.get(i.hit.id); if (k === undefined) return false; if (i.type === 'press') used.add(i.src); shoot(k, i.src); return true;
+        const k = S.G.index.get(i.hit.id); if (k === undefined || phase === 'route' && way.nodes.includes(k)) return false; /* the nodes of the route are there to be read */ if (i.type === 'press') used.add(i.src); shoot(k, i.src); return true;
       },
       frame(dt, now) {
         clock += dt; t += dt; for (const s of shots) { s.t += dt; if (!s.stuck && (still() || s.t >= FLY)) stuck(s); }
@@ -194,7 +199,11 @@ export default {
       },
       positions: () => (way ? out : null),
       paint(shown) { if (masks) Object.assign(shown, masks); },
-      changed(G) { if (!moving) return false; for (const s of shots) s.i = G.index.get(s.id) ?? s.i; return true; },
+      changed(G) { // what was found stays in the hands as long as it is all there
+        if (!moving && shots.some(s => !G.index.has(s.id))) return false; for (const s of shots) s.i = G.index.get(s.id) ?? s.i; if (moving) return true;
+        if (way) { const found = wayAlong(G, way.ids, way.only); if (!found) return false; const n = Object.assign(found, { ids: way.ids }); way = n; set(); }
+        paintMasks(); return true;
+      },
       undo() { if (rope) letGo(); else if (shots.length) { reset(); kit.cue('undo'); } else return false; return true; },
       bar() {
         const broughtText = () => [brought.fresh && `${plural(brought.fresh, 'node')} from your data`, hid.size && `${plural(hid.size, 'hidden node')}`].filter(Boolean).join(', ') || 'Its links were not on show';

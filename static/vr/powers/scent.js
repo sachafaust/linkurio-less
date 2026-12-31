@@ -133,7 +133,7 @@ export default {
           if (i.phase === 'start') { if (i.verb !== 'node' && i.verb !== 'badge') return false; taken.add(i.id); if (k >= 0 && !gone(k) && G.nodes[k].kind !== 'hub') { if (k !== src) go(k, i); home = Array.from(P.subarray(src * 3, src * 3 + 3)); lifted = { id: i.id, far: Math.max(0.6, i.hit.dist || 1.5) }; } return true; }
           if (!taken.has(i.id)) return false; if (i.phase !== 'move') { taken.delete(i.id); if (lifted?.id === i.id) drop(); return true; } if (lifted?.id === i.id && i.ray) { const s = lifted; s.far += (Math.max(0.75, s.far * 0.55) - s.far) * 0.04; w.fromArray(i.ray.o).addScaledVector(v.fromArray(i.ray.d), s.far); kit.inGraph(w, w); P[src * 3] = w.x; P[src * 3 + 1] = w.y; P[src * 3 + 2] = w.z; } return true;
         }
-        if (i.type === 'menu' || i.type === 'tap') { const s = kit.source(i.src); if (k >= 0 && !(s && bareFist(kit, s))) go(k, i); return true; } return false;
+        if (i.type === 'tap') { const s = kit.source(i.src); if (k >= 0 && !(s && bareFist(kit, s))) go(k, i); return true; } return false;
       },
       paint(shown) { if (G === S.G && masks) Object.assign(shown, masks); },
       undo() { return back(); }, uses: id => false,

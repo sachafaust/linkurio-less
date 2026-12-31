@@ -56,16 +56,16 @@ def check_across(b, url):
             D.run(pg, "power", name=name)
             pg.wait_for_timeout(700)
             D.run(pg, "hide", ids=[D.js(pg, f"__vr.id({BUSY})")])
-            pg.wait_for_timeout(300)
+            pg.wait_for_timeout(900)
             ends[name] = not D.js(pg, "__vr.S.power")
             if not ends[name]:
                 expect(name != "globe" or D.js(pg, "__vr.powers.bar().text").startswith("163 "), D.js(pg, "__vr.powers.bar().text"))
                 D.run(pg, "power")
             D.run(pg, "undo")
             D.settle(pg)
-        expect(ends == {"globe": False, "shockwave": True, "web": True, "hole": True, "blade": False}, ends)
+        expect(ends == dict.fromkeys(ends, False), ends)
         D.quiet(pg)
-        return "what counted the hidden node ends, the globe and the blade count again"
+        return "all of them stay, with what is there now"
     check("across: a node is hidden under a power", hidden, pg)
 
     pg.context.close()

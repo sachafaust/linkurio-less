@@ -116,7 +116,7 @@ export default {
           const h = holds.get(i.src); if (!h || h.drag !== i.id) return false; if (i.phase !== 'move') { holds.delete(i.src); drop(h, i.src, i.phase === 'end'); } return true;
         }
         if (i.type !== 'tap') return false; const s = kit.source(i.src); if (i.kind === 'hand' && s && bareFist(kit, s)) return true; const a = aimed(i) || pressedAt.get(i.src); pressedAt.delete(i.src);
-        if (a) { if (arm && (a.pin || a.card)) { const b = a.pin || a.card, f = arm; arm = null; dirty = true; if (b !== f) guess(f, b, i.src); kit.touch(); } else if (a.pin) { arm = a.pin; dirty = true; kit.cue('notch', i); kit.touch(); } else if (a.card) judge(a.card, i.src); return true; } if (arm) { arm = null; dirty = true; kit.touch(); }
+        if (a) { i.own = true; if (arm && (a.pin || a.card)) { const b = a.pin || a.card, f = arm; arm = null; dirty = true; if (b !== f) guess(f, b, i.src); kit.touch(); } else if (a.pin) { arm = a.pin; dirty = true; kit.cue('notch', i); kit.touch(); } else if (a.card) judge(a.card, i.src); return true; } if (arm) { arm = null; dirty = true; kit.touch(); }
         const id = nodeId(i); if (id != null) { pin(id, i.src); return true; } return false;
       },
       frame(dt) {

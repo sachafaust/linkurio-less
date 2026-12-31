@@ -139,7 +139,7 @@ export default {
     return {
       rate: 60,
       intent(i) {
-        if (i.type !== (i.kind === 'hand' ? 'tap' : 'press') || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (!s || s.kind === 'hand' && bareFist(kit, s)) return false; let c = pick(s.ray, s.kind); if (!c && ['node', 'badge'].includes(i.hit?.on)) { const k = G.index.get(i.hit.id); if (slot.has(k)) c = { i: k }; } if (!c && i.hit?.on === 'link') { const l = G.curves[G.curveIndex.get(i.hit.id)], k = l && key(net, l.a, l.b); if (pairs.includes(k)) c = { k }; } // the same thing in the graph as it is now means the copy too
+        if (i.type !== (i.kind === 'hand' ? 'tap' : 'press') || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (!s || s.kind === 'hand' && bareFist(kit, s)) return false; let c = pick(s.ray, s.kind); if (c) i.own = true; if (!c && ['node', 'badge'].includes(i.hit?.on)) { const k = G.index.get(i.hit.id); if (slot.has(k)) c = { i: k }; } if (!c && i.hit?.on === 'link') { const l = G.curves[G.curveIndex.get(i.hit.id)], k = l && key(net, l.a, l.b); if (pairs.includes(k)) c = { k }; } // the same thing in the graph as it is now means the copy too
         if (c) { take(c, i.src); return true; } if (pending) { snap(i.src); return true; } return false;
       },
       frame(dt) {

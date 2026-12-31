@@ -11,18 +11,21 @@
 //   line: one short sentence for the picker. how: { controller, hand, mouse }, what to do first. rooms: both when left out.
 //   loose: the graph may have any size and place while it runs. In the data schema the wall then stands in front of the wearer, not round them. needs: a reason why it cannot start now, or null.
 //   start() gives what runs, every part of it optional:
-//     intent(i)      an intent of input.js that did not go to a panel. True: it is done with. What it leaves goes to the view (turn,
-//                    carry, zoom, hover); presses on nodes, loops and menus never reach the graph while a power runs.
+//     intent(i)      an intent of input.js that did not go to a panel. True: it is done with. What it leaves goes to the graph as always: a
+//                    power is a lens on top of the graph, no lock. So take only what the power needs, and never `menu`: that one opens the
+//                    menu of a node everywhere. A press that was taken still selects what it met, so its attributes can be read. Set
+//                    i.own = true when it met something that the power itself drew. Nodes can be moved while positions() gives null.
 //     frame(dt, now) once per frame, before the graph is drawn
 //     positions()    Float32Array with the places all nodes glide to (space of the graph), or null for where they belong
 //     paint(shown)   changes the masks of view.setState() for this frame. Call kit.repaint() when they change. New arrays, never the old ones changed
 //     undo(), redo() true when it took the step itself
 //     again          true: there is a step to make again, so the button that also ends a power redoes it first
 //     bar()          { text, sub, keys: [{ id, label, icon, on, off, do }] } for the bar at the bottom
-//     changed(G, same)  nodes or links came, went or were hidden. same: the nodes did not change. False, or left out: the power ends
+//     changed(G, same)  nodes or links came, went or were hidden. same: the nodes did not change. False, or left out: the power starts afresh on what is there now
 //     clear          true: no haze over what is far away, for a picture that goes all round the wearer
 //     wheel(by)      the wheel of the mouse and the zoom commands. Left out: they scale the graph
 //     alone          true: no panels while this lasts but the way out, both hands are full. 'held': only what is on the wrist. 'rest': that, and what is said
+//     own            true: what stands there is all its own, so a press never means the graph behind it
 //     uses(id)       true: this hand is at work, so a turn of its wrist does not open the display on it
 //     hide           objects that a clean screenshot leaves out
 //     stop(why)      puts everything back. why: 'close' | 'room' | 'changed' | 'other' | 'exit'
@@ -85,25 +88,28 @@ const JUMP = 10; // metres per second: no hand is that fast. The headset lost it
 /** The last words of what a power says when it starts. */
 export const wayOut = kind => ({ hand: 'Pinch or touch Exit to end it.', mouse: 'Esc ends it.' }[kind] || 'B, Y or Exit ends it.');
 
-const KEEPS = new Set(['tap', 'menu', 'menu-run', 'hold', 'peek', 'pin-flip', 'history', 'locate', 'wheel']); // these never reach the graph while a power runs
+const EDITS = new Set(['node', 'badge', 'stroke']); // drags that change the graph
 export function createPowers(kit) {
   const { THREE } = kit;
   /** The wall of the data schema as it stood: its place, also how far away, and what was selected. */
   function putBack(why) { const s = kit.space; s.loose = false; kit.pose.roll = 0; if (s.inside !== stood.inside) { s.inside = stood.inside; if (kit.S.pos.length === kit.S.rest.length) { kit.S.pos.set(kit.S.rest); kit.view.setPositions(kit.S.pos); } } s.restore(stood, !def?.loose && (why === 'close' || why === 'other')); kit.view.labelBudget(kit.captions()); kit.app.setSel(stood.sel, stood.sel.nodes.size || stood.sel.edges.size ? 'walk' : 'restore'); }
-  let def = null, on = null, stood = null, ending = false; const speeds = new Map(), v = new THREE.Vector3();
+  let def = null, on = null, stood = null, ending = false, given = null, next = null; const taken = new Map(), moves = new Set(), speeds = new Map(), v = new THREE.Vector3();
   const api = {
-    get name() { return def?.name || null; }, get def() { return def; }, get on() { return on; },
-    start(name, args = {}) {
-      const room = kit.S.room, schema = room === 'model', d = powerOf(name, room); if (!d) return kit.refuse('There is no such power'); if (!canUse(d, kit.S.room)) return kit.refuse(kit.S.room === 'model' ? 'That works on your graph' : 'That works on the data schema');
+    get name() { return def?.name || null; }, /** Something was selected while it runs. */ get picked() { return !!on && kit.S.sel !== stood.sel && kit.S.sel.nodes.size + kit.S.sel.edges.size > 0; }, get def() { return def; }, get on() { return on; },
+    start(name, args = {}, quiet = false) {
+      next = null; const room = kit.S.room, schema = room === 'model', d = powerOf(name, room); if (!d) return kit.refuse('There is no such power'); if (!canUse(d, kit.S.room)) return kit.refuse(kit.S.room === 'model' ? 'That works on your graph' : 'That works on the data schema');
       if (schema && (kit.S.busy || kit.S.looking)) return kit.refuse('Still loading. Try again in a moment.'); const no = d.needs?.(kit); if (no) return kit.refuse(no); api.stop('other'); kit.before(); stood = { ...kit.space.goal(), framed: kit.space.framed, inside: kit.space.inside, sel: kit.S.sel, schema }; stood.pos = stood.pos.clone(); if (d.loose) { kit.space.loose = true; if (schema) kit.space.inside = 0; } where = room;
       const off = () => { on = null; if (schema) { def = d; putBack('room'); def = null; } else if (d.loose) kit.space.loose = false; }; try { on = d.start(kit, { ...args, stood }); } catch (e) { off(); throw e; } if (!on) { off(); return false; }
       if (schema) kit.app.setSel(null, 'restore'); // a selection puts the rest of the wall in the dark, and its card stands in front. Both come back at the end
-      def = d; kit.S.power = d.name; kit.repaint(); kit.touch(); kit.cue('arrive'); const how = d.how?.[kit.kind()] || d.how?.controller; if (how) kit.say({ text: `${how.replace(/\.$/, '')}. ${wayOut(kit.kind())}`, ms: 9000 }); return true;
+      def = d; given = args; taken.clear(); moves.clear(); kit.S.power = d.name; kit.repaint(); kit.touch(); if (quiet) return true; kit.cue('arrive'); const how = d.how?.[kit.kind()] || d.how?.controller; if (how) kit.say({ text: `${how.replace(/\.$/, '')}. ${wayOut(kit.kind())}`, ms: 9000 }); return true;
     },
     stop(why = 'close') {
-      if (!on || ending) return false; ending = true; try { kit.letGo(); } finally { ending = false; } /* what the hands still hold is not for the graph */ const was = on, d = def; on = def = null; kit.S.power = null; try { was.stop?.(why); } finally { if (stood.schema) { def = d; putBack(why); def = null; } else if (d.loose) { kit.space.loose = false; if (why === 'close' || why === 'other') kit.space.restore(stood); else if (why !== 'exit') kit.space.fit(why !== 'room'); } kit.repaint(); kit.touch(); kit.after(); } return true;
+      next = null; if (!on || ending) return false; ending = true; try { kit.letGo(); } finally { ending = false; } /* what the hands still hold is not for the graph */ kit.unread(stood.sel); const was = on, d = def; on = def = null; kit.S.power = null; try { was.stop?.(why); } finally { if (stood.schema) { def = d; putBack(why); def = null; } else if (d.loose) { kit.space.loose = false; if (why === 'close' || why === 'other') kit.space.restore(stood); else if (why !== 'exit') kit.space.fit(why !== 'room'); } kit.repaint(); kit.touch(); kit.after(); } return true;
     },
+    /** What comes next changes what the power stands on: it goes, and comes back on what is there then. */
+    renew(why = 'changed') { if (!on || ending) return; const n = { name: def.name, args: { ...given, again: true }, room: where }; delete n.args.stood; api.stop(why); next = n; },
     frame(dt, now) {
+      if (next && !on && !kit.S.busy && !kit.S.looking) { const n = next; next = null; if (kit.S.room === n.room && kit.S.G.nodes.length) api.start(n.name, n.args, true); }
       for (const s of kit.sources()) { if (s.kind === 'mouse') continue; const m = speeds.get(s.id) || { at: null, v: new THREE.Vector3() }; speeds.set(s.id, m); if (!s.tracked || !kit.palm(s, v)) { m.at = null; m.v.set(0, 0, 0); continue; } if (m.at) { const way = v.clone().sub(m.at).divideScalar(Math.max(dt, 0.004)); if (way.length() < JUMP) m.v.lerp(way, 0.5); else m.v.set(0, 0, 0); } (m.at ||= new THREE.Vector3()).copy(v); }
       on?.frame?.(dt, now);
     },
@@ -112,9 +118,14 @@ export function createPowers(kit) {
     /** A closed bare hand, whatever the headset makes of it. A hand that points with one finger is none. */
     fist: src => { const s = kit.source(src); return s?.kind === 'hand' && kit.shape(s) === 'fist' && fingertip(kit, s) < 0.1; },
     /** True: the graph is not to do anything with it. */
-    intent(i) { if (!on) return false; if (on.intent?.(i)) return true; return KEEPS.has(i.type) || i.type === 'drag' && ['node', 'stroke', 'badge'].includes(i.verb); },
+    intent(i) {
+      if (!on) return false; if (i.type === 'press') taken.delete(i.src); if (on.intent?.(i)) { if (i.type === 'press') taken.set(i.src, !!i.own); return true; }
+      if (i.type === 'tap' && taken.has(i.src)) { i.own ||= taken.get(i.src); taken.delete(i.src); return true; } // the power had it when it went down
+      if (taken.get(i.src) && (i.type === 'hold' || i.type === 'menu' && i.by === 'hold')) return true; // a hand that holds what the power drew opens no menu as well
+      if (i.type !== 'drag' || !EDITS.has(i.verb)) return false; if (i.phase === 'start' && !taken.has(i.src) && !(i.verb === 'node' && (on.positions?.() || stood.schema)) && !(i.verb === 'badge' && stood.schema)) moves.add(i.id); const may = moves.has(i.id); if (i.phase !== 'move' && i.phase !== 'start') moves.delete(i.id); return !may;
+    },
     positions: () => on?.positions?.() || null, paint: shown => on?.paint?.(shown), undo: () => !!on?.undo?.(), redo: () => !!on?.redo?.(), bar: () => on?.bar?.() || {}, hide: () => on?.hide || [], uses: id => !!on?.uses?.(id),
-    changed(G, same = false) { if (on && !on.changed?.(G, same)) api.stop('changed'); },
+    changed(G, same = false) { if (on && !on.changed?.(G, same)) api.renew(); },
   };
   return api;
 }
