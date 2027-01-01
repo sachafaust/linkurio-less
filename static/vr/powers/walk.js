@@ -125,7 +125,7 @@ export default {
     return {
       hide: [bar.mesh], uses: id => held === id && clock - wound < 0.35 || drag?.src === id, // a closed hand that holds still may be the wrist that is turned for the way out
       intent(i) {
-        if (i.type === 'press' && !drag) { const s = kit.source(i.src), f = i.hit?.on === 'panel' ? null : onBar(s); if (f !== null) { drag = { src: i.src }; pause(); wind(back(f), i.src); return true; } }
+        if (i.type === 'press' && !drag) { const s = kit.source(i.src), f = i.hit?.on === 'panel' ? null : onBar(s); if (f !== null) { i.own = true; drag = { src: i.src }; pause(); wind(back(f), i.src); return true; } }
         if (drag && i.src === drag.src && ['tap', 'drag', 'hold', 'press'].includes(i.type)) { if (i.type === 'tap' || i.phase === 'end' || i.phase === 'cancel') { drag = null; barOld = true; } return true; }
         if (i.type === 'drag' && (i.verb === 'carry' || held === i.src)) return true; // a grip winds the time here
         if (i.type === 'stick' && i.role === 'tool' && i.verb === 'turn') { if (i.phase !== 'end' && Math.abs(i.x) > 0.25) { pause(); wind(p + i.x * 0.03, i.src); } return true; }

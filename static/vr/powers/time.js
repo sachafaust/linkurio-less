@@ -78,7 +78,7 @@ export default {
     const grow = () => { if (!wall) return cloudSteps(S.G); if (byData && whole) return { ...whole, at: whole.names }; const t = growByLinks(hops(ties, [seed]), kit.nameOf(S.G.nodes[seed].id)); return { ...t, at: t.names }; };
     if (wall) { const id = [...S.sel.nodes][0]; seed = S.G.index.get(id) ?? ties.reduce((a, l, i) => (l.length > ties[a].length ? i : a), 0); }
     const plantAt = i => { seed = i; byData = false; T = grow(); back = most(); play = 0; look(true); kit.view.pulse([i]); kit.cue('select'); };
-    let G = S.G, T = grow(), own = wall ? 0 : steps(kit), cloud = !own, back = 0, now = null, held = null, play = 0, rest = 0, stickAt = 0, shown = 0, text = '', news = 0;
+    let step = kit.history().list().at, G = S.G, T = grow(), own = wall ? 0 : steps(kit), cloud = !own, back = 0, now = null, held = null, play = 0, rest = 0, stickAt = 0, shown = 0, text = '', news = 0;
     const centre = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), p = new THREE.Vector3(), o = new THREE.Vector3(), d = new THREE.Vector3(), m4 = new THREE.Matrix4(), tint = new THREE.Color(), size = kit.S.G.nodes.length;
     const most = () => (cloud ? T.at.length - 1 : own), gains = new Map();
     /** How much came with a step, 0 to 1: the length of its mark, and how it feels. */
@@ -117,13 +117,14 @@ export default {
       rate: kit.prefs.reduceMotion ? 1e3 : 6, hide: [group], get back() { return back; }, get cloud() { return cloud; }, get now() { return now; }, ring: () => ({ at: centre.toArray(), held: !!held, radius: RADIUS * group.scale.x }),
       intent(i) {
         if (wall && i.type === 'tap' && !held && ['node', 'badge'].includes(i.hit?.on)) { const k = S.G.index.get(i.hit.id), s = kit.source(i.src); if (k !== undefined && !(s && near(s))) plantAt(k); return true; }
-        if (i.type === 'press' && !held) { const s = kit.source(i.src), by = s && near(s); if (by) grab(s, by, false); return !!by; }
+        if (i.type === 'press' && !held) { const s = kit.source(i.src), by = s && near(s); if (by) { i.own = true; grab(s, by, false); } return !!by; }
         if (held && i.src === held.src) { if (i.type === 'drag') { if (i.phase === 'end' || i.phase === 'cancel') { if (!held.grip) drop(); } return true; } if (i.type === 'tap') { if (!held.grip) drop(); return true; } if (i.type === 'stick') return true; }
         if (i.type === 'drag' && i.verb === 'carry' && i.phase === 'start') { const s = kit.source(i.src); if (s && near(s, false)) return true; }
         if (i.type === 'stick' && i.verb === 'turn' && i.role === 'tool') { if (i.phase === 'end') stickAt = 0; else if (Math.abs(i.x) > 0.4 && i.t >= stickAt) { stickAt = i.t + (stickAt ? 170 : 420); play = 0; if (!to(back - Math.sign(i.x), i.src)) stickAt = i.t + 420; } return true; }
         return false;
       },
       frame(dt, t) {
+        const at = kit.history().list().at; if (at !== step) { step = at; own = steps(kit); gains.clear(); if (!cloud && back) { back = play = 0; look(true); } } // a new step of one's own, such as a pin
         if (S.G !== G) { G = S.G; T = grow(); own = steps(kit); if (cloud && !T) cloud = false; gains.clear(); back = Math.min(back, most()); look(true); } // late properties, or a new look
         group.getWorldPosition(centre); n.set(0, 0, 1).applyQuaternion(group.quaternion).applyQuaternion(kit.rig.quaternion); group.visible = !kit.ui.dialog(); let hot = false;
         for (const s of kit.sources()) {

@@ -38,7 +38,7 @@ test('the wrist of the hand that points opens when it is held to be read, with g
 });
 test('it stays shut while that hand works, a power runs, the other menu is open, or a dialog asks', async () => {
   const shut = async f => { const r = rig(glove().load); await tick(); r.wear.refresh(model()); f(r); assert.equal(r.run(1500), false, String(f)); };
-  for (const f of [r => { r.arm.along = [0, 0, -1]; }, r => { r.arm.along = [-0.6, 0, -0.8]; }, r => { r.arm.back = [0, -0.6, -0.8]; }, r => { r.env.hands.slots[1].source.gamepad.buttons[0].value = 1; }, r => { r.env.powers.name = 'web'; }, r => { r.env.carry.watch.state.on = true; }, r => { r.env.dialog = true; }, r => { r.prefs.wrist = false; }, r => { r.env.hands.slots[0].source = null; }]) await shut(f);
+  for (const f of [r => { r.arm.along = [0, 0, -1]; }, r => { r.arm.along = [-0.6, 0, -0.8]; }, r => { r.arm.back = [0, -0.6, -0.8]; }, r => { r.env.hands.slots[1].source.gamepad.buttons[0].value = 1; }, r => { r.env.powers.name = 'web'; r.env.powers.uses = () => true; }, r => { r.env.carry.watch.state.on = true; }, r => { r.env.dialog = true; }, r => { r.prefs.wrist = false; }, r => { r.env.hands.slots[0].source = null; }]) await shut(f);
   const r = rig(glove().load); await tick(); r.wear.refresh(model()); const { buttons } = r.env.hands.slots[1].source.gamepad; buttons[0].value = 1; r.run(500); buttons[0].value = 0; assert.equal(r.run(TOOL.quietMs * 0.9), false, 'just after a press it is still at work'); assert.equal(r.run(600), true);
 });
 test('a window that it opened stands in its place, and turned again it opens beside that window', async () => {

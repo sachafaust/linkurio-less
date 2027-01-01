@@ -152,7 +152,7 @@ export default {
       rate: 60,
       intent(i) {
         if (i.type === 'drag' && i.phase !== 'start' && i.id === drawing?.drag) { if (i.phase !== 'move') drawing = null; return true; } if (i.type === 'drag' && i.phase === 'start' && (drawing?.src === i.src || grab?.src === i.src || i.verb === 'carry' && card.hit(kit.source(i.src)?.ray, 0.15))) { if (drawing?.src === i.src) drawing.drag = i.id; else mine.add(i.id); return true; } if (i.type === 'drag' && mine.has(i.id)) { if (i.phase !== 'move') mine.delete(i.id); return true; }
-        if (i.type !== 'press' || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (!s || s.kind === 'hand' && bareFist(kit, s)) return false; const p = !grab && !fly && card.hit(s.ray); if (p) { let best = -1, least = card.W * 0.17; spots.forEach(([x, y], k) => { const d = Math.hypot(x - p.x, y - p.y); if (d < least) { least = d; best = k; } }); if (best >= 0) corner(best); return true; }
+        if (i.type !== 'press' || i.hit?.on === 'panel') return false; const s = kit.source(i.src); if (!s || s.kind === 'hand' && bareFist(kit, s)) return false; const p = !grab && !fly && card.hit(s.ray); if (p) { i.own = true; let best = -1, least = card.W * 0.17; spots.forEach(([x, y], k) => { const d = Math.hypot(x - p.x, y - p.y); if (d < least) { least = d; best = k; } }); if (best >= 0) corner(best); return true; }
         if (!['node', 'badge'].includes(i.hit?.on)) return false; const k = G.index.get(i.hit.id); if (k === undefined) return false; drawing = { src: i.src, last: k, drag: null }; trace(k, i.src, true); return true;
       },
       frame(dt) {

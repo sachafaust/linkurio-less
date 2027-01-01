@@ -115,7 +115,7 @@ export default {
     return {
       hide: [], positions: () => plan.pos, get rate() { return still() ? 400 : 6; }, uses: () => false,
       intent(i) {
-        if (carries(i)) return true; if (!presses(i)) return false; const ray = kit.source(i.src)?.ray, thing = ['node', 'badge'].includes(i.hit?.on), k = aimed(ray, thing ? 0.022 : 0.055); if (k >= 0) { door([cut.cross[k]], !doors.has(cut.cross[k]), i.src); return true; }
+        if (carries(i)) return true; if (!presses(i)) return false; const ray = kit.source(i.src)?.ray, thing = ['node', 'badge'].includes(i.hit?.on), k = aimed(ray, thing ? 0.022 : 0.055); if (k >= 0) { i.own = i.hit?.on !== 'link'; door([cut.cross[k]], !doors.has(cut.cross[k]), i.src); return true; }
         const j = thing ? G.index.get(i.hit.id) : undefined; if (j === undefined) return false; if (!round(j, i.src)) kit.refuse('It has no other group to put a wall round', { src: i.src }); return true;
       },
       frame(dt, ms) {

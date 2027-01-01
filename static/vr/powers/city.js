@@ -237,7 +237,7 @@ export default {
     { const id = had.nodes.has(had.last?.id) ? had.last.id : [...had.nodes][0], i = id == null ? -1 : G.index.get(id) ?? G.index.get(G.groupOf?.get(id)) ?? -1, best = plan.list.reduce((a, b, k) => { const n = G.nodes[b.i], s = (plan.weak.get(b.i)?.length || 0) * 4 + near[b.i].length - (isHolder(n) ? 1e4 : 0); return s > a.s ? { k, s } : a; }, { k: 0, s: -Infinity }).k; look(i >= 0 && plan.at[i] >= 0 ? plan.at[i] : i >= 0 && isFinding(G.nodes[i]) ? plan.list.findIndex(b => plan.weak.get(b.i)?.includes(i)) : best); if (focus < 0) look(best); }
     const openMany = plan.list.filter(b => openOf(G.nodes[b.i], G) === true && !/DNSZone$/.test(G.nodes[b.i].category)).length; // a public DNS zone is what such a zone is for
     return {
-      frame, clear: true, hide: [], changed() { if (!S.G.nodes.some((n, i) => !S.G.hidden[i] && n.kind !== 'hub')) return false; build(); lessons = []; return true; }, uses: id => grab?.src === id || !!grab?.both, wheel: by => { if (inside < 0) zoom(by ** 1.8); },
+      frame, clear: true, own: true, hide: [], changed() { if (!S.G.nodes.some((n, i) => !S.G.hidden[i] && n.kind !== 'hub')) return false; build(); lessons = []; return true; }, uses: id => grab?.src === id || !!grab?.both, wheel: by => { if (inside < 0) zoom(by ** 1.8); },
       intent(i) {
         if (i.type === 'drag') {
           if (i.phase === 'start') { if (inside >= 0) { const s = pointer(i.src); grab = s ? { id: i.id, src: i.src, turn: Math.atan2(s.ray.d[0], -s.ray.d[2]), yaw: rooms.group.rotation.y, rooms: true } : null; } else take(i); return true; }

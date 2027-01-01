@@ -28,7 +28,7 @@ export function createStage(kit) {
 export function createSettle(kit) { const was = new kit.THREE.Matrix4(), key = () => { const R = kit.space.room(); return `${R.l.toFixed(3)} ${R.r.toFixed(3)} ${R.b.toFixed(3)} ${R.t.toFixed(3)}`; }; let room = ''; return { set() { was.copy(kit.graph.matrixWorld); room = key(); }, moved: () => !was.equals(kit.graph.matrixWorld) || room !== key() }; }
 
 /** The selection opens a panel that takes half of the view. It goes away while a skill runs, and comes back with what this gives. */
-export function putAway(kit) { const sel = kit.S.sel; if (!sel.nodes.size && !sel.edges.size) return () => {}; kit.app.setSel(null, 'restore'); return () => kit.app.setSel(sel, 'restore'); }
+export function putAway(kit) { const sel = kit.S.sel; if (!sel.nodes.size && !sel.edges.size) return () => {}; kit.app.setSel(null, 'restore'); return () => { if (!kit.S.sel.nodes.size && !kit.S.sel.edges.size) kit.app.setSel(sel, 'restore'); /* what was selected in between stays */ }; }
 
 /** The free part of the view without that panel, before it is gone. Nothing when nothing is selected. */
 export const withoutCard = kit => (kit.S.sel.nodes.size || kit.S.sel.edges.size ? { ...kit.ui.free(), left: -45 } : undefined);

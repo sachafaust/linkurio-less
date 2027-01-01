@@ -69,10 +69,10 @@ export function exportGraph(G, sel, style) {
   // The data, not the drawing: a collapsed group stands for its members and a merged relationship for the ones in it. Only what the user hid stays out.
   const out = id => { const i = G.index.get(id); return i !== undefined ? !!G.hidden[i] : G.doc.gone.has(id) || G.hideGrey && G.dull.has(id); };
   const taken = id => !sel || sel.nodes.has(id) || sel.nodes.has(G.groupOf.get(id));
-  const nodes = [...G.doc.nodes.values(), ...G.nodes.filter(n => n.kind === 'hub')].filter(n => !out(n.id) && taken(n.id)).sort((a, b) => a.seq - b.seq);
+  const nodes = [...G.doc.nodes.values(), ...G.nodes.filter(n => n.kind === 'hub')].filter(n => !n.guest && !out(n.id) && taken(n.id)).sort((a, b) => a.seq - b.seq);
   const drawn = id => { const i = G.curveOf.get(id); return i === undefined ? null : !G.curveHidden[i]; }, off = e => out(e.source) || out(e.target) || G.hideGrey && (G.doc.filters.types.has(e.type) || G.dull.has(e.source) || G.dull.has(e.target));
   const edges = [];
-  for (const e of G.doc.raw.values()) if (sel ? sel.edges.has(e.id) && drawn(e.id) : !off(e)) edges.push(e);
+  for (const e of G.doc.raw.values()) if (!e.guest && (sel ? sel.edges.has(e.id) && drawn(e.id) : !off(e))) edges.push(e);
   for (const h of G.doc.hubs.values()) if (drawn(h.id + ':e') && (!sel || sel.edges.has(h.id + ':e'))) edges.push({ id: h.id + ':e', type: h.type, source: h.hub, target: h.id, props: {} });
   return {
     // As in 2D, a property named like a column takes that column.
